@@ -172,10 +172,11 @@ Written to be pasted, with numbers that are measured rather than estimated:
 - Built and shipped a self-hosted Plex clipping tool (FastAPI, vanilla JS,
   Docker) that streams, scrubs, and exports frame-accurate 1080p clips from a
   library of 2,000+ films, used daily on desktop and mobile.
-- Cut 60-second clip export from 129s on the CPU to 9.2s on an integrated GPU
-  by routing decode, scale and encode through VAAPI on a Haswell iGPU, with
+- Cut 60-second clip export from about 130s on the CPU to 9s on an integrated
+  GPU by routing decode, scale and encode through VAAPI on a Haswell iGPU, with
   automatic tiered fallback to CPU when the source codec or hardware cannot
-  be used.
+  be used. Re-measured twice (129 and 142s as host load moved, 9.2 and 9.1s),
+  and reproducible with `scripts/bench_encode.sh`.
 - Diagnosed and fixed a pure-green-encode defect caused by a corrupt NV12
   surface returning from `hwdownload` on i965, by forcing colour conversion
   immediately after download; documented the diagnostic method as a reusable
