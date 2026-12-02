@@ -151,11 +151,12 @@ to each one explaining the failure behind it.
 ## Measured
 
 Numbers from the host this runs on (4-core Haswell i5, media on spinning
-disks):
+disks). The encode pair was re-measured on 2026-12-01, both paths back to back
+on one film at the same offset, with the host under its normal background load:
 
 | What | Before | After |
 |---|---|---|
-| 60s clip encode, hardware path | ~111s (libx264) | ~11s (VAAPI) |
+| 60s clip encode, 1080p H.264 | 129s (libx264) | 9.2s (VAAPI) |
 | 12s clip encode, measured end to end | n/a | 3.21s (3.7× realtime) |
 | Library listing payload | ~490 KB | ~88 KB gzipped |
 | Library listing, warm | n/a | ~0.26s |
