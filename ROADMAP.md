@@ -4,10 +4,12 @@ Scenester is a tool I actually use to clip films out of my Plex library, not a
 demo built to look like one. This roadmap is ordered by what a stranger hits
 first: the repo, the README, the code, then the details.
 
-Last updated 2026-11-11. Current state: P0 and P1 are shipped — unprivileged
+Last updated 2026-12-01. Current state: P0 and P1 are shipped (unprivileged
 container, no published port, shared-secret API gate, pinned build inputs, a
 shipped compose file, a generated demo loop, a rebuilt README and a tagged
-release. 94 backend tests, CI green on every push.
+release), and P3 has started: the social card is committed and the Scenester
+article is written and waiting on one scene before it goes live. 94 backend
+tests, CI green on every push.
 
 ## How this is prioritised
 
@@ -44,7 +46,7 @@ than in a plan.
       that make host-side cleanup need a privileged chroot.
 - [x] **Resource limits.** Already present as `--memory=3g --memory-swap=3g
       --cpus=3 --pids-limit=512`; verified rather than re-added. The compose
-      example still needs the matching `deploy.resources.limits`. Three of four cores, deliberately leaving one for Plex. A clip
+      file shipped with the matching `deploy.resources.limits`. Three of four cores, deliberately leaving one for Plex. A clip
       should not be able to starve the transcoder, and a leak should hit a wall
       instead of the host.
 - [x] **Delete `gitignore_human_handoff/` and rotate the token inside it.**
@@ -74,8 +76,8 @@ than in a plan.
       setup, configuration table, roadmap. Mermaid diagram, not an image, so it
       stays readable and diffable.
 - [x] **A complete `.env.example`.** All eighteen settings, with defaults and the
-      two load levers called out. (The README configuration table is still
-      pending.) Was: about twelve settings, three documented. `SCENESTER_FRAME_CONCURRENCY`
+      two load levers called out. The README configuration table landed in the
+      same pass. Was: about twelve settings, three documented. `SCENESTER_FRAME_CONCURRENCY`
       is the single lever that controls the documented load spike and it is
       currently undiscoverable.
 - [x] **Badges that mean something**: CI status, image publish, GHCR pull
@@ -141,16 +143,25 @@ because each one is a defect class rather than a feature.
 
 ## P3 — Distribution
 
-- [ ] **Write it up on returnspace.net** — "Making Plex clip encoding 10x
-      faster on a 2014 iGPU". The interesting part is not the speedup, it is
-      the pure-green encodes caused by a corrupt NV12 surface coming back from
-      `hwdownload` on Haswell, and the `format=yuv420p` fix that forces
-      swscale. That is a debugging story with a measurement at the end, which
-      is a much better artifact than a feature list.
+- [~] **Write it up on returnspace.net**. The article exists as a hidden draft
+      (`a1653e07d1a8c8562744`, 1,267 words, vale clean) covering the design
+      decisions and the measured numbers. Two things hold it back: the opening
+      is the generic version of the problem rather than one specific evening, and
+      the iGPU story is missing, which is the part actually worth reading. The
+      pure-green encodes came from a corrupt NV12 surface coming back from
+      `hwdownload` on Haswell, and the `format=yuv420p` fix that forces swscale
+      is a debugging story with a measurement at the end. Needs one section and
+      one scene, then it publishes.
 - [ ] **An `awesome-selfhosted` PR and one r/selfhosted post.** Not for stars;
       for the fact that other people's setups will find the edges mine did not.
-- [ ] **An OG image and per-screenshot descriptions** so shared links preview
-      deliberately instead of cropping the first screenshot.
+- [x] **Per-screenshot descriptions.** All nine README images carry real alt
+      text, not a filename repeated.
+- [~] **An OG image** so shared links preview deliberately instead of cropping
+      the first screenshot. `screenshots/social-card.png` is committed at
+      1280x640, generated from `screenshots/social-card.html` rather than
+      hand-drawn, and carries no film artwork so the card cannot date. Uploading
+      it under Settings > Social preview is a GitHub web UI step; there is no
+      API for it.
 
 ---
 

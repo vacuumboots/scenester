@@ -1,0 +1,103 @@
+<!doctype html>
+<!--
+  GitHub social preview card for Scenester, 1280x640.
+  Rendered, not hand-drawn: re-shoot it after any wordmark or copy change.
+
+    cd screenshots
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \
+      --headless=new --disable-gpu --hide-scrollbars \
+      --force-device-scale-factor=1 --window-size=1280,640 \
+      --screenshot=social-card.png social-card.html
+
+  No film artwork and no screenshots, on purpose: the card is the metadata
+  a stranger sees before anything else, and a frame from the library cannot
+  become a stale screenshot of an older UI.
+-->
+<html><head><meta charset="utf-8"><style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html,body { width:1280px; height:640px; }
+  body {
+    background:#1d2021;
+    background-image:radial-gradient(920px 520px at 82% 12%, #32302f 0%, #1d2021 64%);
+    font-family:"SF Pro Text","Helvetica Neue",Helvetica,Arial,sans-serif;
+    color:#ebdbb2; position:relative; overflow:hidden;
+    display:flex; flex-direction:column; justify-content:center;
+    padding:0 92px;
+  }
+  .kicker {
+    font-family:Menlo,monospace; font-size:17px; letter-spacing:.22em;
+    text-transform:uppercase; color:#b8bb26; margin-bottom:30px;
+  }
+  h1 { font-size:96px; line-height:.94; letter-spacing:-3.6px; font-weight:700; }
+  .tag {
+    margin-top:30px; font-size:29px; line-height:1.36; color:#d5c4a1; max-width:820px;
+  }
+  .meta {
+    margin-top:36px; font-family:Menlo,monospace; font-size:18px;
+    color:#b8a99a; letter-spacing:.04em;
+  }
+  .meta span { color:#7c6f64; padding:0 11px; }
+  .slug {
+    position:absolute; right:92px; bottom:44px; font-family:Menlo,monospace;
+    font-size:16px; color:#7c6f64; letter-spacing:.04em;
+  }
+
+  /* range-selection motif: a scrub track with a marked clip span */
+  .track {
+    position:absolute; left:92px; right:92px; bottom:74px; height:56px;
+  }
+  .ruler {
+    position:absolute; left:0; right:0; top:26px; height:1px; background:#504945;
+  }
+  .tick {
+    position:absolute; top:26px; width:1px; background:#504945;
+  }
+  .span {
+    position:absolute; top:22px; height:9px; border-radius:2px;
+    background:#fabd2f; opacity:.92;
+  }
+  .handle {
+    position:absolute; top:15px; width:4px; height:23px; border-radius:2px;
+    background:#fabd2f;
+  }
+  .edge {
+    position:absolute; top:19px; height:16px; width:9px;
+    border:1px solid #665c54;
+  }
+  .edge.l { border-right:0; left:-13px; }
+  .edge.r { border-left:0; right:-13px; }
+</style></head>
+<body>
+  <div class="kicker">Self-hosted &middot; one container</div>
+  <h1>Scenester</h1>
+  <p class="tag">Clip a film at the line you want,<br>cut on the frame.</p>
+  <div class="meta">FastAPI<span>&middot;</span>ffmpeg &amp; VAAPI<span>&middot;</span>Docker<span>&middot;</span>MIT</div>
+
+  <div class="track">
+    <div class="ruler"></div>
+    <!-- ticks -->
+    <div class="tick" style="left:0;height:9px"></div>
+    <div class="tick" style="left:6.5%;height:15px"></div>
+    <div class="tick" style="left:13%;height:9px"></div>
+    <div class="tick" style="left:19.5%;height:15px"></div>
+    <div class="tick" style="left:26%;height:9px"></div>
+    <div class="tick" style="left:32.5%;height:15px"></div>
+    <div class="tick" style="left:39%;height:9px"></div>
+    <div class="tick" style="left:45.5%;height:15px"></div>
+    <div class="tick" style="left:52%;height:9px"></div>
+    <div class="tick" style="left:58.5%;height:15px"></div>
+    <div class="tick" style="left:65%;height:9px"></div>
+    <div class="tick" style="left:71.5%;height:15px"></div>
+    <div class="tick" style="left:78%;height:9px"></div>
+    <div class="tick" style="left:84.5%;height:15px"></div>
+    <div class="tick" style="left:91%;height:9px"></div>
+    <div class="tick" style="left:97.5%;height:15px"></div>
+    <!-- marked range, both ends snapped to ticks -->
+    <div class="span" style="left:32.5%;width:26%"></div>
+    <div class="handle" style="left:32.5%"></div>
+    <div class="handle" style="left:calc(58.5% - 4px)"></div>
+    <div class="edge l" style="left:32.5%"></div>
+    <div class="edge r" style="left:calc(58.5% + 4px)"></div>
+  </div>
+  <div class="slug">github.com/vacuumboots/scenester</div>
+</body></html>
