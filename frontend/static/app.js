@@ -99,6 +99,7 @@ var _cutAddState = null;
 function syncCutAddButton() {
   var tray = document.getElementById("cut-tray");
   var addBtn = document.getElementById("cut-add");
+  var prevBtn = document.getElementById("cut-preview");
   if (!tray || !addBtn) return;
   var n = _cutRanges.length;
   var ready = clipRangeReady();
@@ -107,15 +108,19 @@ function syncCutAddButton() {
   var label = ready
     ? (n >= MAX_CUT_RANGES ? "+ Cut is full (" + MAX_CUT_RANGES + ")" : "+ Add current range")
     : "+ Add current range (mark one first)";
-  var key = showTray + "|" + disabled + "|" + label;
+  var key = showTray + "|" + disabled + "|" + label + "|" + n;
   if (key === _cutAddState) return;
   _cutAddState = key;
   tray.style.display = showTray ? "" : "none";
   addBtn.disabled = disabled;
   addBtn.textContent = label;
+  // Preview needs at least one range; one range is still worth hearing.
+  if (prevBtn) prevBtn.disabled = n === 0;
 }
 
 function renderCutTray() {
+  // Any change to the edit invalidates a running preview (the queue is stale).
+  if (typeof _stopCutPreview === "function" && _cutPreview) _stopCutPreview();
   var list = document.getElementById("cut-list");
   var countEl = document.getElementById("cut-count");
   var totalEl = document.getElementById("cut-total");
@@ -180,6 +185,89 @@ function clearCut() {
   renderCutTray();
   updateDownloadButton();
   if (dom && dom.clipStatus) dom.clipStatus.textContent = "Cut cleared";
+}
+
+// ── Cut preview ────────────────────────────────────────────────────────
+// Plays the tray's ranges back to back in the source player, skipping between
+// them. No encode, no temp file: the point is to judge the edit (and hear the
+// cut points) before spending a render on it.
+
+var _cutPreview = null;   // {ranges: [{start, end}], idx: int}
+
+/**
+ * Advance the cut preview for one playhead sample.
+ * Returns {seek} to jump to the next range, {done: true} at the end of the cut,
+ * or null when the playhead is still inside the current range. Pure apart from
+ * the preview state and the button render, which is what makes it testable.
+ */
+function _cutPreviewStep(ct) {
+  if (!_cutPreview) return null;
+  var pr = _cutPreview.ranges[_cutPreview.idx];
+  // 0.03s early: timeupdate lands on frame boundaries, so waiting for the exact
+  // end shows one extra frame of the outgoing range on every cut.
+  if (!pr || ct < pr.end - 0.03) return null;
+  if (_cutPreview.idx + 1 < _cutPreview.ranges.length) {
+    _cutPreview.idx += 1;
+    _renderCutPreviewState();
+    return { seek: _cutPreview.ranges[_cutPreview.idx].start };
+  }
+  _endCutPreview();
+  return { done: true };
+}
+
+function previewCut() {
+  var vid = (dom && dom.previewVideo) ? dom.previewVideo : null;
+  if (!vid) return;
+  if (_cutPreview) { _stopCutPreview(); return; }
+  if (!_cutRanges.length) return;
+  if (vid.readyState < 1) {
+    if (dom.clipStatus) dom.clipStatus.textContent = "Video still loading...";
+    return;
+  }
+  // Copy the ranges: editing the tray mid-preview must not shift the queue.
+  _cutPreview = {
+    ranges: _cutRanges.map(function(r) { return { start: r.start, end: r.end }; }),
+    idx: 0
+  };
+  _loopPlayback = false;   // the loop branch would fight the range skip
+  vid.currentTime = _cutPreview.ranges[0].start;
+  // The player sits at the top of the sheet; the tray is below the fold.
+  if (vid.scrollIntoView) vid.scrollIntoView({ block: "start", behavior: "smooth" });
+  var p = vid.play();
+  if (p && p.catch) {
+    p.catch(function(err) {
+      _endCutPreview();
+      if (dom.clipStatus) dom.clipStatus.textContent = "Playback failed: " + (err.message || "unknown error");
+    });
+  }
+  _renderCutPreviewState();
+}
+
+function _stopCutPreview() {
+  _endCutPreview();
+  if (dom && dom.previewVideo && !dom.previewVideo.paused) dom.previewVideo.pause();
+}
+
+function _endCutPreview() {
+  _cutPreview = null;
+  _renderCutPreviewState();
+}
+
+function _renderCutPreviewState() {
+  var btn = document.getElementById("cut-preview");
+  if (btn) {
+    if (_cutPreview) {
+      btn.textContent = "⏸ " + (_cutPreview.idx + 1) + "/" + _cutPreview.ranges.length;
+      btn.classList.add("playing");
+    } else {
+      btn.textContent = "▶ Preview";
+      btn.classList.remove("playing");
+    }
+  }
+  if (_cutPreview && dom && dom.clipStatus) {
+    dom.clipStatus.textContent = "Previewing " + (_cutPreview.idx + 1)
+      + " of " + _cutPreview.ranges.length;
+  }
 }
 
 // ── Lines-mode cut basket ──────────────────────────────────────────────
@@ -914,7 +1002,14 @@ function loadVideoPreview(mediaId) {
     // Loop within clip range when playing a clip preview. The range test
     // matters: with loop armed and no edges marked (_sliderEnd === 0) every
     // timeupdate sought to 0 and playback was pinned in the first frames.
-    if (_loopPlayback && _sliderEnd > _sliderStart && ct >= _sliderEnd) {
+    // A cut preview owns the playhead instead: it skips from range to range in
+    // the tray's order, so what you see is the edit you are about to render.
+    if (_cutPreview) {
+      var step = _cutPreviewStep(ct);
+      if (step) {
+        if (step.done) { vid.pause(); } else { vid.currentTime = step.seek; }
+      }
+    } else if (_loopPlayback && _sliderEnd > _sliderStart && ct >= _sliderEnd) {
       vid.currentTime = _sliderStart;
     }
   };
@@ -1727,6 +1822,7 @@ async function downloadClip() {
   }
 
   _clipInFlight = true;
+  if (typeof _stopCutPreview === "function") _stopCutPreview();
   if (dom.btnDownload) { dom.btnDownload.disabled = true; dom.btnDownload.textContent = "Clipping..."; }
   if (dom.clipStatus) dom.clipStatus.textContent = "";
   // Progress UI (unified #mob-clip-progress* — dom.clipProgress* re-point there)

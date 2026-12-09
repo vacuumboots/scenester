@@ -2264,3 +2264,33 @@ main {
   background: rgba(196, 150, 59, 0.12);
   border-color: var(--gold);
 }
+
+/* ── Cut preview ─────────────────────────────────────────────────────────
+   Plays the tray's ranges back to back in the source player, skipping between
+   them, so the edit can be judged before a render. Full-width like the add
+   button: nothing here needs precision. */
+.cut-preview {
+  width: 100%;
+  min-height: 48px;
+  margin-top: 8px;
+  border: 1px solid var(--gold-dim);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--gold);
+  font-size: 14px;
+  font-family: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.cut-preview:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.cut-preview:not(:disabled):active {
+  background: rgba(196, 150, 59, 0.12);
+}
+.cut-preview.playing {
+  background: rgba(196, 150, 59, 0.16);
+  border-color: var(--gold);
+  color: var(--text);
+}

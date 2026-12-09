@@ -12,7 +12,7 @@
   <link rel="apple-touch-icon" href="static/trans.png">
   <link rel="manifest" href="manifest.json">
   <title>Scenester</title>
-  <link rel="stylesheet" href="static/style.css?v=80">
+  <link rel="stylesheet" href="static/style.css?v=81">
 </head>
 <body>
 
@@ -215,6 +215,7 @@
       </div>
       <div class="cut-list" id="cut-list"></div>
       <button class="cut-add" type="button" id="cut-add" onclick="addRangeToCut()" disabled>+ Add current range</button>
+      <button class="cut-preview" type="button" id="cut-preview" onclick="previewCut()" disabled>▶ Preview</button>
     </section>
 
     <!-- Frame snapshots: the exact frame at each marked edge (tap to jump) -->
@@ -353,8 +354,8 @@
   <button class="cb-open" type="button" onclick="openBasketAsCut()">Open as cut</button>
 </div>
 
-<script src="static/app.js?v=80"></script>
-<script src="static/mobile.js?v=80"></script>
+<script src="static/app.js?v=81"></script>
+<script src="static/mobile.js?v=81"></script>
 <script>
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("sw.js");

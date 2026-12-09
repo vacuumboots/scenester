@@ -118,6 +118,7 @@ function destroyMobileDetail() {
   _mobStartSet = false;
   _mobEndSet = false;
   _mobSyncBrowse();
+  if (typeof _stopCutPreview === "function") _stopCutPreview();
 }
 
 // ── Follow driver ──────────────────────────────────────────────────────

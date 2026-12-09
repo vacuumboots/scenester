@@ -1,5 +1,24 @@
 # Scenester Changelog
 
+## 2026-12-08 — v1.2.3: preview a cut before rendering
+
+The tray listed the ranges as numbers. You could not hear where the cuts land
+without spending a render on them, which is backwards for an edit.
+
+- **"▶ Preview" plays the tray back to back** in the source player, skipping
+  from one range to the next in the tray's order. No encode, no temp file, no
+  server work: it is the same stream already loaded.
+- **The button counts**: "⏸ 2/3" while playing, and the status line names the
+  range on screen, so a five-range cut stays legible.
+- **Editing cancels it.** Any tray change, an export, leaving the view, or
+  opening another item stops the preview, because the queue would be stale.
+- **The queue is copied at start**, so tapping `+` mid-playback cannot shift
+  ranges underneath it.
+- **The player scrolls into view** when a preview starts, since the tray sits
+  below it.
+- Preview does not burn captions; it is the edit being checked, not the render.
+  Captions are confirmed by the export itself.
+
 ## 2026-12-08 — v1.2.2: tick lines into a cut from the editor
 
 The basket covered a library-wide search. The place you actually watch is the
