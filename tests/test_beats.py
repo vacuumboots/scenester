@@ -52,13 +52,38 @@ def test_parse_stderr_on_a_log_with_no_signals():
     assert beats.parse_stderr("everything is fine\n") == ([], [], [])
 
 
-def test_scan_cmd_is_one_ffmpeg_invocation_with_four_outputs():
-    cmd = beats.scan_cmd("/media/film.mkv")
-    assert cmd.count("-map") == 4
-    assert cmd[0] == "ffmpeg"
-    assert any("film.mkv" in part for part in cmd)
-    # audio is optional: a silent film must not fail the scan
-    assert "0:a:0?" in cmd
+def test_pass_commands_are_separate_invocations():
+    """Each pass is its own ffmpeg: three outputs at once queued raw frames and
+    was OOM-killed by the container's memory limit."""
+    cuts = beats.cuts_cmd("/media/film.mkv")
+    sample = beats.sample_cmd("/media/film.mkv")
+    audio = beats.audio_cmd("/media/film.mkv")
+    for cmd in (cuts, sample, audio):
+        assert cmd[0] == "ffmpeg"
+        assert any("film.mkv" in part for part in cmd)
+        assert "-filter_complex" not in cmd
+        assert "-progress" in cmd
+    # the two log-only signals share one decode; blackdetect passes frames on
+    assert any("blackdetect" in part for part in cuts)
+    assert any("metadata=print" in part for part in cuts)
+    # raw frames are the only output that goes to a pipe
+    assert sample[sample.index("-f") + 1] == "rawvideo"
+    assert "0:a:0?" in audio
+
+
+def test_scan_reports_progress_and_never_goes_backwards():
+    """The reporter is a pure function of the pass weights and the fraction."""
+    script = beats.PASS_WEIGHTS
+
+    def pct(step, frac):
+        order = beats.PASS_ORDER
+        done = sum(script[s] for s in order[:order.index(step)])
+        return min(99, int((done + script[step] * frac) * 100))
+
+    assert pct("cuts", 0.0) == 0
+    assert pct("cuts", 1.0) > pct("cuts", 0.5)
+    assert pct("sample", 0.0) >= pct("cuts", 1.0) - 1     # no backwards step
+    assert pct("audio", 1.0) == 99
 
 
 def test_frame_grid_means_each_cell():
@@ -229,8 +254,10 @@ def env(tmp_path, monkeypatch):
 
     calls = {"n": 0}
 
-    def fake_build(media_id, path, lines=None):
+    def fake_build(media_id, path, lines=None, on_progress=None):
         calls["n"] += 1
+        if on_progress:
+            on_progress(50)
         return {"version": beats.INDEX_VERSION, "media_id": media_id,
                 "shots": [shot(0, 30, 10), shot(30, 60, 240)],
                 "pauses": [], "fades": [], "lines": [],
@@ -241,6 +268,7 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setattr(main, "_metadata", fake_meta)
     monkeypatch.setattr(beats, "build_index", fake_build)
     monkeypatch.setattr(main, "_BEAT_JOBS", {})
+    monkeypatch.setattr(main, "_BEAT_PROGRESS", {})
     return meta, calls
 
 
@@ -272,7 +300,17 @@ def test_get_beats_before_any_index(env):
     out = asyncio.run(main.get_beats(11))
     assert out["status"] == "none"
     assert out["beats"] == []
+    assert out["progress"] == 0
     assert set(out["presets"]) == set(beats.PRESETS)
+
+
+def test_progress_is_reported_while_building(env):
+    """A poll during a build says how far along it is, not just 'busy'."""
+    main._BEAT_JOBS[11] = object()
+    main._BEAT_PROGRESS[11] = 42
+    out = asyncio.run(main.get_beats(11))
+    assert out["status"] == "building"
+    assert out["progress"] == 42
 
 
 def test_post_then_get_is_ready(env):

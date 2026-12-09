@@ -1040,6 +1040,9 @@ async def get_frame(media_id: int, t: float = 0):
 BEAT_CONCURRENCY = max(1, int(_env("BEAT_CONCURRENCY", "1")))
 _BEAT_SEM = asyncio.Semaphore(BEAT_CONCURRENCY)
 _BEAT_JOBS: dict[int, asyncio.Task] = {}
+# Last reported percentage per film, so a poll can show "43%" instead of a
+# spinner with no idea whether it is nearly done.
+_BEAT_PROGRESS: dict[int, int] = {}
 
 
 def _beat_index_path(media_id: int) -> Path:
@@ -1053,7 +1056,11 @@ async def _beat_build(media_id: int, file_path: str, subtitle_path: str | None) 
             lines = []
             if subtitle_path and os.path.isfile(subtitle_path):
                 lines = await asyncio.to_thread(parse_srt, subtitle_path)
-            index = await asyncio.to_thread(beats.build_index, media_id, file_path, lines)
+            _BEAT_PROGRESS[media_id] = 0
+            index = await asyncio.to_thread(
+                beats.build_index, media_id, file_path, lines,
+                lambda pct: _BEAT_PROGRESS.__setitem__(media_id, pct),
+            )
             await asyncio.to_thread(beats.dump, index, str(_beat_index_path(media_id)))
             print(f"scenester: beat index {media_id}: {len(index['shots'])} shots, "
                   f"{index['scan_seconds']}s", flush=True)
@@ -1061,6 +1068,7 @@ async def _beat_build(media_id: int, file_path: str, subtitle_path: str | None) 
         print(f"scenester: beat index {media_id} failed: {e}", flush=True)
     finally:
         _BEAT_JOBS.pop(media_id, None)
+        _BEAT_PROGRESS.pop(media_id, None)
 
 
 @app.get("/api/beats/{media_id}")
@@ -1100,6 +1108,7 @@ async def get_beats(media_id: int, preset: str = "default"):
         "status": "building" if media_id in _BEAT_JOBS else "none",
         "media_id": media_id,
         "presets": list(beats.PRESETS),
+        "progress": _BEAT_PROGRESS.get(media_id, 0),
         "beats": [],
     }
 

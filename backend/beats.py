@@ -8,15 +8,22 @@ WHAT A BEAT IS
     instead of a drag of the playhead. The drag is the single precision gesture
     in this app, so removing it is the point.
 
-WHY THIS IS ONE FFMPEG CALL AND NO NEW DEPENDENCIES
+WHY THIS IS FFMPEG AND NO NEW DEPENDENCIES
     The prototype (scripts/beat_preview.py) used PySceneDetect + OpenCV + numpy
     to reach the same numbers: 16.7x realtime, 155 shots on a 11.5-minute 1080p
-    episode. The shipped version gets the signals from ffmpeg itself, in a
-    single decode pass, at ~30x realtime and with no bytes added to the image:
-    ffmpeg's own scene score for the cuts, one 3 fps / 64x32 raw stream for the
-    colour descriptors, blackdetect for fades, and silencedetect on the audio
-    branch. Same episode, same threshold: 183 cuts against 155, and the merge
-    step absorbs the difference because a beat is 20 seconds at minimum.
+    episode. The shipped version gets the signals from ffmpeg itself and adds
+    no bytes to the image: its own scene score for the cuts, a 3 fps / 160x88
+    raw stream for the colour descriptors, blackdetect for fades, silencedetect
+    on the audio for pauses. Same episode, same threshold: 182 cuts against
+    155, and the merge absorbs the difference because a beat is 30 seconds at
+    minimum.
+
+    Three lean passes, not one wide one. Combining them into a single ffmpeg
+    with three video outputs queued raw frames for all three at once and was
+    killed by the container's 3 GB memory limit on the first 1080p film; one
+    decode per video pass costs ~20s per ten minutes and holds only the frame
+    the consumer is reading. Each pass reports its own progress from ffmpeg's
+    `-progress` blocks, so a build can say "43%" instead of "busy".
 
     Everything below is stdlib: the descriptors are 192 integers per shot and
     the merge is arithmetic over a few hundred of them. It imports nothing the
@@ -36,7 +43,7 @@ import os
 import re
 import statistics
 import subprocess
-import tempfile
+import threading
 import time
 
 INDEX_VERSION = 1
@@ -68,36 +75,46 @@ _SILENCE_RE = re.compile(r"silence_start:\s*([\d.]+)")
 _BLACK_RE = re.compile(r"black_start:\s*([\d.]+)")
 
 
-# ── the single pass ───────────────────────────────────────────────────────
+# ── the passes ────────────────────────────────────────────────────────────
+# Three lean passes, not one wide one. The first version split the video three
+# ways inside a single ffmpeg and queued raw frames for three outputs at once:
+# on a 1080p film it was killed by the container's 3 GB cgroup limit after
+# ~60s of media ("100 buffers queued in out_#0:0"), with ffmpeg at 2.7 GB RSS.
+# One decode per video pass costs ~20s per ten minutes of film and removes the
+# buffering entirely; the peak is now the frame the consumer is holding.
 
-def scan_cmd(path: str) -> list[str]:
-    """The one ffmpeg invocation: video decoded once, split three ways.
+PASS_ORDER = ("cuts", "sample", "audio")
+PASS_WEIGHTS = {"cuts": 0.45, "sample": 0.45, "audio": 0.10}
 
-    Branch 1 -> small RGB frames on stdout (descriptors).
-    Branch 2 -> scene score above threshold, timestamped in the log (cuts).
-    Branch 3 -> blackdetect in the log (fades).
-    The audio stream goes to a fourth, null output (pauses).
+_PROGRESS = ("-nostats", "-progress", "pipe:2")
 
-    The sampled frames go to stdout and everything else to stderr, so the
-    caller reads both concurrently -- a pipe that is not drained while the
-    other is being read is a deadlock, not a slow path.
+
+def cuts_cmd(path: str) -> list[str]:
+    """Scene score above threshold, timestamped per cut, in the log.
+
+    blackdetect rides in the same filter chain: it is a pass-through filter, so
+    the fades and the cuts come out of one decode with nothing buffered between
+    them.
     """
-    split = (
-        f"[0:v]split=3[v1][v2][v3];"
-        f"[v1]fps={SAMPLE_FPS:g},scale={SAMPLE_W}:{SAMPLE_H},format=rgb24[s];"
-        f"[v2]select='gt(scene,{SCENE_THRESHOLD:.2f})',metadata=print[m];"
-        f"[v3]blackdetect=d={FADE_MIN:g}:pix_th=0.12[b]"
-    )
-    return [
-        "ffmpeg", "-nostdin", "-v", "info", "-i", path,
-        "-filter_complex", split,
-        "-map", "[s]", "-f", "rawvideo", "-pix_fmt", "rgb24", "-",
-        "-map", "[m]", "-f", "null", "-",
-        "-map", "[b]", "-f", "null", "-",
-        "-map", "0:a:0?", "-af",
-        f"silencedetect=noise={PAUSE_DB}dB:d={PAUSE_MIN:g}",
-        "-f", "null", "-",
-    ]
+    chain = (f"blackdetect=d={FADE_MIN:g}:pix_th=0.12,"
+             f"select='gt(scene,{SCENE_THRESHOLD:.2f})',metadata=print")
+    return ["ffmpeg", "-nostdin", "-v", "info", "-i", path,
+            "-vf", chain, "-an", *_PROGRESS, "-f", "null", "-"]
+
+
+def sample_cmd(path: str) -> list[str]:
+    """Small RGB frames on stdout: the descriptors, one grid per sampled frame."""
+    return ["ffmpeg", "-nostdin", "-v", "info", "-i", path,
+            "-vf", f"fps={SAMPLE_FPS:g},scale={SAMPLE_W}:{SAMPLE_H},format=rgb24",
+            "-an", *_PROGRESS, "-f", "rawvideo", "-pix_fmt", "rgb24", "-"]
+
+
+def audio_cmd(path: str) -> list[str]:
+    """Pauses, from the audio stream only. Silent films simply yield none."""
+    return ["ffmpeg", "-nostdin", "-v", "info", "-i", path,
+            "-map", "0:a:0?", "-af",
+            f"silencedetect=noise={PAUSE_DB}dB:d={PAUSE_MIN:g}",
+            *_PROGRESS, "-f", "null", "-"]
 
 
 def parse_stderr(stderr: str) -> tuple[list[float], list[tuple[float, float]], list[tuple[float, float]]]:
@@ -195,30 +212,94 @@ def shots_from(cuts: list[float], duration: float, grids: list[bytes]) -> list[d
     return shots
 
 
-def scan(path: str, timeout: float | None = None) -> dict:
-    """Run the single pass and return the raw signals. Blocking: call in a thread.
+def _run_pass(cmd: list[str], duration: float, on_fraction=None,
+              want_frames: bool = False, timeout: float | None = None):
+    """Run one ffmpeg pass, draining stderr on a thread.
 
-    stderr goes to a temp file rather than a pipe: both pipes would have to be
-    drained concurrently or ffmpeg blocks writing a log nobody is reading.
+    stderr carries both the signals (silencedetect / blackdetect / metadata)
+    and the `-progress` blocks, so it is read line by line while the caller
+    consumes stdout. Not draining it would block ffmpeg on a full pipe; reading
+    it afterwards would report progress only once the pass was already over.
+    """
+    proc = subprocess.Popen(
+        cmd,
+        stdout=subprocess.PIPE if want_frames else subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+    )
+    log: list[str] = []
+
+    def _pump() -> None:
+        if proc.stderr is None:
+            return
+        for raw in proc.stderr:
+            text = raw.decode("utf-8", "replace")
+            log.append(text)
+            if on_fraction and duration > 0 and "out_time_us=" in text:
+                try:
+                    position = int(text.strip().split("out_time_us=")[1])
+                except (ValueError, IndexError):
+                    continue          # ffmpeg prints N/A on the last block
+                on_fraction(max(0.0, min(1.0, position / 1e6 / duration)))
+
+    pump = threading.Thread(target=_pump, daemon=True)
+    pump.start()
+    grids: list[bytes] = []
+    try:
+        if want_frames and proc.stdout is not None:
+            grids = grids_from_stream(proc.stdout)
+        returncode = proc.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        returncode = proc.wait()
+    finally:
+        if proc.stdout is not None:
+            proc.stdout.close()
+    pump.join(timeout=5)
+    return returncode, "".join(log), grids
+
+
+def scan(path: str, timeout: float | None = None, on_progress=None) -> dict:
+    """Run every pass and return the raw signals. Blocking: call in a thread.
+
+    `on_progress(pct)` is called with 0-99 while it works and 100 at the end,
+    so a two-minute build can say how far along it is instead of just "busy".
+    `timeout` applies per pass, not to the whole scan.
     """
     started = time.time()
-    with tempfile.TemporaryFile() as err:
-        proc = subprocess.Popen(scan_cmd(path), stdout=subprocess.PIPE, stderr=err)
-        try:
-            grids = grids_from_stream(proc.stdout)
-            returncode = proc.wait(timeout=timeout)
-        finally:
-            if proc.stdout:
-                proc.stdout.close()
-            if proc.poll() is None:
-                proc.kill()
-                proc.wait()
-        err.seek(0)
-        stderr = err.read().decode("utf-8", "replace")
-    if returncode != 0:
-        raise RuntimeError(f"ffmpeg scan failed ({returncode}): {stderr[-400:]}")
-    cuts, pauses, fades = parse_stderr(stderr)
     duration = _probe_duration(path)
+
+    def reporter(step: str):
+        def report(fraction: float) -> None:
+            if on_progress is None:
+                return
+            done = sum(PASS_WEIGHTS[s] for s in PASS_ORDER[:PASS_ORDER.index(step)])
+            on_progress(min(99, int((done + PASS_WEIGHTS[step] * fraction) * 100)))
+        return report
+
+    logs: list[str] = []
+
+    returncode, log, _ = _run_pass(cuts_cmd(path), duration,
+                                   reporter("cuts"), timeout=timeout)
+    if returncode != 0:
+        raise RuntimeError(f"ffmpeg cut detection failed ({returncode}): {log[-400:]}")
+    logs.append(log)
+
+    returncode, log, grids = _run_pass(sample_cmd(path), duration,
+                                       reporter("sample"), want_frames=True,
+                                       timeout=timeout)
+    if returncode != 0:
+        raise RuntimeError(f"ffmpeg frame sampling failed ({returncode}): {log[-400:]}")
+    logs.append(log)
+
+    # The pause pass is a refinement, not the point: a file that fails it still
+    # yields a usable index, so its exit code is not fatal.
+    _returncode, log, _ = _run_pass(audio_cmd(path), duration,
+                                    reporter("audio"), timeout=timeout)
+    logs.append(log)
+
+    cuts, pauses, fades = parse_stderr("".join(logs))
+    if on_progress is not None:
+        on_progress(100)
     return {
         "shots": shots_from(cuts, duration, grids),
         "pauses": pauses,
@@ -332,9 +413,10 @@ def render(index: dict, preset: str = "default") -> dict:
 
 # ── the cached artifact ───────────────────────────────────────────────────
 
-def build_index(media_id: int, path: str, lines: list[dict] | None = None) -> dict:
+def build_index(media_id: int, path: str, lines: list[dict] | None = None,
+                on_progress=None) -> dict:
     """Scan a file and return the stored index dict. Blocking."""
-    signals = scan(path)
+    signals = scan(path, on_progress=on_progress)
     clock = _fingerprint(path)
     index = {
         "version": INDEX_VERSION,

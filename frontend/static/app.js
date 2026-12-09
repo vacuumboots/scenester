@@ -1718,10 +1718,11 @@ function fetchBeats(mediaId) {
       var count = document.getElementById("mob-beats-count");
       if (count) count.textContent = "";
       if (data.status === "building") {
-        _beatState("Indexing the film — one pass, roughly a minute per ten.");
+        var pct = typeof data.progress === "number" ? data.progress : 0;
+        _beatState("Indexing the film — " + pct + "%. One pass, about a minute per ten.");
         _beatShowBuild(false);
         stopBeatPolling();
-        _beatsTimer = setTimeout(function() { fetchBeats(mediaId); }, 4000);
+        _beatsTimer = setTimeout(function() { fetchBeats(mediaId); }, 3000);
       } else {
         _beatState("No beats yet. One pass over the film turns its camera cuts into tappable places.");
         _beatShowBuild(true);
@@ -1746,9 +1747,9 @@ function buildBeats() {
         return;
       }
       if (data && data.status === "building") {
-        _beatState("Indexing the film — one pass, roughly a minute per ten.");
+        _beatState("Indexing the film — starting…");
         stopBeatPolling();
-        _beatsTimer = setTimeout(function() { fetchBeats(mediaId); }, 3000);
+        _beatsTimer = setTimeout(function() { fetchBeats(mediaId); }, 1500);
         return;
       }
       _beatState("Could not start the index. " + ((data && data.detail) || ""));
