@@ -4,12 +4,17 @@ Scenester is a tool I actually use to clip films out of my Plex library, not a
 demo built to look like one. This roadmap is ordered by what a stranger hits
 first: the repo, the README, the code, then the details.
 
-Last updated 2026-12-01. Current state: P0 and P1 are shipped (unprivileged
+Last updated 2026-12-08. Current state: P0 and P1 are shipped (unprivileged
 container, no published port, shared-secret API gate, pinned build inputs, a
 shipped compose file, a generated demo loop, a rebuilt README and a tagged
 release), and P3 has started: the social card is committed and the Scenester
-article is written and waiting on one scene before it goes live. 94 backend
-tests, CI green on every push.
+article is written and waiting on one scene before it goes live.
+
+v1.2.0 shipped multi-range cuts: `POST /api/clip` takes an ordered `ranges`
+list and stitches the pieces into one file, with a cut tray in the editor. That
+was the one thing the tool could not do that every other clip tool could, so it
+went ahead of the remaining P2 defects. 110 backend tests, CI green on every
+push.
 
 ## How this is prioritised
 

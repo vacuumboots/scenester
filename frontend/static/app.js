@@ -82,6 +82,104 @@ function clipRangeReady() {
          (_sliderEnd - _sliderStart) >= MIN_CLIP_SECONDS;
 }
 
+// ── Multi-range cut ────────────────────────────────────────────────────
+// A cut is an ordered list of ranges stitched into one file by the backend.
+// The editor marks one range at a time; "+ Add current range" appends it.
+
+function cutTotalSeconds() {
+  var t = 0;
+  for (var i = 0; i < _cutRanges.length; i++) {
+    t += (_cutRanges[i].end - _cutRanges[i].start);
+  }
+  return t;
+}
+
+var _cutAddState = null;
+
+function syncCutAddButton() {
+  var tray = document.getElementById("cut-tray");
+  var addBtn = document.getElementById("cut-add");
+  if (!tray || !addBtn) return;
+  var n = _cutRanges.length;
+  var ready = clipRangeReady();
+  var showTray = n > 0 || ready;
+  var disabled = !ready || n >= MAX_CUT_RANGES;
+  var label = ready
+    ? (n >= MAX_CUT_RANGES ? "+ Cut is full (" + MAX_CUT_RANGES + ")" : "+ Add current range")
+    : "+ Add current range (mark one first)";
+  var key = showTray + "|" + disabled + "|" + label;
+  if (key === _cutAddState) return;
+  _cutAddState = key;
+  tray.style.display = showTray ? "" : "none";
+  addBtn.disabled = disabled;
+  addBtn.textContent = label;
+}
+
+function renderCutTray() {
+  var list = document.getElementById("cut-list");
+  var countEl = document.getElementById("cut-count");
+  var totalEl = document.getElementById("cut-total");
+  if (countEl) countEl.textContent = String(_cutRanges.length);
+  if (totalEl) totalEl.textContent = cutTotalSeconds().toFixed(1) + "s";
+  if (list) {
+    var html = "";
+    for (var i = 0; i < _cutRanges.length; i++) {
+      var r = _cutRanges[i];
+      html += "<div class='cut-row'>"
+        + "<span class='cut-idx'>" + (i + 1) + "</span>"
+        + "<span class='cut-span'>" + fmtTime(r.start) + " → " + fmtTime(r.end) + "</span>"
+        + "<span class='cut-dur'>" + (r.end - r.start).toFixed(1) + "s</span>"
+        + "<button class='cut-del' type='button' aria-label='Remove range " + (i + 1)
+        + "' onclick='removeCutRange(" + i + ")'>✕</button>"
+        + "</div>";
+    }
+    list.innerHTML = html;
+  }
+  syncCutAddButton();
+}
+
+function addRangeToCut() {
+  if (!clipRangeReady()) {
+    if (dom && dom.clipStatus) dom.clipStatus.textContent = "Mark a range of at least " + MIN_CLIP_SECONDS + "s first";
+    return;
+  }
+  if (_cutRanges.length >= MAX_CUT_RANGES) {
+    if (dom && dom.clipStatus) dom.clipStatus.textContent = "A cut holds at most " + MAX_CUT_RANGES + " ranges";
+    return;
+  }
+  var s = Math.max(0, _sliderStart);
+  var e = Math.max(s, _sliderEnd);
+  // An exact duplicate is a double tap, not an edit.
+  for (var i = 0; i < _cutRanges.length; i++) {
+    if (Math.abs(_cutRanges[i].start - s) < 0.02 && Math.abs(_cutRanges[i].end - e) < 0.02) {
+      if (dom && dom.clipStatus) dom.clipStatus.textContent = "That range is already in the cut";
+      return;
+    }
+  }
+  _cutRanges.push({ start: s, end: e });
+  renderCutTray();
+  updateDownloadButton();
+  if (dom && dom.clipStatus) {
+    dom.clipStatus.textContent = _cutRanges.length + " range" + (_cutRanges.length === 1 ? "" : "s")
+      + " in cut · " + cutTotalSeconds().toFixed(1) + "s";
+  }
+}
+
+function removeCutRange(i) {
+  if (i < 0 || i >= _cutRanges.length) return;
+  _cutRanges.splice(i, 1);
+  renderCutTray();
+  updateDownloadButton();
+}
+
+function clearCut() {
+  if (!_cutRanges.length) return;
+  _cutRanges = [];
+  renderCutTray();
+  updateDownloadButton();
+  if (dom && dom.clipStatus) dom.clipStatus.textContent = "Cut cleared";
+}
+
 // Bumped by goHome()/goBack() so in-flight selectItem() fetches can detect
 // that the user navigated away (SPA history integration, v=35).
 var _navCounter = 0;
@@ -92,6 +190,12 @@ var _verticalEnabled = false;
 var _captionColor = "white";        // "white" or "yellow"
 var _captionPosition = "bottom";    // "bottom" or "middle"
 var _clipFormat = "mp4";            // "mp4" or "gif"
+
+// Multi-range cut: ordered source ranges accumulated in the editor, stitched
+// into ONE file by the backend. Order is the edit, so this list is never
+// sorted. Cleared when the detail view changes item or after a successful cut.
+var _cutRanges = [];                // [{start, end}] in seconds
+var MAX_CUT_RANGES = 12;
 
 // Mobile detection
 var _isMobile = false;
@@ -1358,10 +1462,14 @@ async function downloadClip() {
 
   var startSec = _sliderStart || 0;
   var endSec = _sliderEnd || 0;
+  var useCut = _cutRanges.length > 0;
+  var cutSeconds = cutTotalSeconds();
 
   // Same predicate as the button, so Enter and any programmatic caller cannot
   // post a range the UI itself refuses (the backend answers 400 instead).
-  if (!clipRangeReady()) {
+  // A populated cut is a valid request on its own: the current marks are only
+  // needed while you are still adding ranges.
+  if (!useCut && !clipRangeReady()) {
     if (dom.clipStatus) dom.clipStatus.textContent = "Set a clip range of at least " + MIN_CLIP_SECONDS + "s";
     return;
   }
@@ -1372,14 +1480,35 @@ async function downloadClip() {
   // Progress UI (unified #mob-clip-progress* — dom.clipProgress* re-point there)
   if (dom.clipProgress) dom.clipProgress.style.display = "block";
   if (dom.clipProgressFill) dom.clipProgressFill.style.width = "0%";
-  if (dom.clipProgressText) dom.clipProgressText.textContent = "Starting " + (_clipFormat === "gif" ? "GIF " : "clip ") + fmtTime(startSec) + "-" + fmtTime(endSec) + "...";
+  if (dom.clipProgressText) {
+    dom.clipProgressText.textContent = useCut
+      ? "Cutting " + _cutRanges.length + " ranges (" + cutSeconds.toFixed(1) + "s)..."
+      : "Starting " + (_clipFormat === "gif" ? "GIF " : "clip ") + fmtTime(startSec) + "-" + fmtTime(endSec) + "...";
+  }
 
   try {
     // 1) Start clip generation (returns immediately)
+    var reqBody = {
+      media_id: mediaId,
+      captions: _captionsEnabled,
+      vertical: _verticalEnabled,
+      caption_color: _captionColor,
+      caption_position: _captionPosition,
+      format: _clipFormat,
+    };
+    if (useCut) {
+      // Order is the edit; the backend stitches them in exactly this order.
+      reqBody.ranges = _cutRanges.map(function(r) {
+        return { start_sec: r.start, end_sec: r.end };
+      });
+    } else {
+      reqBody.start_sec = startSec;
+      reqBody.end_sec = endSec;
+    }
     var startResp = await fetch("api/clip", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ media_id: mediaId, start_sec: startSec, end_sec: endSec, captions: _captionsEnabled, vertical: _verticalEnabled, caption_color: _captionColor, caption_position: _captionPosition, format: _clipFormat }),
+      body: JSON.stringify(reqBody),
     });
 
     if (!startResp.ok) {
@@ -1406,7 +1535,12 @@ async function downloadClip() {
       a.click();
       document.body.removeChild(a);
 
-      if (dom.clipStatus) dom.clipStatus.textContent = "Downloaded " + filename + " (" + Math.round(endSec - startSec) + "s)";
+      if (dom.clipStatus) {
+        dom.clipStatus.textContent = useCut
+          ? "Downloaded cut: " + _cutRanges.length + " ranges, " + cutSeconds.toFixed(1) + "s"
+          : "Downloaded " + filename + " (" + Math.round(endSec - startSec) + "s)";
+      }
+      if (useCut) clearCut();
       loadClipGallery();
     } else {
       throw new Error(result.error || "Unknown error");

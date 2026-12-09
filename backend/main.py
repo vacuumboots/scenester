@@ -28,7 +28,7 @@ from pydantic import BaseModel, Field
 
 import plex
 
-APP_VERSION = "1.1.0"
+APP_VERSION = "1.2.0"
 
 
 def _env(suffix: str, default: str | None = None):
@@ -264,6 +264,18 @@ def _clip_basename(
     media_id = meta.get("media_id")
     tag = f"_{media_id}" if media_id else ""
     return f"{prefix}{tag}_{start}-{end}{variant}"
+
+
+def _cut_tag(ranges: list[tuple[float, float]]) -> str:
+    """Filename suffix that identifies one exact multi-range selection.
+
+    The clip cache is keyed on the filename, so two different cuts of the same
+    span must not collide. A digest of the ranges (to 0.01s) does that while
+    staying readable: `-cut4-93f21a0c`.
+    """
+    key = ";".join(f"{s:.2f}-{e:.2f}" for s, e in ranges)
+    digest = hashlib.sha1(key.encode("utf-8")).hexdigest()[:8]
+    return f"-cut{len(ranges)}-{digest}"
 
 # ── Subtitle utilities ────────────────────────────────────────────────────
 
@@ -558,7 +570,9 @@ def _prune_clips(max_age: float = CLIP_MAX_AGE) -> int:
     try:
         for f in CLIPS_DIR.iterdir():
             try:
-                if f.is_file() and f.suffix in (".mp4", ".gif") and f.stat().st_mtime < cutoff:
+                if (f.is_file() and f.suffix in (".mp4", ".gif")
+                        and not f.name.startswith(".")
+                        and f.stat().st_mtime < cutoff):
                     f.unlink()
                     removed += 1
             except OSError:
@@ -569,17 +583,25 @@ def _prune_clips(max_age: float = CLIP_MAX_AGE) -> int:
 
 
 def _prune_partials(max_age: float = 3600) -> int:
-    """Delete abandoned .part encodes (a killed clip leaves one behind)."""
+    """Delete abandoned working files (a killed clip or cut leaves them behind).
+
+    Covers encodes (`.part`) and the multi-range working files: `.seg*` pieces
+    and `.concat_*` lists. A container restart mid-cut is the realistic case,
+    and without this the pieces sit in the clips dir forever (`_prune_clips`
+    only runs when CLIP_MAX_AGE is set, and it is off by default).
+    """
     cutoff = time.time() - max_age
     removed = 0
+    patterns = ("*.part", ".seg*", ".concat_*")
     try:
-        for f in CLIPS_DIR.glob("*.part"):
-            try:
-                if f.stat().st_mtime < cutoff:
-                    f.unlink()
-                    removed += 1
-            except OSError:
-                continue
+        for pattern in patterns:
+            for f in CLIPS_DIR.glob(pattern):
+                try:
+                    if f.stat().st_mtime < cutoff:
+                        f.unlink()
+                        removed += 1
+                except OSError:
+                    continue
     except OSError:
         pass
     return removed
@@ -597,13 +619,26 @@ async def _cache_prune_loop() -> None:
 
 # ── Request models ───────────────────────────────────────────────────────
 
+class ClipRange(BaseModel):
+    """One source range in a multi-range cut."""
+    start_sec: float = Field(ge=0, allow_inf_nan=False)
+    end_sec: float = Field(ge=0, allow_inf_nan=False)
+
+
 class ClipRequest(BaseModel):
     media_id: int
     # ge=0 and allow_inf_nan=False: NaN passes a plain `duration <= 0` test
     # (both comparisons are False), which used to enqueue `-ss nan` and name
     # the artefact Title_nan-nan.mp4.
-    start_sec: float = Field(ge=0, allow_inf_nan=False)
-    end_sec: float = Field(ge=0, allow_inf_nan=False)
+    #
+    # start_sec/end_sec are optional now that `ranges` exists: a cut sends only
+    # the list. Both shapes stay valid so old clients (and quick-clip) keep
+    # working unchanged, and a single-element cut can use either.
+    start_sec: float | None = Field(default=None, ge=0, allow_inf_nan=False)
+    end_sec: float | None = Field(default=None, ge=0, allow_inf_nan=False)
+    # Ordered source ranges stitched into ONE file, in the order given. This is
+    # the multi-range cut: order is the edit, so it is never sorted.
+    ranges: list[ClipRange] | None = None
     captions: bool = False
     vertical: bool = False
     # Literal/enum instead of free strings: caption_color and caption_position
@@ -1282,6 +1317,12 @@ _clip_tasks: set = set()          # live encode tasks, cancelled on shutdown
 # step with MIN_CLIP_SECONDS in frontend/static/app.js.
 MIN_CLIP_SECONDS = 0.5
 
+# Multi-range cut limits. A cut is N ranges concatenated into one file; the
+# ceilings exist to protect the box (each segment is a full re-encode) and to
+# keep a single export inside social-platform lengths.
+MAX_CUT_RANGES = 12
+MAX_CUT_SECONDS = 300.0
+
 
 def _check_clip_range(start_sec: float, end_sec: float) -> float:
     """Validate a requested clip range and return its duration in seconds."""
@@ -1749,11 +1790,156 @@ async def _run_ffmpeg_clip(
         clip_jobs[filename] = {"progress": 0.0, "done": True, "error": str(e), "started_at": time.time()}
 
 
+def _probe_duration_sec(path: Path) -> float:
+    """Duration in seconds via ffprobe, or 0.0 when it cannot be read."""
+    try:
+        out = subprocess.run(
+            ["ffprobe", "-v", "error", "-show_entries", "format=duration",
+             "-of", "csv=p=0", str(path)],
+            capture_output=True, text=True, timeout=30,
+        )
+        return float((out.stdout or "").strip() or 0)
+    except Exception:
+        return 0.0
+
+
+async def _concat_segments(
+    filename: str, segments: list[Path], part_path: Path,
+) -> tuple[int, str]:
+    """Stitch encoded segments into one file with the concat demuxer.
+
+    Stream copy first: every segment came from the same encoder with the same
+    parameters and the same source, so a copy is exact and instant. If the
+    total duration does not match the sum of the parts (one segment falling
+    back to libx264 changes the SPS mid-list), it re-encodes instead of serving
+    a file that is truncated or unplayable.
+
+    Returns (rc, error tail) in the same shape _finalize_clip expects.
+    """
+    list_path = CLIPS_DIR / f".concat_{filename}.txt"
+    try:
+        list_path.write_text(
+            "".join(f"file '{p.name}'\n" for p in segments), encoding="utf-8",
+        )
+    except OSError as e:
+        return 1, f"could not write concat list: {e}"
+
+    expected = sum(_probe_duration_sec(p) for p in segments)
+    attempts = [
+        # -c copy (fast path)
+        ["ffmpeg", "-y", "-v", "error", "-f", "concat", "-safe", "0",
+         "-i", str(list_path), "-c", "copy", "-map_chapters", "-1",
+         "-movflags", "+faststart", "-f", "mp4", str(part_path)],
+        # full re-encode fallback
+        ["ffmpeg", "-y", "-v", "error", "-f", "concat", "-safe", "0",
+         "-i", str(list_path), "-c:v", "libx264", "-preset", "fast",
+         "-crf", "20", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k",
+         "-map_chapters", "-1", "-movflags", "+faststart", "-f", "mp4",
+         str(part_path)],
+    ]
+    rc, tail = 1, ""
+    for cmd in attempts:
+        proc = None
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                *cmd,
+                stderr=asyncio.subprocess.PIPE,
+                stdout=asyncio.subprocess.DEVNULL,
+            )
+            _, err = await asyncio.wait_for(
+                proc.communicate(), timeout=max(120.0, expected * 10),
+            )
+            rc = proc.returncode if proc.returncode is not None else 1
+            tail = (err or b"").decode("utf-8", errors="ignore").strip()
+        except asyncio.TimeoutError:
+            try:
+                proc.kill()
+            except Exception:
+                pass
+            rc, tail = 124, "concat timed out"
+        if rc == 0 and expected > 0:
+            got = _probe_duration_sec(part_path)
+            if got <= 0 or abs(got - expected) > max(1.0, expected * 0.02):
+                rc = 1
+                tail = f"concat produced {got:.1f}s, expected {expected:.1f}s"
+        if rc == 0:
+            break
+        try:
+            part_path.unlink()
+        except OSError:
+            pass
+    try:
+        list_path.unlink()
+    except OSError:
+        pass
+    return rc, tail
+
+
+async def _run_ffmpeg_multi(
+    filename: str,
+    file_path: str,
+    ranges: list[tuple[float, float]],
+    meta: dict | None = None,
+    subtitle_path: str | None = None,
+    vertical: bool = False,
+    words_per_chunk: int = 3,
+    caption_color: str = "white",
+    caption_position: str = "bottom",
+):
+    """Render an ordered list of ranges into one stitched clip.
+
+    Each range goes through the single-clip path unchanged (so captions are
+    sliced and re-timed per segment, and the VAAPI tiers and their libx264
+    fallback apply per segment), then the pieces are concatenated in the order
+    given. Segment files are dot-prefixed so they never surface in the clips
+    gallery, and they are removed whether the cut succeeds or not.
+    """
+    clip_jobs[filename] = {"progress": 0.0, "done": False, "error": None,
+                           "started_at": time.time()}
+    segments: list[Path] = []
+    try:
+        async with _CLIP_SEM:
+            n = len(ranges)
+            for i, (s, e) in enumerate(ranges):
+                seg_name = f".seg{i}_{filename}"
+                await _clip_impl(
+                    seg_name, file_path, s, e - s, meta, subtitle_path,
+                    vertical, words_per_chunk, caption_color, caption_position,
+                    "mp4",
+                )
+                job = clip_jobs.pop(seg_name, None)
+                if job and job.get("error"):
+                    raise RuntimeError(f"range {i + 1}: {job['error']}")
+                seg = CLIPS_DIR / seg_name
+                if not seg.exists() or seg.stat().st_size == 0:
+                    raise RuntimeError(f"range {i + 1} did not encode")
+                segments.append(seg)
+                # Segment boundary progress only: each piece is a few seconds of
+                # encode, so per-frame progress inside a cut buys nothing.
+                clip_jobs[filename]["progress"] = round(0.9 * (i + 1) / n, 3)
+
+            part_path = CLIPS_DIR / (filename + ".part")
+            rc, tail = await _concat_segments(filename, segments, part_path)
+            _finalize_clip(filename, part_path, CLIPS_DIR / filename, rc, tail)
+    except Exception as e:
+        clip_jobs[filename] = {"progress": 0.0, "done": True,
+                              "error": str(e), "started_at": time.time()}
+    finally:
+        for p in segments:
+            try:
+                if p.exists():
+                    p.unlink()
+            except OSError:
+                pass
+
+
 @app.post("/api/clip")
 async def create_clip(req: ClipRequest):
     """Start generating a frame-accurate clip via ffmpeg re-encode (async, poll status).
 
     Optional: captions (burn in word-chunked subtitles), vertical (9:16 crop).
+    Send `ranges` instead of start_sec/end_sec for a multi-range cut: the list
+    is stitched into one file in the order given.
     """
     _prune_clip_jobs()
 
@@ -1767,18 +1953,51 @@ async def create_clip(req: ClipRequest):
     # Validate the range against the real runtime. Plex reports milliseconds;
     # ffmpeg given a range past EOF exits 0 with fewer frames than asked for,
     # which used to cache a too-short file under a name claiming the request.
-    end_sec = req.end_sec
+    #
+    # A request is either one (start, end) pair or an ordered `ranges` list; a
+    # cut keeps the order it was given, because the order IS the edit.
+    requested: list[tuple[float, float]] = []
+    if req.ranges:
+        requested = [(r.start_sec, r.end_sec) for r in req.ranges]
+    elif req.start_sec is not None and req.end_sec is not None:
+        requested = [(req.start_sec, req.end_sec)]
+    else:
+        raise HTTPException(
+            status_code=400,
+            detail="Send start_sec/end_sec, or a ranges list",
+        )
+
+    if len(requested) > MAX_CUT_RANGES:
+        raise HTTPException(
+            status_code=400,
+            detail=f"A cut is limited to {MAX_CUT_RANGES} ranges",
+        )
+    if len(requested) > 1 and req.format == "gif":
+        raise HTTPException(
+            status_code=400,
+            detail="GIF export is single-range only",
+        )
+
     media_duration = (meta.get("duration") or 0) / 1000
-    if media_duration > 0:
-        if req.start_sec >= media_duration:
+    ranges: list[tuple[float, float]] = []
+    for i, (r_start, r_end) in enumerate(requested, start=1):
+        if media_duration > 0 and r_start >= media_duration:
             raise HTTPException(
                 status_code=400,
-                detail=f"Start {req.start_sec:.1f}s is past the end of the media "
-                       f"({media_duration:.1f}s)",
+                detail=f"Range {i} starts at {r_start:.1f}s, past the end of "
+                       f"the media ({media_duration:.1f}s)",
             )
-        if end_sec > media_duration:
-            end_sec = media_duration
-    duration = _check_clip_range(req.start_sec, end_sec)
+        if media_duration > 0 and r_end > media_duration:
+            r_end = media_duration
+        _check_clip_range(r_start, r_end)
+        ranges.append((r_start, r_end))
+
+    duration = sum(e - s for s, e in ranges)
+    if duration > MAX_CUT_SECONDS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Cut is {duration:.0f}s; the limit is {MAX_CUT_SECONDS:.0f}s",
+        )
 
     file_path = meta.get("file_path", "")
     if not file_path or not os.path.exists(file_path):
@@ -1795,7 +2014,15 @@ async def create_clip(req: ClipRequest):
         req.caption_color, req.caption_position,
     )
     ext = "gif" if req.format == "gif" else "mp4"
-    filename = f"{_clip_basename(meta, req.start_sec, end_sec, variant)}.{ext}"
+    if len(ranges) == 1:
+        filename = f"{_clip_basename(meta, ranges[0][0], ranges[0][1], variant)}.{ext}"
+    else:
+        # A cut is named off the overall span plus a digest of the exact
+        # selection, so two different cuts of the same span cannot collide in
+        # the filename-keyed clip cache.
+        filename = (
+            f"{_clip_basename(meta, ranges[0][0], ranges[-1][1], variant + _cut_tag(ranges))}.{ext}"
+        )
 
     # Check if already running
     if filename in clip_jobs and not clip_jobs[filename].get("done"):
@@ -1816,15 +2043,25 @@ async def create_clip(req: ClipRequest):
             pass
 
     # Start generation in background
-    task = asyncio.create_task(_run_ffmpeg_clip(
-        filename, file_path, req.start_sec, duration, meta,
-        subtitle_path=subtitle_path,
-        vertical=req.vertical,
-        words_per_chunk=req.words_per_chunk,
-        caption_color=req.caption_color,
-        caption_position=req.caption_position,
-        fmt=req.format,
-    ))
+    if len(ranges) > 1:
+        task = asyncio.create_task(_run_ffmpeg_multi(
+            filename, file_path, ranges, meta,
+            subtitle_path=subtitle_path,
+            vertical=req.vertical,
+            words_per_chunk=req.words_per_chunk,
+            caption_color=req.caption_color,
+            caption_position=req.caption_position,
+        ))
+    else:
+        task = asyncio.create_task(_run_ffmpeg_clip(
+            filename, file_path, ranges[0][0], duration, meta,
+            subtitle_path=subtitle_path,
+            vertical=req.vertical,
+            words_per_chunk=req.words_per_chunk,
+            caption_color=req.caption_color,
+            caption_position=req.caption_position,
+            fmt=req.format,
+        ))
     _clip_tasks.add(task)
     task.add_done_callback(_clip_tasks.discard)
     return {"status": "started", "filename": filename, "duration": duration}
@@ -1881,6 +2118,10 @@ async def list_clips():
     # whole listing.
     entries = []
     for f in list(CLIPS_DIR.glob("*.mp4")) + list(CLIPS_DIR.glob("*.gif")):
+        # Dot-prefixed names are working files (multi-range segments), never
+        # finished clips, even when they end in .mp4.
+        if f.name.startswith("."):
+            continue
         try:
             st = f.stat()
         except OSError:

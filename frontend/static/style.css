@@ -2045,3 +2045,80 @@ main {
     min-height: 38px;
   }
 }
+
+/* ── Multi-range cut tray ─────────────────────────────────────────────────
+   Zero-precision by design: full-width tap targets, no drag, and a whole-row
+   remove button. Sits under the range summary so the marks you just made stay
+   visible while you build the cut. */
+.cut-tray {
+  margin: 10px 0 4px;
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+}
+.cut-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.cut-title {
+  font-size: 13px;
+  letter-spacing: 0.02em;
+  opacity: 0.85;
+}
+.cut-clear {
+  min-height: 34px;
+  padding: 0 14px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.cut-list { display: flex; flex-direction: column; gap: 6px; }
+.cut-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 8px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  font-variant-numeric: tabular-nums;
+}
+.cut-idx {
+  width: 20px;
+  text-align: center;
+  font-size: 12px;
+  opacity: 0.6;
+}
+.cut-span { flex: 1; font-size: 14px; }
+.cut-dur { font-size: 12px; opacity: 0.7; }
+.cut-del {
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font-size: 16px;
+  cursor: pointer;
+}
+.cut-del:active { background: rgba(255, 255, 255, 0.10); }
+.cut-add {
+  width: 100%;
+  min-height: 48px;
+  margin-top: 10px;
+  border: 1px dashed rgba(255, 255, 255, 0.22);
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.cut-add:disabled { opacity: 0.45; cursor: default; }
+.cut-add:not(:disabled):active { background: rgba(255, 255, 255, 0.08); }

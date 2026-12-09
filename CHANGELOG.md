@@ -1,5 +1,36 @@
 # Scenester Changelog
 
+## 2026-12-08 — v1.2.0: multi-range cuts
+
+Scenester could only ever produce one moment. Any edit that needed two scenes
+meant two files and an outside program, which is the exact gap a clip tool
+should not have.
+
+- **Cuts.** `POST /api/clip` now accepts an ordered `ranges` list and stitches
+  the pieces into ONE file, in the order given. `start_sec`/`end_sec` still work
+  unchanged, so nothing that already talked to the API had to change.
+- **Each range is encoded through the existing single-clip path**, so captions
+  are sliced and re-timed per segment, the VAAPI tiers and their libx264
+  fallback apply per segment, and vertical/caption options behave identically.
+- **Concat is verified, not assumed.** The segments are joined with the concat
+  demuxer and a stream copy; if the total duration does not match the sum of the
+  parts (a segment falling back to libx264 changes the SPS mid-list), it
+  re-encodes rather than serving a truncated file.
+- **The filename carries the edit.** A cut is named off the overall span plus a
+  digest of the exact selection (`..._10.0-33.0-cut2-93f21a0c.mp4`), because the
+  clip cache is keyed on the filename and two different cuts of the same span
+  must never collide.
+- **Limits:** 12 ranges, 300s total, GIF is single-range only. Each segment is a
+  full re-encode on a 4-core host, so the ceilings are part of the feature.
+- **UI:** a cut tray in the editor. Mark a range, tap "+ Add current range",
+  repeat, then the download button becomes "Make cut (N)". Rows are removable
+  individually (44px targets, no drag), the running total is shown, and the tray
+  resets when you open a different item.
+- **Working files are hidden.** In-flight segments are dot-prefixed and the
+  gallery skips dot-names, so a half-finished cut never appears as a clip.
+- 13 tests in `tests/test_cut.py` cover naming, dispatch, clamping and every
+  rejection path.
+
 ## 2026-11-11 — v1.1.0: README rebuilt around a scan, compose file, demo loop
 
 The repo worked; it read like a working tree. This pass was about what a

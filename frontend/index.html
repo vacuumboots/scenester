@@ -12,7 +12,7 @@
   <link rel="apple-touch-icon" href="static/trans.png">
   <link rel="manifest" href="manifest.json">
   <title>Scenester</title>
-  <link rel="stylesheet" href="static/style.css?v=77">
+  <link rel="stylesheet" href="static/style.css?v=78">
 </head>
 <body>
 
@@ -207,6 +207,16 @@
     <!-- Resulting range, shown once both edges are set -->
     <div class="range-summary" id="range-summary"></div>
 
+    <!-- Multi-range cut: mark a range, add it, repeat, then export one file -->
+    <section class="cut-tray" id="cut-tray" style="display:none">
+      <div class="cut-head">
+        <span class="cut-title">Cut · <span id="cut-count">0</span> ranges · <span id="cut-total">0.0s</span></span>
+        <button class="cut-clear" type="button" onclick="clearCut()">Clear</button>
+      </div>
+      <div class="cut-list" id="cut-list"></div>
+      <button class="cut-add" type="button" id="cut-add" onclick="addRangeToCut()" disabled>+ Add current range</button>
+    </section>
+
     <!-- Frame snapshots: the exact frame at each marked edge (tap to jump) -->
     <div class="mob-frame-snaps">
       <div class="mob-snap" id="mob-snap-start" style="display:none">
@@ -333,8 +343,8 @@
 
 </main>
 
-<script src="static/app.js?v=77"></script>
-<script src="static/mobile.js?v=77"></script>
+<script src="static/app.js?v=78"></script>
+<script src="static/mobile.js?v=78"></script>
 <script>
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("sw.js");

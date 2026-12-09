@@ -91,6 +91,12 @@ function initMobileDetail(item) {
   _sliderEnd = 0;
 
   if (_mobEls.status) _mobEls.status.textContent = "";
+  // A cut belongs to one item: a new detail view starts with an empty tray.
+  if (typeof _cutRanges !== "undefined") {
+    _cutRanges = [];
+    _cutAddState = null;
+  }
+  if (typeof renderCutTray === "function") renderCutTray();
   _mobRender();
   // v=67+: fine-tune is a collapsed chip in the collapse row — no auto-open
   // (the old mobile bottom-sheet default fought the collapsed design).
@@ -485,9 +491,18 @@ function _mobRender() {
     // which used to pass a bare `dur <= 0` test and arm Download with a 40ms
     // clip. Anything under MIN_CLIP_SECONDS is not a clip.
     var minClip = (typeof MIN_CLIP_SECONDS === "number") ? MIN_CLIP_SECONDS : 0.5;
+    var cutN = (typeof _cutRanges !== "undefined" && _cutRanges) ? _cutRanges.length : 0;
     var dlDisabled;
     var dlLabel;
-    if (dur < minClip || !_mobStartSet || !_mobEndSet) {
+    if (cutN > 0) {
+      // A populated cut is exportable on its own, whatever the current marks.
+      dlDisabled = false;
+      dlLabel = "⬇ Make cut (" + cutN + ")";
+      var cparts = [];
+      if (_captionsEnabled) cparts.push("captions");
+      if (_verticalEnabled) cparts.push("vertical");
+      if (cparts.length) dlLabel = "⬇ Make cut (" + cutN + " · " + cparts.join(" + ") + ")";
+    } else if (dur < minClip || !_mobStartSet || !_mobEndSet) {
       dlDisabled = true;
       dlLabel = "⚠ Set a clip range";
     } else {
@@ -540,7 +555,12 @@ function _mobRender() {
   }
 
   // v=67: fine-tune is a collapsed chip in the collapse row — no auto-open
-  // (the old desktop progressive disclosure fought the collapsed design).
+  // (the old mobile bottom-sheet default fought the collapsed design).
+
+  // Cheap + dirty-checked inside: keeps the "Add current range" button in step
+  // with whether an edge pair is marked, without rewriting the tray list on
+  // every timeupdate.
+  if (typeof syncCutAddButton === "function") syncCutAddButton();
 
   _mobRenderCaptionOpts();
 }
