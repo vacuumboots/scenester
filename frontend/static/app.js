@@ -1782,6 +1782,13 @@ function _beatShowBuild(show) {
   if (el) el.style.display = show ? "" : "none";
 }
 
+/** Beat length as a label: seconds under a minute, m:ss above it. */
+function _beatDur(seconds) {
+  var n = Math.round(seconds);
+  if (n < 60) return n + "s";
+  return Math.floor(n / 60) + ":" + String(n % 60).padStart(2, "0");
+}
+
 function _renderBeats(data) {
   var list = document.getElementById("mob-beats-list");
   var count = document.getElementById("mob-beats-count");
@@ -1821,7 +1828,7 @@ function _renderBeats(data) {
       tc.textContent = fmtTime(Math.floor(b.start));
       var dur = document.createElement("span");
       dur.className = "mob-beat-dur";
-      dur.textContent = Math.round(b.end - b.start) + "s";
+      dur.textContent = _beatDur(b.end - b.start);
       meta.appendChild(tc);
       meta.appendChild(dur);
       btn.appendChild(meta);
