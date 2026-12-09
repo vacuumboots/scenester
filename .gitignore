@@ -11,3 +11,7 @@ __pycache__/
 .hermes/
 HANDOFF.md
 gitignore_human_handoff/
+
+# env backups carry PLEX_TOKEN and the access secret: never commit them
+.env.bak
+.env.*.bak
