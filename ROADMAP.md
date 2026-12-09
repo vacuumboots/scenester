@@ -16,6 +16,11 @@ was the one thing the tool could not do that every other clip tool could, so it
 went ahead of the remaining P2 defects. 110 backend tests, CI green on every
 push.
 
+v1.2.1 to v1.2.3 finished the job for actual use: a Lines search basket, per-line
+ticks in the editor with automatic merging of touching ranges, and a cut preview
+that plays the tray back to back in the source player before anything is
+encoded. The next change is not a defect fix either; see P2.5.
+
 ## How this is prioritised
 
 - **P0 — liability.** Something a careful reader can find that undercuts
@@ -24,6 +29,9 @@ push.
   read further. Highest signal per hour.
 - **P2 — depth.** The parts an interviewer will actually probe. Real defects
   and real engineering, in the areas that show judgement.
+- **P2.5 — the daily driver.** The work that changes how the tool is used, ranked
+  by how much friction it removes from a real clipping session rather than by how
+  it reads.
 - **P3 — distribution.** Pointless before P0 and P1 are done, because it sends
   traffic at a repo that is not ready for it.
 
@@ -55,11 +63,13 @@ than in a plan.
       should not be able to starve the transcoder, and a leak should hit a wall
       instead of the host.
 - [x] **Delete `gitignore_human_handoff/` and rotate the token inside it.**
-      Deleted; **rotating the token is still outstanding and is the owner's
-      action**.
-      Nothing in the repo needs it. It was never committed and never reached
-      an image, but it travels with any rsync of the working tree, and this
-      tree gets copied around during development.
+      Deleted. **The token itself never needs rotating now: on 2026-12-08 the
+      access gate was turned off by owner decision** (the app is tailnet-only
+      behind Caddy, and typing a 43-character secret on a phone was the
+      friction). The `.env` line is kept but commented, so re-enabling is
+      uncommenting it. What replaced the rotation chore is a documented answer
+      to "what would turn it back on": anything that exposes Scenester past the
+      tailnet.
 - [x] **Pin what the build depends on.** Base images by digest, the apt layer,
       and a hashed lockfile for Python. Not hygiene for its own sake: the
       VAAPI green-frame fix depends on filter-graph negotiation in a specific
@@ -103,6 +113,46 @@ than in a plan.
       Done: kept the honesty, moved it. It now sits under "How this was built"
       with what the model did and what I had to debug myself. Same disclosure,
       better sequencing — the tool first, the tooling second.
+
+## P2.5 — Scene index (v1.3.0, jumps the queue)
+
+The first item on this list that changes how the tool is *used* rather than how it
+reads, so it goes ahead of the remaining P2 defects.
+
+The problem it solves: a cop or hospital drama has about 240 camera cuts in ten
+minutes, and the only way to find the start of a shot today is to drag a playhead
+and guess. That drag is the single precision gesture in the app, and it is the
+gesture this owner is worst equipped to make. Tapping a scene is zero-precision.
+
+Measured 2026-12-08 on this library with PySceneDetect 0.7.4: adaptive detection
+runs at 16.7x realtime on 1080p (35.8 s per 10-minute chunk, 259 MB peak) and 37x
+on 720p, with no GPU and no model weights. Merging shots into beats with a colour
+descriptor plus silence and fade markers yields 24-46 beats per ten minutes on a
+single monotonic threshold, so granularity is a three-way preset instead of a
+constant somebody guessed.
+
+- [ ] **Beat quality gate.** A contact sheet of 24 beats from one episode. If a
+      cover does not read as a scene, the merge rule is unfinished and nothing
+      downstream starts. This is the only step that can kill the idea, so it is
+      first, and it costs half an hour.
+- [ ] **Index builder and cache.** One decode pass plus one audio-only pass into
+      `scenes/{media_id}.json`, written atomically, keyed by source mtime and
+      duration, swept by the existing cache prune.
+- [ ] **`GET`/`POST /api/scenes/{media_id}`** reporting `none`/`building`/`ready`,
+      one build per film, 409 on a duplicate request.
+- [ ] **Scenes panel.** Collapsed `<details>` after Lines: 72 px rows, thumbnail
+      from the existing frame cache, timecode, first subtitle line, and one "+"
+      that appends the whole beat to the cut tray. A tap seeks and marks both
+      edges. Three presets for granularity.
+- [ ] **The numbers in `docs/ARCHITECTURE.md` and one README paragraph.** The
+      story worth telling is "deterministic signal processing, no model, measured
+      on two content types", which is a stronger claim than "I called an API".
+
+Resume framing once shipped: *Built a scene index over a 2,000-title library
+using adaptive shot detection plus silence and fade markers at 16.7x realtime on
+1080p with no GPU, merging ~240 raw cuts into 24-46 tappable scenes per ten
+minutes through a single monotonic threshold, and exposing them as tap targets
+that replace playhead scrubbing.*
 
 ## P2 — Depth
 
@@ -190,11 +240,8 @@ Written to be pasted, with numbers that are measured rather than estimated:
   `.part` file, verified with `ffprobe` for a positive duration, and only then
   promoted, after finding that `-movflags +faststart` leaves a playable-looking
   file no player can open when an encode is killed.
-- Added 94 backend tests covering artefact integrity, request validation,
-  filename uniqueness across non-Latin and duplicate titles, readiness
-  reporting, the API access gate in both states, token rotation and PIN
-  binding; gated image publishing on a passing test run so a red build cannot
-  overwrite `:latest`.
+- Additional tests since (multi-range cuts, the Lines basket, line ticks, cut
+  preview) bring the suite to 110 backend tests, all green in CI.
 - Hardened the deployment: container off the published host port behind a
   reverse proxy on a shared Docker network, non-root with all capabilities
   dropped, shared-secret API layer with Plex PINs bound to the requesting
@@ -217,6 +264,7 @@ Written to be pasted, with numbers that are measured rather than estimated:
 |---|---|---|
 | P0 hardening | ~4-6 h | Done 2026-11-10 |
 | P1 first 90 seconds | ~6-10 h | Done 2026-11-11 |
+| P2.5 scene index | ~2-3 evenings | Next, gated on the beat-quality check |
 | P2 depth | ~3-4 evenings | Ongoing, one item per sitting |
 | P3 distribution | ~2-3 h plus publishing | After P1 |
 
