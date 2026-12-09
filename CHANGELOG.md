@@ -1,5 +1,25 @@
 # Scenester Changelog
 
+## 2026-12-08 — v1.2.2: tick lines into a cut from the editor
+
+The basket covered a library-wide search. The place you actually watch is the
+per-film Lines panel, and on a phone there is no shift key, so a run of
+dialogue could not be selected at all.
+
+- **Every line row has an add button** (44px, right-hand side). One tap adds
+  that line to the cut; the row itself still sets the clip range, unchanged.
+- **Consecutive taps merge.** Adding a line within 0.5s of a range in the cut
+  extends that range instead of appending a second one, so five taps down a
+  conversation is one clean range, not five cuts 200ms apart.
+- **Ticked lines are visible.** Rows covered by the cut are shaded gold and
+  their add button shows ✓. Removing a range in the tray unticks them.
+- **The footer button** adds the current contiguous selection in one tap
+  ("Add 5 lines to cut (12.3s)"), which is the desktop shift-click path.
+- **Ceilings are checked on the result, not the request**, so a line that
+  merely touches an existing range is never refused by the 12-range limit.
+- Line rows are now `[line][add]` siblings: a nested `<button>` is invalid HTML
+  and the parser hoists it out of the row.
+
 ## 2026-12-08 — v1.2.1: tick lines into a cut
 
 Lines mode could find a moment by its dialogue; it still could not collect

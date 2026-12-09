@@ -136,6 +136,8 @@ function renderCutTray() {
     list.innerHTML = html;
   }
   syncCutAddButton();
+  // Removing a range in the tray must untick its lines in the panel.
+  if (typeof markLinesInCut === "function") markLinesInCut();
 }
 
 function addRangeToCut() {
@@ -1311,7 +1313,7 @@ function loadCaptionLines(mediaId) {
     });
 }
 
-/** Rebuild the visible line buttons from _filteredIdx (search-aware). */
+/** Rebuild the visible line rows from _filteredIdx (search-aware). */
 function _renderLineList() {
   var list = document.getElementById("mob-lines-list");
   if (!list) return;
@@ -1319,6 +1321,12 @@ function _renderLineList() {
   for (var i = 0; i < _filteredIdx.length; i++) {
     (function(fullIdx) {
       var line = _captionLines[fullIdx];
+      // The row carries the add button as a SIBLING of the line button: a
+      // nested <button> is invalid HTML and the parser hoists it out.
+      var row = document.createElement("div");
+      row.className = "mob-line-row";
+      row.dataset.idx = fullIdx;
+
       var btn = document.createElement("button");
       btn.type = "button";
       btn.className = "mob-line-btn";
@@ -1328,7 +1336,21 @@ function _renderLineList() {
         + "<span class=\"mob-line-text\">" + escHtml(line.text) + "</span>";
       btn.addEventListener("click", function(e) { selectCaptionLine(fullIdx, e); });
       btn.addEventListener("dblclick", function() { dblSelectCaptionLine(fullIdx); });
-      list.appendChild(btn);
+
+      var add = document.createElement("button");
+      add.type = "button";
+      add.className = "mob-line-add";
+      add.dataset.idx = fullIdx;
+      add.setAttribute("aria-label", "Add this line to the cut");
+      add.textContent = "+";
+      add.addEventListener("click", function(e) {
+        if (e) { e.stopPropagation(); e.preventDefault(); }
+        addLineToCut(fullIdx);
+      });
+
+      row.appendChild(btn);
+      row.appendChild(add);
+      list.appendChild(row);
     })(_filteredIdx[i]);
   }
   // Re-apply the active highlight to the rebuilt DOM (if the line is visible)
@@ -1337,6 +1359,7 @@ function _renderLineList() {
     if (act) act.classList.add("active");
   }
   _renderSelectedLines();
+  markLinesInCut();
 }
 
 /** Search filter (wired to the Lines panel input via oninput). */
@@ -1412,6 +1435,99 @@ function _renderSelectedLines() {
     var idx = parseInt(buttons[i].dataset.idx, 10);
     buttons[i].classList.toggle("selected",
       _selectedLineStart >= 0 && idx >= _selectedLineStart && idx <= _selectedLineEnd);
+  }
+  _renderLinesAction();
+}
+
+/** Footer action: add the current contiguous line selection to the cut. */
+function _renderLinesAction() {
+  var actions = document.getElementById("mob-lines-actions");
+  var addBtn = document.getElementById("mob-lines-add");
+  if (!actions || !addBtn) return;
+  if (_selectedLineStart < 0 || _selectedLineEnd < 0 || !_captionLines.length) {
+    actions.style.display = "none";
+    return;
+  }
+  var lo = Math.min(_selectedLineStart, _selectedLineEnd);
+  var hi = Math.max(_selectedLineStart, _selectedLineEnd);
+  var a = _captionLines[lo];
+  var b = _captionLines[hi];
+  if (!a || !b) { actions.style.display = "none"; return; }
+  var n = hi - lo + 1;
+  actions.style.display = "";
+  addBtn.textContent = "Add " + n + " line" + (n === 1 ? "" : "s")
+    + " to cut (" + (b.end - a.start).toFixed(1) + "s)";
+}
+
+/** Add one line to the cut, merging it into any range it touches. */
+function addLineToCut(idx) {
+  var line = _captionLines[idx];
+  if (!line) return;
+  _commitLinesToCut(line.start, line.end);
+}
+
+/** Add the whole contiguous line selection as one range (shift-click range on
+ *  desktop; on a phone a tap selects a single line, which the row button also
+ *  covers). */
+function addSelectionToCut() {
+  if (_selectedLineStart < 0 || _selectedLineEnd < 0) return;
+  var lo = Math.min(_selectedLineStart, _selectedLineEnd);
+  var hi = Math.max(_selectedLineStart, _selectedLineEnd);
+  var a = _captionLines[lo];
+  var b = _captionLines[hi];
+  if (!a || !b) return;
+  _commitLinesToCut(a.start, b.end);
+}
+
+function _commitLinesToCut(s, e) {
+  s = Math.max(0, s);
+  e = Math.max(s, e);
+  if (e - s < MIN_CLIP_SECONDS) e = s + MIN_CLIP_SECONDS;
+
+  // Merge first, then check the ceilings on the RESULT: adding a line that
+  // touches an existing range costs nothing, and refusing that would be wrong.
+  var merged = mergeLineRanges(_cutRanges.concat([{ start: s, end: e }]));
+  var total = 0;
+  for (var i = 0; i < merged.length; i++) total += (merged[i].end - merged[i].start);
+
+  if (merged.length > MAX_CUT_RANGES) {
+    if (dom && dom.clipStatus) dom.clipStatus.textContent = "A cut holds at most " + MAX_CUT_RANGES + " ranges";
+    return;
+  }
+  if (total > MAX_CUT_SECONDS) {
+    if (dom && dom.clipStatus) {
+      dom.clipStatus.textContent = "That would be " + total.toFixed(0)
+        + "s; a cut is limited to " + MAX_CUT_SECONDS + "s";
+    }
+    return;
+  }
+
+  _cutRanges = merged;
+  renderCutTray();
+  updateDownloadButton();
+  markLinesInCut();
+  if (dom && dom.clipStatus) {
+    dom.clipStatus.textContent = "Cut: " + _cutRanges.length + " range"
+      + (_cutRanges.length === 1 ? "" : "s") + " · " + total.toFixed(1) + "s";
+  }
+}
+
+/** Tick the line rows the cut already covers. */
+function markLinesInCut() {
+  var rows = document.querySelectorAll(".mob-line-row");
+  if (!rows.length) return;
+  for (var i = 0; i < rows.length; i++) {
+    var idx = parseInt(rows[i].dataset.idx, 10);
+    var line = _captionLines[idx];
+    if (!line) continue;
+    var on = false;
+    for (var j = 0; j < _cutRanges.length; j++) {
+      var r = _cutRanges[j];
+      if (line.start < r.end - 0.01 && line.end > r.start + 0.01) { on = true; break; }
+    }
+    if (on) { rows[i].classList.add("in-cut"); } else { rows[i].classList.remove("in-cut"); }
+    var add = rows[i].querySelector(".mob-line-add");
+    if (add) add.textContent = on ? "✓" : "+";
   }
 }
 

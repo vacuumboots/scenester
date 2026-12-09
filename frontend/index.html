@@ -12,7 +12,7 @@
   <link rel="apple-touch-icon" href="static/trans.png">
   <link rel="manifest" href="manifest.json">
   <title>Scenester</title>
-  <link rel="stylesheet" href="static/style.css?v=79">
+  <link rel="stylesheet" href="static/style.css?v=80">
 </head>
 <body>
 
@@ -325,6 +325,9 @@
           </div>
           <div class="mob-lines-list" id="mob-lines-list"></div>
           <div class="mob-lines-empty" id="mob-lines-empty" style="display:none">No matching lines</div>
+          <div class="mob-lines-actions" id="mob-lines-actions" style="display:none">
+            <button class="mob-lines-add" type="button" id="mob-lines-add" onclick="addSelectionToCut()">Add selected lines to cut</button>
+          </div>
         </div>
       </details>
 
@@ -350,8 +353,8 @@
   <button class="cb-open" type="button" onclick="openBasketAsCut()">Open as cut</button>
 </div>
 
-<script src="static/app.js?v=79"></script>
-<script src="static/mobile.js?v=79"></script>
+<script src="static/app.js?v=80"></script>
+<script src="static/mobile.js?v=80"></script>
 <script>
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("sw.js");

@@ -2200,3 +2200,67 @@ main {
 }
 .cb-clear:active { background: var(--panel); }
 .cb-open:active { background: var(--gold-dim); }
+
+/* ── Lines panel: tick individual lines into the cut ──────────────────────
+   Each row is [line button][+ button]. The add button is a sibling, not a
+   child, because a nested <button> is invalid and gets hoisted by the parser.
+   Ticking consecutive lines merges them, so a run of taps is one range. */
+.mob-line-row {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+}
+
+.mob-line-row .mob-line-btn {
+  flex: 1;
+  min-width: 0;
+}
+
+.mob-line-add {
+  flex: 0 0 44px;
+  min-height: 44px;
+  align-self: stretch;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 17px;
+  line-height: 1;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mob-line-add:active {
+  background: rgba(196, 150, 59, 0.18);
+}
+
+.mob-line-row.in-cut .mob-line-btn {
+  background: rgba(196, 150, 59, 0.10);
+}
+
+.mob-line-row.in-cut .mob-line-add {
+  color: var(--gold);
+  font-weight: 700;
+}
+
+.mob-lines-actions {
+  padding: 6px 8px 10px;
+}
+
+.mob-lines-add {
+  width: 100%;
+  min-height: 48px;
+  border: 1px dashed var(--border-hover);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text);
+  font-size: 14px;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.mob-lines-add:active {
+  background: rgba(196, 150, 59, 0.12);
+  border-color: var(--gold);
+}
