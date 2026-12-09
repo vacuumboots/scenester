@@ -143,6 +143,7 @@ function renderCutTray() {
   syncCutAddButton();
   // Removing a range in the tray must untick its lines in the panel.
   if (typeof markLinesInCut === "function") markLinesInCut();
+  if (typeof markBeatsInCut === "function") markBeatsInCut();
 }
 
 function addRangeToCut() {
@@ -655,6 +656,15 @@ function showDetailView() {
   _filteredIdx = [];
   var _staleLines = document.getElementById("mob-lines");
   if (_staleLines) _staleLines.style.display = "none";
+  // Same for the beat panel and its poll: a stale beat list is worse than an
+  // empty one, because tapping it would mark a range on the wrong film.
+  _beats = [];
+  _beatsMediaId = null;
+  stopBeatPolling();
+  var _staleBeats = document.getElementById("mob-beats");
+  if (_staleBeats) _staleBeats.style.display = "none";
+  var _staleBeatList = document.getElementById("mob-beats-list");
+  if (_staleBeatList) _staleBeatList.innerHTML = "";
   if (!item) return;
 
   if (dom.libraryView) dom.libraryView.style.display = "none";
@@ -981,6 +991,8 @@ function loadVideoPreview(mediaId) {
     }
     // Caption-line selection panel (self-hides when no subtitles exist)
     loadCaptionLines(mediaId);
+    // Beat index panel (self-hides until the film has been indexed)
+    loadBeats(mediaId);
   };
 
   vid.onerror = function() {
@@ -1652,6 +1664,240 @@ function _scrollLineIntoView(idx) {
   if (!list) return;
   var el = list.querySelector(".mob-line-btn[data-idx=\"" + idx + "\"]");
   if (el && el.scrollIntoView) el.scrollIntoView({ block: "nearest" });
+}
+
+// ── Beats ──────────────────────────────────────────────────────────────
+// A film has ~240 camera cuts and no way to find one. The beat index groups
+// them into ~17 places (a beat ends when the colour changes, the dialogue
+// pauses, or the picture fades), so "which part is this?" becomes a tap. The
+// index is built once per film server-side and cached; this panel is instant
+// on every visit after that.
+
+var _beats = [];              // [{start, end, thumb, shots, why, line}]
+var _beatPreset = "default";
+var _beatsMediaId = null;
+var _beatsTimer = null;
+
+function loadBeats(mediaId) {
+  _beats = [];
+  _beatsMediaId = mediaId;
+  stopBeatPolling();
+  var list = document.getElementById("mob-beats-list");
+  if (list) list.innerHTML = "";
+  _beatState("");
+  _beatShowBuild(false);
+  fetchBeats(mediaId);
+}
+
+function stopBeatPolling() {
+  if (_beatsTimer) {
+    clearTimeout(_beatsTimer);
+    _beatsTimer = null;
+  }
+}
+
+function fetchBeats(mediaId) {
+  if (mediaId == null) mediaId = _beatsMediaId;
+  if (mediaId == null) return;
+  var panel = document.getElementById("mob-beats");
+  fetch("api/beats/" + mediaId + "?preset=" + encodeURIComponent(_beatPreset))
+    .then(function(r) { return r.ok ? r.json() : null; })
+    .then(function(data) {
+      // Ignore a slow answer for a film the user has already left.
+      if (!data || _beatsMediaId !== mediaId) return;
+      if (panel) panel.style.display = "";
+      if (data.status === "ready") {
+        _beats = data.beats || [];
+        _beatShowBuild(false);
+        _renderBeats(data);
+        return;
+      }
+      _beats = [];
+      var list = document.getElementById("mob-beats-list");
+      if (list) list.innerHTML = "";
+      var count = document.getElementById("mob-beats-count");
+      if (count) count.textContent = "";
+      if (data.status === "building") {
+        _beatState("Indexing the film — one pass, roughly a minute per ten.");
+        _beatShowBuild(false);
+        stopBeatPolling();
+        _beatsTimer = setTimeout(function() { fetchBeats(mediaId); }, 4000);
+      } else {
+        _beatState("No beats yet. One pass over the film turns its camera cuts into tappable places.");
+        _beatShowBuild(true);
+      }
+    })
+    .catch(function() {
+      // Nothing useful to say and nothing lost: the rest of the editor works.
+      if (panel) panel.style.display = "none";
+    });
+}
+
+function buildBeats() {
+  var mediaId = _beatsMediaId;
+  if (mediaId == null) return;
+  _beatState("Starting…");
+  _beatShowBuild(false);
+  fetch("api/beats/" + mediaId, { method: "POST" })
+    .then(function(r) { return r.json().catch(function() { return {}; }); })
+    .then(function(data) {
+      if (data && data.status === "ready") {
+        fetchBeats(mediaId);
+        return;
+      }
+      if (data && data.status === "building") {
+        _beatState("Indexing the film — one pass, roughly a minute per ten.");
+        stopBeatPolling();
+        _beatsTimer = setTimeout(function() { fetchBeats(mediaId); }, 3000);
+        return;
+      }
+      _beatState("Could not start the index. " + ((data && data.detail) || ""));
+      _beatShowBuild(true);
+    })
+    .catch(function() {
+      _beatState("Could not start the index.");
+      _beatShowBuild(true);
+    });
+}
+
+function setBeatPreset(preset) {
+  if (preset === _beatPreset) return;
+  _beatPreset = preset;
+  var buttons = document.querySelectorAll(".mob-beats-preset");
+  for (var i = 0; i < buttons.length; i++) {
+    buttons[i].classList.toggle("active", buttons[i].dataset.preset === preset);
+  }
+  if (_beats.length) _beatState("Re-grouping…");
+  fetchBeats();
+}
+
+function _beatState(text) {
+  var el = document.getElementById("mob-beats-state");
+  if (el) el.textContent = text || "";
+}
+
+function _beatShowBuild(show) {
+  var el = document.getElementById("mob-beats-build");
+  if (el) el.style.display = show ? "" : "none";
+}
+
+function _renderBeats(data) {
+  var list = document.getElementById("mob-beats-list");
+  var count = document.getElementById("mob-beats-count");
+  if (!list) return;
+  var n = _beats.length;
+  if (count) count.textContent = n ? "· " + n : "";
+  _beatState(n
+    ? n + " beats · median " + Math.round(data.median || 0) + "s · tap one to jump and mark it"
+    : "No beats at this granularity. Try More.");
+  list.innerHTML = "";
+  for (var i = 0; i < _beats.length; i++) {
+    (function(idx) {
+      var b = _beats[idx];
+      var row = document.createElement("div");
+      row.className = "mob-beat-row";
+      row.dataset.idx = idx;
+
+      // The row carries the add button as a SIBLING of the beat button: a
+      // nested <button> is invalid HTML and the parser hoists it out.
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "mob-beat-btn";
+      btn.dataset.idx = idx;
+      btn.title = fmtTime(Math.floor(b.start)) + " - " + fmtTime(Math.ceil(b.end));
+
+      var img = document.createElement("img");
+      img.className = "mob-beat-thumb";
+      img.loading = "lazy";
+      img.alt = "";
+      img.src = "api/frame/" + _beatsMediaId + "?t=" + (b.thumb || b.start);
+      btn.appendChild(img);
+
+      var meta = document.createElement("span");
+      meta.className = "mob-beat-meta";
+      var tc = document.createElement("span");
+      tc.className = "mob-beat-tc";
+      tc.textContent = fmtTime(Math.floor(b.start));
+      var dur = document.createElement("span");
+      dur.className = "mob-beat-dur";
+      dur.textContent = Math.round(b.end - b.start) + "s";
+      meta.appendChild(tc);
+      meta.appendChild(dur);
+      btn.appendChild(meta);
+
+      if (b.line) {
+        var line = document.createElement("span");
+        line.className = "mob-beat-line";
+        line.textContent = "“" + b.line + "”";
+        btn.appendChild(line);
+      }
+      btn.addEventListener("click", function() { tapBeat(idx); });
+
+      var add = document.createElement("button");
+      add.type = "button";
+      add.className = "mob-beat-add";
+      add.dataset.idx = idx;
+      add.setAttribute("aria-label", "Add this beat to the cut");
+      add.textContent = "+";
+      add.addEventListener("click", function(e) {
+        if (e) { e.stopPropagation(); e.preventDefault(); }
+        addBeatToCut(idx);
+      });
+
+      row.appendChild(btn);
+      row.appendChild(add);
+      list.appendChild(row);
+    })(i);
+  }
+  markBeatsInCut();
+}
+
+/** Tap: seek to the beat and mark both edges, so "+ Add current range" and the
+ *  preview both work on it. Zero precision: no playhead, no drag. */
+function tapBeat(idx) {
+  var b = _beats[idx];
+  if (!b) return;
+  if (typeof _mobActivePreset !== "undefined") _mobActivePreset = 0;
+  if (typeof mobMarkStartAt === "function") mobMarkStartAt(b.start);
+  if (typeof mobMarkEndAt === "function") mobMarkEndAt(b.end);
+  seekVideoTo(b.start);
+  if (typeof _mobRender === "function") _mobRender();
+  _setActiveBeat(idx);
+}
+
+/** Append the whole beat to the cut tray, merging into anything it touches. */
+function addBeatToCut(idx) {
+  var b = _beats[idx];
+  if (!b) return;
+  _commitLinesToCut(b.start, b.end);
+}
+
+function _setActiveBeat(idx) {
+  var list = document.getElementById("mob-beats-list");
+  if (!list) return;
+  var buttons = list.querySelectorAll(".mob-beat-btn");
+  for (var i = 0; i < buttons.length; i++) {
+    buttons[i].classList.toggle("active", parseInt(buttons[i].dataset.idx, 10) === idx);
+  }
+}
+
+/** Tick the beat rows the cut already covers. */
+function markBeatsInCut() {
+  var rows = document.querySelectorAll(".mob-beat-row");
+  if (!rows.length) return;
+  for (var i = 0; i < rows.length; i++) {
+    var idx = parseInt(rows[i].dataset.idx, 10);
+    var b = _beats[idx];
+    if (!b) continue;
+    var on = false;
+    for (var j = 0; j < _cutRanges.length; j++) {
+      var r = _cutRanges[j];
+      if (b.start < r.end - 0.01 && b.end > r.start + 0.01) { on = true; break; }
+    }
+    rows[i].classList.toggle("in-cut", on);
+    var add = rows[i].querySelector(".mob-beat-add");
+    if (add) add.textContent = on ? "✓" : "+";
+  }
 }
 
 /** Binary search: last line whose start <= t, and end >= t. */

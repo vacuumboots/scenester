@@ -332,6 +332,21 @@
         </div>
       </details>
 
+      <!-- Beats: tap one to seek there and mark it; + appends it to the cut -->
+      <details class="mob-beats" id="mob-beats" style="display:none">
+        <summary>🎬 Beats <span class="mob-beats-count" id="mob-beats-count"></span></summary>
+        <div class="collapse-body">
+          <div class="seg mob-beats-presets" role="group" aria-label="Beat granularity">
+            <button type="button" class="seg-btn mob-beats-preset" data-preset="fewer" onclick="setBeatPreset('fewer')">Fewer</button>
+            <button type="button" class="seg-btn mob-beats-preset active" data-preset="default" onclick="setBeatPreset('default')">Default</button>
+            <button type="button" class="seg-btn mob-beats-preset" data-preset="more" onclick="setBeatPreset('more')">More</button>
+          </div>
+          <div class="mob-beats-state" id="mob-beats-state"></div>
+          <button class="mob-beats-build" type="button" id="mob-beats-build" style="display:none" onclick="buildBeats()">Build beat index</button>
+          <div class="mob-beats-list" id="mob-beats-list"></div>
+        </div>
+      </details>
+
     </div>
 
     <!-- Progress + status (IDs stable — downloadClip mirroring relies on them) -->

@@ -26,9 +26,10 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+import beats
 import plex
 
-APP_VERSION = "1.2.3"
+APP_VERSION = "1.3.0"
 
 
 def _env(suffix: str, default: str | None = None):
@@ -79,7 +80,7 @@ async def _lifespan(_app: FastAPI):
         # ("Task was destroyed but it is pending") and can abort a to_thread
         # mid-write. Clip encodes are tracked too, so a redeploy kills ffmpeg
         # deliberately rather than orphaning it.
-        pending = list(tasks) + list(_clip_tasks)
+        pending = list(tasks) + list(_clip_tasks) + list(_BEAT_JOBS.values())
         for task in pending:
             task.cancel()
         await asyncio.gather(*pending, return_exceptions=True)
@@ -442,6 +443,7 @@ def _pick_cache_root(preferred: Path) -> Path:
         try:
             (candidate / "frames").mkdir(parents=True, exist_ok=True)
             (candidate / "thumbs").mkdir(parents=True, exist_ok=True)
+            (candidate / "beats").mkdir(parents=True, exist_ok=True)
             _CACHE_FELL_BACK = candidate != preferred
             return candidate
         except OSError:
@@ -453,6 +455,7 @@ def _pick_cache_root(preferred: Path) -> Path:
 CACHE_ROOT = _pick_cache_root(CACHE_DIR)
 FRAME_CACHE_DIR = CACHE_ROOT / "frames"
 THUMB_CACHE_DIR = CACHE_ROOT / "thumbs"
+BEAT_CACHE_DIR = CACHE_ROOT / "beats"
 
 # Frame extraction is the single most expensive thing the app does per unit of
 # output (fresh ffmpeg process + seek into a multi-GB file). Unbounded parallel
@@ -540,7 +543,7 @@ def _prune_cache(max_age: float = CACHE_MAX_AGE) -> int:
     """
     cutoff = time.time() - max_age
     removed = 0
-    for directory in (FRAME_CACHE_DIR, THUMB_CACHE_DIR):
+    for directory in (FRAME_CACHE_DIR, THUMB_CACHE_DIR, BEAT_CACHE_DIR):
         try:
             for f in directory.iterdir():
                 try:
@@ -1024,6 +1027,110 @@ async def get_frame(media_id: int, t: float = 0):
 
     return Response(content=stdout, media_type="image/jpeg",
                     headers={"Cache-Control": "public, max-age=3600"})
+
+
+# ── API: Beat index ──────────────────────────────────────────────────────
+#
+# The index is built once per film and cached: one decode pass (~30x realtime
+# on 1080p with no GPU) turns the film into shots, colour descriptors, pauses,
+# fades and subtitle lines. Beats are re-merged from that on every request, so
+# the granularity presets cost microseconds and never touch the source file
+# again. Building is a background job because a feature film takes minutes.
+
+BEAT_CONCURRENCY = max(1, int(_env("BEAT_CONCURRENCY", "1")))
+_BEAT_SEM = asyncio.Semaphore(BEAT_CONCURRENCY)
+_BEAT_JOBS: dict[int, asyncio.Task] = {}
+
+
+def _beat_index_path(media_id: int) -> Path:
+    return _cache_path(BEAT_CACHE_DIR, f"{media_id}.json")
+
+
+async def _beat_build(media_id: int, file_path: str, subtitle_path: str | None) -> None:
+    """Scan one film into a cached index. Runs off the event loop."""
+    try:
+        async with _BEAT_SEM:
+            lines = []
+            if subtitle_path and os.path.isfile(subtitle_path):
+                lines = await asyncio.to_thread(parse_srt, subtitle_path)
+            index = await asyncio.to_thread(beats.build_index, media_id, file_path, lines)
+            await asyncio.to_thread(beats.dump, index, str(_beat_index_path(media_id)))
+            print(f"scenester: beat index {media_id}: {len(index['shots'])} shots, "
+                  f"{index['scan_seconds']}s", flush=True)
+    except Exception as e:
+        print(f"scenester: beat index {media_id} failed: {e}", flush=True)
+    finally:
+        _BEAT_JOBS.pop(media_id, None)
+
+
+@app.get("/api/beats/{media_id}")
+async def get_beats(media_id: int, preset: str = "default"):
+    """Beats for one title, at the requested granularity.
+
+    `status` is what the client switches on: `ready` carries the beats, `none`
+    means this title has never been indexed, `building` means a scan is in
+    flight (poll again). An index whose source file changed since it was built
+    is reported as `none` rather than served stale.
+    """
+    try:
+        meta = await _metadata(media_id)
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Plex error: {e}")
+
+    file_path = meta.get("file_path", "")
+    if not file_path or not os.path.exists(file_path):
+        raise HTTPException(status_code=404, detail="Media file not found on disk")
+
+    index = await asyncio.to_thread(beats.load, _beat_index_path(media_id))
+    if index and not beats.is_stale(index, file_path):
+        out = beats.render(index, preset)
+        return {
+            "status": "ready",
+            "media_id": media_id,
+            "presets": list(beats.PRESETS),
+            "generated_at": index.get("generated_at"),
+            "scan_seconds": index.get("scan_seconds"),
+            "duration": index.get("duration"),
+            **out,
+        }
+
+    return {
+        "status": "building" if media_id in _BEAT_JOBS else "none",
+        "media_id": media_id,
+        "presets": list(beats.PRESETS),
+        "beats": [],
+    }
+
+
+@app.post("/api/beats/{media_id}")
+async def build_beats(media_id: int):
+    """Start indexing one title. One build per film; a second request is a 409."""
+    try:
+        meta = await _metadata(media_id)
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Plex error: {e}")
+
+    file_path = meta.get("file_path", "")
+    if not file_path or not os.path.exists(file_path):
+        raise HTTPException(status_code=404, detail="Media file not found on disk")
+
+    index = await asyncio.to_thread(beats.load, _beat_index_path(media_id))
+    if index and not beats.is_stale(index, file_path):
+        return {"status": "ready", "media_id": media_id}
+
+    if media_id in _BEAT_JOBS:
+        raise HTTPException(status_code=409,
+                            detail="A beat index for this title is already building")
+
+    _BEAT_JOBS[media_id] = asyncio.create_task(
+        _beat_build(media_id, file_path, meta.get("subtitle_path"))
+    )
+    return JSONResponse({"status": "building", "media_id": media_id,
+                         "presets": list(beats.PRESETS)}, status_code=202)
 
 
 # ── API: Media streaming ──────────────────────────────────────────────────
