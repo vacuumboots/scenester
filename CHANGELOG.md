@@ -1,5 +1,39 @@
 # Scenester Changelog
 
+## 2026-12-08 · v1.3.0: the beat index
+
+A cop drama has ~240 camera cuts in ten minutes and the only way to find one was
+to drag the playhead and guess. That drag is the one precision gesture in the
+app, and it is the gesture this owner is worst equipped to make. This release
+turns the cuts into a grid of places you can tap.
+
+- **Beats, not scenes.** Shots are grouped by colour change, dialogue pause and
+  fade into 13-20 beats per ten minutes. The groups are honest "places" -- a
+  living room stays one beat, the next location is the next beat -- and the
+  contact-sheet review that established the naming is recorded in the roadmap.
+- **One build per film, cached.** A single pass set over the source (cuts and
+  fades in one decode, a 3 fps sample stream in another, the audio in a third)
+  writes `beats/{media_id}.json` atomically under the existing cache mount. It
+  is keyed by source size and mtime, so a re-encoded file rebuilds instead of
+  serving stale beats, and the daily cache prune expires indexes nobody opened
+  in two weeks.
+- **Three granularities, no re-decode.** The index stores descriptors, not
+  beats: fewer / default / more re-merge in memory, so switching is instant.
+- **The panel** sits after Lines: 72px rows with the beat's first shot, its
+  timecode, its length and the first line of dialogue. Tap a beat to seek there
+  and mark both edges; tap `+` to append the whole beat to the cut tray. Rows
+  tick when the cut already covers them.
+- **Progress you can read.** The build reports a percentage from ffmpeg's own
+  progress blocks, so the panel says "43%" instead of "busy" for the two
+  minutes a film takes.
+- **Three lean passes, not one wide one.** The first implementation split the
+  video three ways inside a single ffmpeg; on a 1080p film it was killed by the
+  container's 3 GB memory limit with ffmpeg at 2.7 GB RSS. Splitting the passes
+  costs one extra decode and removes the buffering.
+- **No new dependencies.** The prototype used PySceneDetect, OpenCV and numpy;
+  the shipped version gets every signal from ffmpeg and does the grouping in
+  plain Python, so the image gains no bytes.
+
 ## 2026-12-08 — v1.2.3: preview a cut before rendering
 
 The tray listed the ranges as numbers. You could not hear where the cuts land

@@ -1719,7 +1719,7 @@ function fetchBeats(mediaId) {
       if (count) count.textContent = "";
       if (data.status === "building") {
         var pct = typeof data.progress === "number" ? data.progress : 0;
-        _beatState("Indexing the film — " + pct + "%. One pass, about a minute per ten.");
+        _beatState("Indexing the film: " + pct + "%. About a minute per ten.");
         _beatShowBuild(false);
         stopBeatPolling();
         _beatsTimer = setTimeout(function() { fetchBeats(mediaId); }, 3000);
@@ -1747,7 +1747,7 @@ function buildBeats() {
         return;
       }
       if (data && data.status === "building") {
-        _beatState("Indexing the film — starting…");
+        _beatState("Indexing the film: starting…");
         stopBeatPolling();
         _beatsTimer = setTimeout(function() { fetchBeats(mediaId); }, 1500);
         return;

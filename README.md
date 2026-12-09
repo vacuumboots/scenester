@@ -76,6 +76,10 @@ timeline.
   timestamp. Tap a line to select it, shift-tap to extend, and the clip's start
   and end snap to the dialogue you picked. Mark Start/End instead and the
   covered lines light up. Both views edit the same range.
+- **Or edit by place.** A beat index turns the film's camera cuts into a grid
+  of tappable beats, a shot list grouped into locations, so the edit starts
+  from a picture instead of a dragged playhead. One pass set per film, cached;
+  three granularities; tap to seek and mark, `+` to append it to the cut.
 - **Quote search across the whole library.** Flip the search box to **Lines**,
   type a phrase, and see which film says it and when. One click opens it ready
   to clip.
@@ -139,6 +143,16 @@ to each one explaining the failure behind it.
   with `ffprobe` for a positive duration, and only then get `os.replace`d into
   place. `-movflags +faststart` writes the index last, so a killed encode
   leaves a file that looks fine and opens nowhere.
+- **Beats from ffmpeg's own signals, in three passes.** Shot boundaries come
+  from ffmpeg's scene score, the grouping descriptors from a 3 fps raw frame
+  stream, pauses from `silencedetect` and fades from `blackdetect`. An earlier
+  version bundled all of that into one ffmpeg with three video outputs; it
+  queued raw frames for every output at once and the container's 3 GB limit
+  killed it on the first film. One decode per pass is slower and cannot do that.
+- **The beat index stores measurements, not conclusions.** It keeps shots,
+  colour descriptors, pauses, fades and subtitle lines; the beats themselves are
+  re-merged per request. That is what makes the granularity presets free and
+  what makes the feature re-tunable without another decode of the film.
 - **Unprivileged, with the gate in the app.** A reverse proxy can't
   authenticate per app when one Caddy terminates TLS for twenty services. So
   the shared secret lives in the app, the container runs as uid 1000 with no
@@ -164,7 +178,10 @@ colour so a green encode cannot hide behind a zero exit code:
 | Library listing payload | ~490 KB | ~88 KB gzipped |
 | Library listing, warm | n/a | ~0.26s |
 | Cold film-strip frame | n/a | ~1.3s per frame (a real seek) |
-| Tests | 0 | 94 |
+| Beat index build, 1080p film on this host | n/a | 196s for 10.7 min (3.3× realtime) |
+| Beat index build, same 11.5-min episode on an M1 Max | n/a | 37s (19× realtime) |
+| Beat index, cached film | n/a | instant; presets re-merge in memory |
+| Tests | 0 | 143 |
 | Image rebuild, frontend-only change | 10 to 15 min | ~2.5s |
 
 ## Limitations

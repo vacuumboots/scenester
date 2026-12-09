@@ -1,0 +1,122 @@
+# Architecture notes
+
+The README carries the shape of the system (a FastAPI app, ffmpeg, a bind-mounted
+cache, no database). This file is for the parts where the interesting decision
+is not visible from a diagram.
+
+---
+
+## The beat index
+
+**The problem.** A film is one long file and the player is a timeline. To clip
+the scene you just watched you have to drag the playhead to it, and the playhead
+is the only precision gesture in the app. A beat index replaces that drag with a
+grid of pictures: the film's camera cuts, grouped into places, each a tap
+target.
+
+### Signals
+
+Everything comes from ffmpeg. No model, no weights, no Python imaging library.
+
+| Signal | How | Pass |
+| --- | --- | --- |
+| Shot boundaries | `select='gt(scene,0.30)'`, each selected frame printed with `pts_time` in the filter log | 1 |
+| Fades | `blackdetect=d=0.4:pix_th=0.12` in the same filter chain (`blackdetect` is pass-through, so it sees every frame) | 1 |
+| Colour descriptors | `fps=3,scale=160:88,format=rgb24` to raw frames on stdout; each frame collapses to an 8x8 grid of mean RGB (192 integers), which is all the merge ever needs | 2 |
+| Pauses | `silencedetect=noise=-32dB:d=1.5` on the audio stream only | 3 |
+
+The 3 fps sampling is deliberate: descriptors are only read at shot starts, and
+a shot start is located to the nearest camera cut anyway. Sampling faster would
+cost bytes and buy nothing; the frame *before* a cut belongs to the shot that
+just ended, so the lookup rounds forward.
+
+### Grouping
+
+Shots are merged greedily against the running centroid of the current beat:
+
+```
+distance = mean(|centroid - shot_descriptor|) / 255      # 192 values, 0-1
+boundary if (distance > threshold or pause or fade) and held >= MIN_BEAT
+     or if held >= MAX_BEAT
+```
+
+Comparing each shot to the *previous* shot asks "did the view change?", which is
+true at every cut. Comparing to the centroid asks "has the place changed?", which
+is what a scene boundary is. `MIN_BEAT = 30s` stops the merge splitting one room
+at every conversational pause; `MAX_BEAT = 150s` closes a beat nothing else
+closed.
+
+Three presets are the same arithmetic at three thresholds:
+
+| Preset | Threshold | 11.5-min comedy episode | 10.7-min slow film |
+| --- | --- | --- | --- |
+| fewer | 0.20 | 12 beats, median 47.5s | n/a |
+| default | 0.15 | 17 beats, median 34.5s | 11 beats, median 44.5s |
+| more | 0.12 | 20 beats, median 33.1s | n/a |
+
+Beat counts are a property of the content, not only of the threshold: the comedy
+has 182 cuts in 11.5 minutes and the slow film has 31 in 10.7, so the same
+setting gives a fine grid on one and a coarse grid on the other. That is the
+right behaviour: a film with thirty shots does not need two hundred buttons. It
+is also the reason granularity is a preset the user picks rather than a
+constant chosen here.
+
+### The index on disk
+
+`{CACHE_DIR}/beats/{media_id}.json`, written to `.part` and `os.replace`d into
+place, so a killed build never leaves a half-written index:
+
+```jsonc
+{
+  "version": 1, "media_id": 53030, "generated_at": 1796800000,
+  "source": {"size": 4401234567, "mtime": 1796700000},   // staleness key
+  "duration": 641.4, "scan_seconds": 196.1, "scene_threshold": 0.3,
+  "shots": [{"s": 0.0, "e": 21.4, "grid": [/* 192 ints */]}, ...],
+  "pauses": [[12.5, 14.1], ...],
+  "fades": [[152.0, 153.2], ...],
+  "lines": [[63.7, "the first subtitle line inside the beat"], ...]
+}
+```
+
+It stores **measurements, not conclusions**. Beats are re-merged from the
+descriptors on every request, which is why switching preset is
+free and why the grouping can be re-tuned later without decoding a single film
+again. The index is ~115 KB for an episode; the daily cache prune expires ones
+nobody opened in 14 days.
+
+### The failure that shaped it
+
+The first version did all four signals inside one ffmpeg, splitting the video
+into three branches with `filter_complex`. On the first 1080p film it was killed
+after 62 seconds of media:
+
+```
+ffmpeg: [out_#0:0] 100 buffers queued in out_#0:0, something may be wrong.
+kernel: Memory cgroup out of memory: Killed process (ffmpeg),
+        total-vm:4442336kB, anon-rss:2764260kB
+```
+
+The container is capped at 3 GB and ffmpeg held 2.7 GB of queued raw frames: a
+downstream `-f null` branch does not drain as fast as the decoder fills it, and
+three of them plus a stdout pipe compounded it. Splitting into three passes
+(cuts+fades, descriptors, audio) costs one extra decode and brings the peak down
+to the frame the consumer is holding. The measured cost of that safety is
+visible in the README table: 19x realtime on an M1 Max, 3.3x on the 4-core host,
+which for a background build with a percentage on screen is an acceptable trade
+for not dying on the first feature film.
+
+### Observability
+
+Each pass is started with `-nostats -progress pipe:2`, so ffmpeg emits
+`out_time_us=` blocks that the log pump turns into a fraction of the pass. The
+passes are weighted (0.45 / 0.45 / 0.10) into a single 0-99 number, and the
+percentage is monotonic by construction, so a poll during a build always moves
+forward, never oscillates.
+
+### Reproducing the numbers
+
+`scripts/beat_preview.py` is the measurement prototype: it writes a contact
+sheet of one card per beat so a human can answer "is each of these a scene?".
+It uses PySceneDetect + OpenCV because it was written to check whether the
+grouping was worth building at all; the app does not import it and the image
+does not ship it.

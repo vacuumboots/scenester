@@ -19,7 +19,12 @@ push.
 v1.2.1 to v1.2.3 finished the job for actual use: a Lines search basket, per-line
 ticks in the editor with automatic merging of touching ranges, and a cut preview
 that plays the tray back to back in the source player before anything is
-encoded. The next change is not a defect fix either; see P2.5.
+encoded.
+
+v1.3.0 added the beat index: one cached pass set per film turns its camera cuts
+into a grid of tappable beats, so an edit can start from a picture instead of a
+dragged playhead. See `docs/ARCHITECTURE.md` for the signals, the grouping and
+the memory failure that shaped the design.
 
 ## How this is prioritised
 
@@ -114,7 +119,7 @@ than in a plan.
       with what the model did and what I had to debug myself. Same disclosure,
       better sequencing — the tool first, the tooling second.
 
-## P2.5 — Beat index (v1.3.0, jumps the queue)
+## P2.5 · Beat index (shipped v1.3.0)
 
 The first item on this list that changes how the tool is *used* rather than how it
 reads, so it goes ahead of the remaining P2 defects.
@@ -124,12 +129,20 @@ minutes, and the only way to find the start of a shot today is to drag a playhea
 and guess. That drag is the single precision gesture in the app, and it is the
 gesture this owner is worst equipped to make. Tapping a scene is zero-precision.
 
-Measured 2026-12-08 on this library with PySceneDetect 0.7.4: adaptive detection
-runs at 16.7x realtime on 1080p (35.8 s per 10-minute chunk, 259 MB peak) and 37x
-on 720p, with no GPU and no model weights. Grouping shots with a colour
-descriptor plus silence and fade markers gives 13-22 beats per ten minutes on a
-single monotonic threshold, so granularity is a three-way preset instead of a
-constant somebody guessed.
+Measured 2026-12-08. The prototype (`scripts/beat_preview.py`) established the
+grouping with PySceneDetect 0.7.4: adaptive detection ran at 16.7x realtime on
+1080p with no GPU and no model weights, and grouping shots with a colour
+descriptor plus silence and fade markers gave 13-22 beats per ten minutes on a
+single monotonic threshold. The shipped version keeps the arithmetic and drops
+the dependency list: ffmpeg's own scene score for the cuts, a 3 fps raw frame
+stream for the descriptors, `silencedetect` and `blackdetect` for pauses and
+fades, merged in plain Python. Three passes over the source -- 37s for an
+11.5-minute 1080p episode on an M1 Max (19x realtime), 196s for a 10.7-minute
+film on the 4-core host (3.3x realtime) -- one build per film, cached, with a
+percentage on screen while it runs. The first attempt did all of it inside a
+single ffmpeg with three video outputs and was killed by the container's 3 GB
+memory limit; that failure is written up in `docs/ARCHITECTURE.md` because it is
+the interesting part.
 
 - [x] **Beat quality check (2026-12-08).** A contact sheet of the Angie Tribeca
       pilot, reviewed cover by cover. Result: the groups are **beats, not
@@ -139,16 +152,19 @@ constant somebody guessed.
       conversation. The feature is therefore named for what it actually does. The
       test content had no subtitles; re-running the check on a subtitled episode
       is the first move if beats underperform in real use.
-- [ ] **Index builder and cache.** One decode pass plus one audio-only pass into
-      `scenes/{media_id}.json`, written atomically, keyed by source mtime and
-      duration, swept by the existing cache prune.
-- [ ] **`GET`/`POST /api/scenes/{media_id}`** reporting `none`/`building`/`ready`,
-      one build per film, 409 on a duplicate request.
-- [ ] **Scenes panel.** Collapsed `<details>` after Lines: 72 px rows, thumbnail
+- [x] **Index builder and cache.** `backend/beats.py`: shots, descriptors,
+      pauses, fades and subtitle lines into `beats/{media_id}.json`, written
+      atomically, keyed by source size and mtime, swept by the existing cache
+      prune. Beats are re-merged from the index per request, which is what makes
+      the presets free.
+- [x] **`GET`/`POST /api/beats/{media_id}`** reporting `none`/`building`/`ready`
+      plus a progress percentage, one build per film, 409 on a duplicate request,
+      and a stale index reported as `none` rather than served.
+- [x] **Beats panel.** Collapsed `<details>` after Lines: 72 px rows, thumbnail
       from the existing frame cache, timecode, first subtitle line, and one "+"
       that appends the whole beat to the cut tray. A tap seeks and marks both
       edges. Three presets for granularity.
-- [ ] **The numbers in `docs/ARCHITECTURE.md` and one README paragraph.** The
+- [x] **The numbers in `docs/ARCHITECTURE.md` and one README paragraph.** The
       story worth telling is "deterministic signal processing, no model, measured
       on two content types", which is a stronger claim than "I called an API".
 
