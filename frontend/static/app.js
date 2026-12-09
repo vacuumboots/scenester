@@ -180,6 +180,137 @@ function clearCut() {
   if (dom && dom.clipStatus) dom.clipStatus.textContent = "Cut cleared";
 }
 
+// ── Lines-mode cut basket ──────────────────────────────────────────────
+// Tick lines from a Lines search, then open them as one cut. A cut is one
+// source file, so a tick from a different title starts a fresh basket rather
+// than silently mixing two films.
+
+var _quoteBasket = [];            // [{media_id, start, end, title, text}]
+var _pendingCutRanges = null;     // consumed by initMobileDetail()
+
+function _basketKey(m) {
+  return m.media_id + "@" + Number(m.start).toFixed(2) + "-" + Number(m.end).toFixed(2);
+}
+
+function inBasket(m) {
+  var k = _basketKey(m);
+  for (var i = 0; i < _quoteBasket.length; i++) {
+    if (_basketKey(_quoteBasket[i]) === k) return i;
+  }
+  return -1;
+}
+
+// Sort by timestamp and merge lines that touch (gap <= 0.5s). Ticking three
+// consecutive lines is one continuous beat, not three cuts 200ms apart, and
+// chronological order is what a line-based cut almost always wants.
+function mergeLineRanges(items) {
+  var sorted = items.slice().sort(function(a, b) { return a.start - b.start; });
+  var out = [];
+  for (var i = 0; i < sorted.length; i++) {
+    var r = sorted[i];
+    var last = out[out.length - 1];
+    if (last && r.start <= last.end + 0.5) {
+      if (r.end > last.end) last.end = r.end;
+    } else {
+      out.push({ start: r.start, end: r.end });
+    }
+  }
+  return out;
+}
+
+function basketTotals() {
+  var rs = mergeLineRanges(_quoteBasket);
+  var t = 0;
+  for (var i = 0; i < rs.length; i++) t += (rs[i].end - rs[i].start);
+  return { ranges: rs, seconds: t };
+}
+
+function pickQuoteLine(ev, btn) {
+  if (ev) { ev.stopPropagation(); ev.preventDefault(); }
+  var card = btn.closest ? btn.closest(".quote-card") : null;
+  if (!card) return;
+  var m = {
+    media_id: parseInt(card.getAttribute("data-mid"), 10),
+    start: parseFloat(card.getAttribute("data-start")),
+    end: parseFloat(card.getAttribute("data-end")),
+    title: (card.querySelector(".quote-title") || {}).textContent || "",
+    text: (card.querySelector(".quote-text") || {}).textContent || ""
+  };
+  if (!m.media_id || isNaN(m.start) || isNaN(m.end)) return;
+
+  var at = inBasket(m);
+  if (at >= 0) {
+    _quoteBasket.splice(at, 1);
+  } else {
+    if (_quoteBasket.length && _quoteBasket[0].media_id !== m.media_id) {
+      _quoteBasket = [];
+      if (dom && dom.clipStatus) {
+        dom.clipStatus.textContent = "Cuts are one title at a time — started a new cut";
+      }
+    }
+    _quoteBasket.push(m);
+  }
+  refreshQuotePicks();
+  renderBasketBar();
+}
+
+function refreshQuotePicks() {
+  var cards = document.querySelectorAll(".quote-card");
+  for (var i = 0; i < cards.length; i++) {
+    var c = cards[i];
+    var m = {
+      media_id: parseInt(c.getAttribute("data-mid"), 10),
+      start: parseFloat(c.getAttribute("data-start")),
+      end: parseFloat(c.getAttribute("data-end"))
+    };
+    var on = inBasket(m) >= 0;
+    var b = c.querySelector(".quote-pick");
+    if (b) {
+      if (on) { b.classList.add("picked"); } else { b.classList.remove("picked"); }
+      b.textContent = on ? "✓" : "+";
+      b.setAttribute("aria-label", on ? "Remove line from cut" : "Add line to cut");
+    }
+    if (on) { c.classList.add("in-cut"); } else { c.classList.remove("in-cut"); }
+  }
+}
+
+function renderBasketBar() {
+  var bar = document.getElementById("cut-basket");
+  if (!bar) return;
+  var n = _quoteBasket.length;
+  bar.style.display = n ? "flex" : "none";
+  var nEl = document.getElementById("cb-n");
+  var tEl = document.getElementById("cb-total");
+  if (nEl) nEl.textContent = String(n);
+  if (tEl) tEl.textContent = basketTotals().seconds.toFixed(1) + "s";
+}
+
+function clearBasket() {
+  _quoteBasket = [];
+  refreshQuotePicks();
+  renderBasketBar();
+}
+
+function openBasketAsCut() {
+  if (!_quoteBasket.length) return;
+  var totals = basketTotals();
+  if (totals.seconds > MAX_CUT_SECONDS) {
+    if (dom && dom.clipStatus) {
+      dom.clipStatus.textContent = "That is " + totals.seconds.toFixed(0) +
+        "s; a cut is limited to " + MAX_CUT_SECONDS + "s. Untick a few lines.";
+    }
+    return;
+  }
+  var ranges = totals.ranges;
+  if (ranges.length > MAX_CUT_RANGES) ranges = ranges.slice(0, MAX_CUT_RANGES);
+  _pendingCutRanges = ranges.map(function(r) { return { start: r.start, end: r.end }; });
+  var mid = _quoteBasket[0].media_id;
+  _quoteBasket = [];
+  refreshQuotePicks();
+  renderBasketBar();
+  selectItem(mid);
+}
+
 // Bumped by goHome()/goBack() so in-flight selectItem() fetches can detect
 // that the user navigated away (SPA history integration, v=35).
 var _navCounter = 0;
@@ -196,6 +327,7 @@ var _clipFormat = "mp4";            // "mp4" or "gif"
 // sorted. Cleared when the detail view changes item or after a successful cut.
 var _cutRanges = [];                // [{start, end}] in seconds
 var MAX_CUT_RANGES = 12;
+var MAX_CUT_SECONDS = 300;
 
 // Mobile detection
 var _isMobile = false;
@@ -1399,6 +1531,8 @@ function renderQuoteResults(box, matches, query, truncated) {
   for (var i = 0; i < matches.length; i++) {
     var m = matches[i];
     html += "<div class='quote-card' data-mid='" + m.media_id + "' data-start='" + m.start + "' data-end='" + m.end + "' onclick='openQuoteMatch(this)'>"
+      + "<button class='quote-pick' type='button' aria-label='Add line to cut'"
+      + " onclick='pickQuoteLine(event, this)'>+</button>"
       + "<img class='quote-thumb' src='api/thumb/" + m.media_id + "' alt='' loading='lazy'>"
       + "<div class='quote-body'>"
       + "<div class='quote-title'>" + escHtml(m.title) + (m.year ? " <span class='quote-year'>" + escHtml(m.year) + "</span>" : "") + "</div>"
@@ -1408,6 +1542,8 @@ function renderQuoteResults(box, matches, query, truncated) {
   }
   html += "</div>";
   box.innerHTML = html;
+  // Keep ticks visible across re-searches: the basket outlives the query.
+  refreshQuotePicks();
 }
 
 function openQuoteMatch(el) {

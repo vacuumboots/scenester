@@ -12,7 +12,7 @@
   <link rel="apple-touch-icon" href="static/trans.png">
   <link rel="manifest" href="manifest.json">
   <title>Scenester</title>
-  <link rel="stylesheet" href="static/style.css?v=78">
+  <link rel="stylesheet" href="static/style.css?v=79">
 </head>
 <body>
 
@@ -343,8 +343,15 @@
 
 </main>
 
-<script src="static/app.js?v=78"></script>
-<script src="static/mobile.js?v=78"></script>
+<!-- Lines-mode cut basket: tick lines in a search, then open them as one cut -->
+<div class="cut-basket" id="cut-basket" style="display:none">
+  <span class="cb-info"><b id="cb-n">0</b> lines · <span id="cb-total">0.0s</span></span>
+  <button class="cb-clear" type="button" onclick="clearBasket()">Clear</button>
+  <button class="cb-open" type="button" onclick="openBasketAsCut()">Open as cut</button>
+</div>
+
+<script src="static/app.js?v=79"></script>
+<script src="static/mobile.js?v=79"></script>
 <script>
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("sw.js");

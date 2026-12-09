@@ -28,7 +28,7 @@ from pydantic import BaseModel, Field
 
 import plex
 
-APP_VERSION = "1.2.0"
+APP_VERSION = "1.2.1"
 
 
 def _env(suffix: str, default: str | None = None):

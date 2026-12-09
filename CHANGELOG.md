@@ -1,5 +1,26 @@
 # Scenester Changelog
 
+## 2026-12-08 — v1.2.1: tick lines into a cut
+
+Lines mode could find a moment by its dialogue; it still could not collect
+several. Now every result carries a mark button, and a ticked set opens
+directly as a cut.
+
+- **Mark button per result.** A 40px circle in the card corner adds or removes
+  that line. The card body still opens the editor at that line, so marking and
+  jumping stay separate actions.
+- **The basket outlives the query.** Search "coffee", tick two, search "the
+  rain", tick one; the bar keeps the running count and duration.
+- **One cut is one title.** Ticking a line from a different film starts a fresh
+  basket and says so, rather than silently mixing two sources into one file.
+- **Opening a basket sorts by timestamp and merges touching lines** (gap under
+  0.5s). Three consecutive ticks are one beat, not three cuts 200ms apart, and
+  chronological order is what a line-based cut wants.
+- **Limits are checked before the editor opens**, with the same 300s / 12-range
+  numbers the backend enforces.
+- **Fixed bar** with the count, total, Clear, and "Open as cut", which lands in
+  the editor with the tray already populated, one tap from "Make cut (N)".
+
 ## 2026-12-08 — v1.2.0: multi-range cuts
 
 Scenester could only ever produce one moment. Any edit that needed two scenes

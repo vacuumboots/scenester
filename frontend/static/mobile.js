@@ -91,9 +91,12 @@ function initMobileDetail(item) {
   _sliderEnd = 0;
 
   if (_mobEls.status) _mobEls.status.textContent = "";
-  // A cut belongs to one item: a new detail view starts with an empty tray.
+  // A cut belongs to one item: a new detail view starts with an empty tray,
+  // unless a Lines-mode basket is handing one over.
   if (typeof _cutRanges !== "undefined") {
-    _cutRanges = [];
+    var pendingCut = (typeof _pendingCutRanges !== "undefined") ? _pendingCutRanges : null;
+    _cutRanges = (pendingCut && pendingCut.length) ? pendingCut.slice() : [];
+    if (typeof _pendingCutRanges !== "undefined") _pendingCutRanges = null;
     _cutAddState = null;
   }
   if (typeof renderCutTray === "function") renderCutTray();

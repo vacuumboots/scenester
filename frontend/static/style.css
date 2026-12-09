@@ -2122,3 +2122,81 @@ main {
 }
 .cut-add:disabled { opacity: 0.45; cursor: default; }
 .cut-add:not(:disabled):active { background: rgba(255, 255, 255, 0.08); }
+
+/* ── Lines-mode cut basket ────────────────────────────────────────────────
+   Tick lines in a search, then open them as one cut. The pick button is a
+   40px circle in the card corner so a tap never has to aim: the card body
+   still opens the editor, the circle only marks. */
+.quote-card { position: relative; }
+
+.quote-pick {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid var(--border-hover);
+  border-radius: 50%;
+  background: rgba(13, 13, 13, 0.72);
+  color: var(--text-dim);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  z-index: 2;
+  -webkit-tap-highlight-color: transparent;
+}
+.quote-pick.picked {
+  background: var(--gold);
+  border-color: var(--gold);
+  color: #101010;
+  font-weight: 700;
+}
+.quote-card.in-cut {
+  border-color: var(--gold);
+  box-shadow: inset 0 0 0 1px var(--gold-dim);
+}
+
+.cut-basket {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px));
+  background: rgba(24, 24, 24, 0.97);
+  border-top: 1px solid var(--border-hover);
+  backdrop-filter: blur(6px);
+}
+.cb-info {
+  flex: 1;
+  font-size: 14px;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.cb-info b { color: var(--gold); }
+.cb-clear,
+.cb-open {
+  min-height: 48px;
+  padding: 0 18px;
+  border-radius: var(--radius);
+  font-size: 15px;
+  font-family: inherit;
+  cursor: pointer;
+}
+.cb-clear {
+  background: transparent;
+  color: var(--text-dim);
+  border: 1px solid var(--border-hover);
+}
+.cb-open {
+  background: var(--gold);
+  color: #101010;
+  border: 0;
+  font-weight: 600;
+}
+.cb-clear:active { background: var(--panel); }
+.cb-open:active { background: var(--gold-dim); }
