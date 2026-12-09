@@ -45,8 +45,9 @@ PAUSE_MIN = 1.5         # seconds of silence that counts as a scene break
 FADE_MIN = 0.4          # seconds of black that counts as a fade
 GRID_THRESHOLDS = {"fewer": 0.20, "default": 0.15, "more": 0.12}
 HSV_THRESHOLDS = {"fewer": 0.55, "default": 0.45, "more": 0.35}
-MIN_BEAT = 10.0         # never emit a beat shorter than this
-MAX_BEAT = 55.0         # close a beat here even with no other signal
+MIN_BEAT = 20.0         # never emit a beat shorter than this: at 10 s the merge
+                        # split single scenes at every pause inside a room
+MAX_BEAT = 90.0         # close a beat here even with no other signal
 
 
 @dataclass
@@ -339,11 +340,14 @@ def main() -> int:
 
     if args.json_out:
         idx = {"version": 1, "generated_by": "beat_preview.py",
-               "shots": [{"s": s.s, "e": s.e} for s in shots],
+               "duration": duration_of(args.video),
+               "shots": [{"s": s.s, "e": s.e, "grid": s.grid, "hsv": s.hsv} for s in shots],
                "pauses": pauses, "fades": fades,
-               "beats": {args.preset: [asdict(b) for b in beats]}}
+               "beats": {"fewer": [asdict(b) for b in merge_beats(shots, pauses, fades, GRID_THRESHOLDS["fewer"])],
+                         "default": [asdict(b) for b in merge_beats(shots, pauses, fades, GRID_THRESHOLDS["default"])],
+                         "more": [asdict(b) for b in merge_beats(shots, pauses, fades, GRID_THRESHOLDS["more"])]}}
         json.dump(idx, open(args.json_out, "w"), indent=1)
-        print("  wrote %s" % args.json_out)
+        print("  wrote %s (re-mergeable without re-decoding: descriptors included)" % args.json_out)
     return 0
 
 

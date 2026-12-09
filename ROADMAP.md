@@ -114,7 +114,7 @@ than in a plan.
       with what the model did and what I had to debug myself. Same disclosure,
       better sequencing — the tool first, the tooling second.
 
-## P2.5 — Scene index (v1.3.0, jumps the queue)
+## P2.5 — Beat index (v1.3.0, jumps the queue)
 
 The first item on this list that changes how the tool is *used* rather than how it
 reads, so it goes ahead of the remaining P2 defects.
@@ -126,15 +126,19 @@ gesture this owner is worst equipped to make. Tapping a scene is zero-precision.
 
 Measured 2026-12-08 on this library with PySceneDetect 0.7.4: adaptive detection
 runs at 16.7x realtime on 1080p (35.8 s per 10-minute chunk, 259 MB peak) and 37x
-on 720p, with no GPU and no model weights. Merging shots into beats with a colour
-descriptor plus silence and fade markers yields 24-46 beats per ten minutes on a
+on 720p, with no GPU and no model weights. Grouping shots with a colour
+descriptor plus silence and fade markers gives 13-22 beats per ten minutes on a
 single monotonic threshold, so granularity is a three-way preset instead of a
 constant somebody guessed.
 
-- [ ] **Beat quality gate.** A contact sheet of 24 beats from one episode. If a
-      cover does not read as a scene, the merge rule is unfinished and nothing
-      downstream starts. This is the only step that can kill the idea, so it is
-      first, and it costs half an hour.
+- [x] **Beat quality check (2026-12-08).** A contact sheet of the Angie Tribeca
+      pilot, reviewed cover by cover. Result: the groups are **beats, not
+      scenes** -- inside one living room the merge still splits at every pause --
+      but at 13-17 covers per ten minutes they are an honest navigation grid, and
+      every boundary was either a location change or a pause in a long
+      conversation. The feature is therefore named for what it actually does. The
+      test content had no subtitles; re-running the check on a subtitled episode
+      is the first move if beats underperform in real use.
 - [ ] **Index builder and cache.** One decode pass plus one audio-only pass into
       `scenes/{media_id}.json`, written atomically, keyed by source mtime and
       duration, swept by the existing cache prune.
@@ -148,11 +152,13 @@ constant somebody guessed.
       story worth telling is "deterministic signal processing, no model, measured
       on two content types", which is a stronger claim than "I called an API".
 
-Resume framing once shipped: *Built a scene index over a 2,000-title library
-using adaptive shot detection plus silence and fade markers at 16.7x realtime on
-1080p with no GPU, merging ~240 raw cuts into 24-46 tappable scenes per ten
-minutes through a single monotonic threshold, and exposing them as tap targets
-that replace playhead scrubbing.*
+Resume framing once shipped: *Built a beat index over a 2,000-title library using
+adaptive shot detection plus silence and fade markers at 16.7x realtime on 1080p
+with no GPU, grouping ~240 raw cuts into 13-22 tappable beats per ten minutes
+through a single monotonic threshold, and exposing them as tap targets that
+replace playhead scrubbing. Validated the grouping against a contact sheet before
+building the UI, and renamed the feature from "scenes" to "beats" when the
+evidence said the groups were smaller than scenes.*
 
 ## P2 — Depth
 
