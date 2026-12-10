@@ -1065,6 +1065,68 @@ main {
   flex-shrink: 0;
 }
 
+/* ── Audio note + track picker ────────────────────────────────────────
+   The preview streams the original file, so a source whose audio is AC-3 or
+   DTS plays picture with a greyed-out volume control. The note explains that
+   above the player; the picker chooses which stream the export encodes. */
+
+.audio-note {
+  background: rgba(196, 150, 59, 0.10);
+  border: 1px solid var(--gold-dim);
+  border-radius: var(--radius);
+  padding: 12px 16px;
+  color: var(--gold);
+  font-size: 13px;
+  line-height: 1.45;
+  margin-bottom: 16px;
+}
+
+.audio-tracks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.audio-tracks-label {
+  color: var(--text-dim);
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+/* 44px floor: this owner clips one-handed from a phone, and a 28px track
+   button is a miss. Same rule as the rest of the editor controls. */
+.audio-track {
+  min-height: 44px;
+  padding: 0 16px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text-dim);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+
+.audio-track:hover {
+  color: var(--text);
+  border-color: var(--gold-dim);
+}
+
+.audio-track.active {
+  color: var(--gold);
+  border-color: var(--gold);
+  background: rgba(196, 150, 59, 0.14);
+}
+
+.audio-track:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+
 /* ── Warning text ──────────────────────────────────────────────────── */
 
 .target-warning {

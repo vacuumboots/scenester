@@ -1,5 +1,30 @@
 # Scenester Changelog
 
+## 2026-12-10 · v1.4.0: clips use the audio track Plex says, not whichever is first
+
+A film with a dub lists the dub first. `A Girl Walks Home Alone at Night` here
+carries Russian AC-3 at stream 0 and the Persian original (DTS 5.1) at stream 1,
+so `-map 0:a:0` exported a Persian film with Russian audio, silently. The first
+stream is an accident of muxing; Plex's `selected` marker is the intent.
+
+- Metadata now carries `audio_tracks` (codec, channels, language, default,
+  selected) and `audio_track`, resolved as selected, then default, then stream
+  order. `POST /api/clip` takes an optional `audio_track` ordinal; out of range
+  is a 400 instead of a silent fall back to track 0.
+- The track joins the clip filename (`-a1`) for every track but the first, so a
+  different track can never re-serve the previous render. Track 0 keeps the
+  historical name, so clips already on disk stay valid.
+- The editor shows a picker when a file has more than one track, and a note
+  above the player when the chosen track is a codec no browser decodes (AC-3,
+  E-AC-3, DTS, TrueHD). That is the actual answer to "why is the volume greyed
+  out and why is there no sound": the preview streams the original bytes, and
+  42 of a 300-film sample here are in that state.
+- A source with no audio stream now maps `-an`. It used to map `0:a:0`, which
+  makes ffmpeg exit with "matches no streams", so silent films never produced a
+  clip at all.
+- 167 tests (13 new): the default track, an explicit track, both rejections, the
+  `-an` branch, and the filename variants.
+
 ## 2026-12-09 · v1.3.3: the quote index survives a restart
 
 Line search parsed every subtitle in the library at boot: 2,100 files scattered

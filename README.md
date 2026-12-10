@@ -6,7 +6,7 @@ frame-accurate 1080p clip.
 
 [![CI](https://github.com/vacuumboots/scenester/actions/workflows/ci.yml/badge.svg)](https://github.com/vacuumboots/scenester/actions/workflows/ci.yml)
 [![Publish image](https://github.com/vacuumboots/scenester/actions/workflows/docker-publish.yml/badge.svg)](https://github.com/vacuumboots/scenester/actions/workflows/docker-publish.yml)
-[![tests](https://img.shields.io/badge/tests-154%20passing-brightgreen)](#development)
+[![tests](https://img.shields.io/badge/tests-167%20passing-brightgreen)](#development)
 [![python](https://img.shields.io/badge/python-3.12-blue)](https://www.python.org)
 [![license](https://img.shields.io/badge/license-MIT-lightgrey)](LICENSE)
 [![release](https://img.shields.io/github/v/release/vacuumboots/scenester)](https://github.com/vacuumboots/scenester/releases)
@@ -103,6 +103,10 @@ timeline.
   grid and 44px-plus touch targets throughout.
 - **Plex login** through OAuth (PIN flow) or a preset token. A now-playing
   banner offers Quick Clip for whatever is paused in Plex.
+- **The audio track you want.** Files with a dub carry it as the first stream,
+  so this follows the track Plex marks as selected (the original language) and
+  lets you pick another when there is more than one. Clips always re-encode to
+  AAC, which also means a silent preview still exports with sound.
 
 ## Architecture
 
@@ -194,7 +198,7 @@ colour so a green encode cannot hide behind a zero exit code:
 | Beat index build, same 11.5-min episode on an M1 Max | n/a | 37s (19× realtime) |
 | Beat index, cached film | n/a | instant; presets re-merge in memory |
 | Quote index, 1,521 films with subtitles | 53.4s (parsed every boot) | 2.5s from a 75 MB cache |
-| Tests | 0 | 154 |
+| Tests | 0 | 167 |
 | Image rebuild, frontend-only change | 10 to 15 min | ~2.5s |
 
 ## Limitations
@@ -210,6 +214,11 @@ In the order they're likely to bite:
 - **Previews stream the original file.** There's no 480p proxy, so scrubbing a
   4K remux is limited by the disk, not the CPU. This is a deliberate trade (no
   transcode chain to tune) and the reason the film strip is opt-in.
+- **A preview is silent when the audio is AC-3, E-AC-3, DTS or TrueHD.** The
+  same no-transcode rule: browsers can't decode those, so the picture plays and
+  the volume control greys out. 42 of a 300-film sample of this library are
+  affected. The editor says so above the player and names the codec; the export
+  is unaffected, because clips always re-encode to AAC.
 - **One library, one user, one Plex server.** No accounts, no sharing, nothing
   multi-tenant.
 - **Quote search parses subtitles once and caches the result.** ~2,100 films

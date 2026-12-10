@@ -12,7 +12,7 @@
   <link rel="apple-touch-icon" href="static/trans.png">
   <link rel="manifest" href="manifest.json">
   <title>Scenester</title>
-  <link rel="stylesheet" href="static/style.css?v=83">
+  <link rel="stylesheet" href="static/style.css?v=84">
 </head>
 <body>
 
@@ -139,6 +139,12 @@
     <div class="error-banner" id="error-banner" style="display:none">
       <span id="error-message"></span>
     </div>
+
+    <!-- Audio: why a preview can be silent, and which track the clip encodes.
+         Above the player on purpose: a silent preview reads as a broken app
+         unless the reason is visible before pressing play. -->
+    <div class="audio-note" id="audio-note" style="display:none"></div>
+    <div class="audio-tracks" id="audio-tracks" style="display:none"></div>
 
     <!-- Player card: full-width video + attached thumbnail timeline -->
     <div class="player-card">
@@ -369,7 +375,7 @@
   <button class="cb-open" type="button" onclick="openBasketAsCut()">Open as cut</button>
 </div>
 
-<script src="static/app.js?v=82"></script>
+<script src="static/app.js?v=84"></script>
 <script src="static/mobile.js?v=81"></script>
 <script>
   if ("serviceWorker" in navigator) {

@@ -413,6 +413,20 @@ var _captionColor = "white";        // "white" or "yellow"
 var _captionPosition = "bottom";    // "bottom" or "middle"
 var _clipFormat = "mp4";            // "mp4" or "gif"
 
+// Audio track for the export. The list is Plex's stream list for the open
+// film; _audioTrack is an ordinal into it (0 is `-map 0:a:0`), or null when
+// the source has no audio stream at all. The default follows Plex's
+// `selected` marker, because the first stream is the dub on dual-language
+// files: this library has a Persian film whose stream 0 is Russian AC-3.
+var _audioTracks = [];
+var _audioTrack = null;
+
+// Codecs a browser cannot decode from a Matroska/MP4 file. The player streams
+// the original bytes (there is no transcode in the preview path), so a file
+// whose chosen track is one of these plays picture with no sound, and the
+// volume control greys out. Clips are unaffected: they are re-encoded to AAC.
+var _UNPLAYABLE_AUDIO = ["ac3", "eac3", "ec3", "dts", "dca", "truehd", "mlp", "flac"];
+
 // Multi-range cut: ordered source ranges accumulated in the editor, stitched
 // into ONE file by the backend. Order is the edit, so this list is never
 // sorted. Cleared when the detail view changes item or after a successful cut.
@@ -626,6 +640,86 @@ function goHome() {
 
 // ── Detail View ────────────────────────────────────────────────────────
 
+// "2.0" / "5.1" / "7.1" from a channel count, for a track button label.
+function _channelLabel(n) {
+  if (!n) return "";
+  if (n === 1) return "mono";
+  if (n === 2) return "2.0";
+  if (n === 6) return "5.1";
+  if (n === 8) return "7.1";
+  return n + "ch";
+}
+
+function _audioTrackLabel(t) {
+  var lang = t.language ? String(t.language).toUpperCase() : "TRACK " + (t.index + 1);
+  var codec = (t.codec || "").toUpperCase();
+  var ch = _channelLabel(t.channels);
+  return lang + " \\u00b7 " + (codec + (ch ? " " + ch : "")).trim();
+}
+
+// Show which audio track the clip will encode, and say up front when the
+// preview will be silent. Both facts come from Plex metadata: the stream list
+// and its `selected` marker. Without this, an AC-3 or DTS film plays picture
+// with a greyed-out volume control and reads as a broken app.
+function renderAudioUi(item) {
+  var note = document.getElementById("audio-note");
+  var picker = document.getElementById("audio-tracks");
+  if (!note || !picker) return;
+
+  _audioTracks = (item && item.audio_tracks) || [];
+  _audioTrack = (item && item.audio_track !== null && item.audio_track !== undefined)
+    ? item.audio_track : null;
+
+  // Silent source: nothing to choose, and the export carries no sound either.
+  if (!_audioTracks.length) {
+    note.textContent = "This file has no audio track. Clips export without sound.";
+    note.style.display = "";
+    picker.style.display = "none";
+    picker.innerHTML = "";
+    return;
+  }
+
+  var chosen = _audioTracks[_audioTrack] || _audioTracks[0];
+  var codec = (chosen.codec || "").toLowerCase();
+  if (_UNPLAYABLE_AUDIO.indexOf(codec) >= 0) {
+    note.textContent = "The preview will be silent: this track is " +
+      codec.toUpperCase() + ", which browsers can't decode. Clips still export with sound.";
+    note.style.display = "";
+  } else {
+    note.textContent = "";
+    note.style.display = "none";
+  }
+
+  // One track is not a choice, so no picker. The default is already right.
+  if (_audioTracks.length < 2) {
+    picker.style.display = "none";
+    picker.innerHTML = "";
+    return;
+  }
+
+  var html = '<span class="audio-tracks-label">Audio</span>';
+  _audioTracks.forEach(function(t, i) {
+    var active = i === _audioTrack;
+    html += '<button type="button" class="audio-track' + (active ? " active" : "") +
+            '" data-track="' + i + '" aria-pressed="' + active + '">' +
+            _audioTrackLabel(t) + "</button>";
+  });
+  picker.innerHTML = html;
+  picker.style.display = "";
+
+  if (!picker._wired) {
+    picker._wired = true;
+    picker.addEventListener("click", function(e) {
+      var btn = e.target && e.target.closest ? e.target.closest(".audio-track") : null;
+      if (!btn) return;
+      var i = parseInt(btn.getAttribute("data-track"), 10);
+      if (isNaN(i) || i === _audioTrack) return;
+      _audioTrack = i;
+      renderAudioUi({ audio_tracks: _audioTracks, audio_track: _audioTrack });
+    });
+  }
+}
+
 async function selectItem(mediaId) {
   var navAtStart = _navCounter;
   try {
@@ -692,6 +786,11 @@ function showDetailView() {
   parts.push(item.type || "movie");
   if (item.duration) parts.push(fmtDuration(item.duration));
   if (dom.detailMeta) dom.detailMeta.textContent = parts.join(" \u00b7 ");
+
+  // Audio: the track the export will encode, and whether the preview will be
+  // silent. Before loadVideoPreview, so the notice is on screen as the player
+  // comes up rather than after a moment of confusing silence.
+  renderAudioUi(item);
 
   var durationS = (item.duration || 0) / 1000;
   state.mediaDuration = durationS;
@@ -2174,6 +2273,11 @@ async function downloadClip() {
       caption_position: _captionPosition,
       format: _clipFormat,
     };
+    // Only when the open item has audio: omitted means "the item's default",
+    // which the server resolves from Plex's `selected` marker.
+    if (_audioTrack !== null && _audioTrack !== undefined) {
+      reqBody.audio_track = _audioTrack;
+    }
     if (useCut) {
       // Order is the edit; the backend stitches them in exactly this order.
       reqBody.ranges = _cutRanges.map(function(r) {

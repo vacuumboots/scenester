@@ -30,7 +30,7 @@ from pydantic import BaseModel, Field
 import beats
 import plex
 
-APP_VERSION = "1.3.3"
+APP_VERSION = "1.4.0"
 
 
 def _env(suffix: str, default: str | None = None):
