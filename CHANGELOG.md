@@ -1,5 +1,27 @@
 # Scenester Changelog
 
+## 2026-12-10 · v1.5.0: the library grid filters on the beat index
+
+A 2,106-film library with 15 films indexed means "which of these can I edit by
+beat" was a question you answered by scrolling and looking for badges. The
+library header now carries three states: **All**, **With beats**, **No beats**.
+
+- The set comes from `/api/beats/jobs`, which already returns every indexed id
+  in one response for the card badges, so the filter costs no extra request and
+  cannot disagree with the badges.
+- The filter runs after the text search and re-sets the count, so "(15)" and the
+  fifteen cards always describe the same set.
+- A scan finishing regroups the grid live, but only when the membership changed:
+  the job poll runs every 5s and re-rendering 2,000 cards on each tick would be
+  absurd.
+- The empty state explains the filter instead of saying "add media to your Plex
+  library" while the library is full.
+- 44px targets; under 768px the control takes its own full-width row.
+
+Verified in headless Chrome against the live app: All 2,106 (15 badged), With
+beats 15 with every card badged, No beats 2,091 with no badges, All restored, and
+three 107x44 targets on one 334px row at 390px wide.
+
 ## 2026-12-10 · v1.4.0: clips use the audio track Plex says, not whichever is first
 
 A film with a dub lists the dub first. `A Girl Walks Home Alone at Night` here

@@ -91,6 +91,9 @@ timeline.
   the page: the build is a server task, not a browser one. The library grid
   marks indexed films, shows a live percentage on the one scanning, and says
   `queued` when a film is waiting behind it.
+- **Filter the grid by beat index.** All, With beats, or No beats, in the
+  library header, so finding the films you can edit by beat (or the ones you
+  have not scanned yet) is a tap rather than a scroll through 2,000 posters.
 - **Quote search across the whole library.** Flip the search box to **Lines**,
   type a phrase, and see which film says it and when. One click opens it ready
   to clip.
