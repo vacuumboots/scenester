@@ -313,17 +313,63 @@ def test_chunk_word_grouping_and_uppercase():
     )
 
 
-def test_chunk_min_display_time_floor():
-    # Three single-word chunks over 1s: each would be 0.333s, but the 0.4s
-    # readability floor widens the first to 0.4s and shifts the rest.
+def test_short_entry_merges_chunks_instead_of_flashing_them():
+    # Three single-word chunks over 1s would each be 0.333s — under the
+    # readable floor. The entry re-balances into two chunks that fit its own
+    # airtime (2 words + 1 word) instead of flashing three, and it never
+    # borrows time from the next line.
     out = main.chunk_srt_for_social(
         [{"start": 0.0, "end": 1.0, "text": "a b c"}], words_per_chunk=1
     )
     assert out == (
-        "1\n00:00:00,000 --> 00:00:00,400\nA\n\n"
-        "2\n00:00:00,333 --> 00:00:00,733\nB\n\n"
-        "3\n00:00:00,600 --> 00:00:01,000\nC\n"
+        "1\n00:00:00,000 --> 00:00:00,666\nA B\n\n"
+        "2\n00:00:00,666 --> 00:00:01,000\nC\n"
     )
+
+
+def _parse_chunk_windows(srt: str) -> list[tuple[float, float]]:
+    windows = []
+    for block in srt.strip().split("\n\n"):
+        lines = block.split("\n")
+        start, end = lines[1].split(" --> ")
+        def secs(ts):
+            h, m, rest = ts.split(":")
+            s, ms = rest.split(",")
+            return int(h) * 3600 + int(m) * 60 + int(s) + int(ms) / 1000
+        windows.append((secs(start), secs(end)))
+    return windows
+
+
+def test_chunks_never_overlap():
+    """libass stacks simultaneous events: an overlap renders as two lines on
+    screen at once, the later one ABOVE the earlier. Every chunk must end
+    before the next begins, whatever the source SRT does."""
+    cases = [
+        # short entry crammed with words: two chunks in half a second
+        [{"start": 0.0, "end": 0.5, "text": "one two three four five six"}],
+        # a quick line followed immediately by another (the reported bug)
+        [
+            {"start": 0.0, "end": 0.5, "text": "one two three four five six"},
+            {"start": 0.55, "end": 1.2, "text": "quick follow line here"},
+        ],
+        # genuinely overlapping source entries (two-speaker dialogue)
+        [
+            {"start": 0.0, "end": 2.0, "text": "first speaker talks a while"},
+            {"start": 0.6, "end": 1.4, "text": "second speaker overlaps"},
+            {"start": 2.05, "end": 3.0, "text": "third line after"},
+        ],
+        # single word per chunk, fast bursts
+        [
+            {"start": 0.0, "end": 1.0, "text": "a b c d e f g"},
+            {"start": 1.01, "end": 1.5, "text": "h i j"},
+        ],
+    ]
+    for entries in cases:
+        windows = _parse_chunk_windows(main.chunk_srt_for_social(entries, words_per_chunk=2))
+        assert windows, entries
+        for (_, prev_end), (next_start, _) in zip(windows, windows[1:]):
+            # Touching is fine (no shared moment); overlapping is the bug.
+            assert next_start >= prev_end, (entries, windows)
 
 
 def test_chunk_sorts_by_start_time():

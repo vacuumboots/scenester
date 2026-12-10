@@ -6,7 +6,7 @@ frame-accurate 1080p clip.
 
 [![CI](https://github.com/vacuumboots/scenester/actions/workflows/ci.yml/badge.svg)](https://github.com/vacuumboots/scenester/actions/workflows/ci.yml)
 [![Publish image](https://github.com/vacuumboots/scenester/actions/workflows/docker-publish.yml/badge.svg)](https://github.com/vacuumboots/scenester/actions/workflows/docker-publish.yml)
-[![tests](https://img.shields.io/badge/tests-167%20passing-brightgreen)](#development)
+[![tests](https://img.shields.io/badge/tests-169%20passing-brightgreen)](#development)
 [![python](https://img.shields.io/badge/python-3.12-blue)](https://www.python.org)
 [![license](https://img.shields.io/badge/license-MIT-lightgrey)](LICENSE)
 [![release](https://img.shields.io/github/v/release/vacuumboots/scenester)](https://github.com/vacuumboots/scenester/releases)
@@ -101,7 +101,11 @@ timeline.
 - **Frame-precise nudging.** Ten buttons per edge, −30s through +30s, with
   single-frame steps as well (1 frame ≈ 0.04s). Buttons, because fat thumbs
   exist.
-- **Extras.** Optional caption burn-in, 9:16 vertical crop, MP4 or GIF output.
+- **Captions that look like captions.** Burn in word-chunked lines with a live
+  preview over the player, then choose placement (top / middle / lower / bottom),
+  size (small / medium / large), colour and style (outline or box). Presets, not
+  sliders, and chunks are timed so one line never lands on top of the last.
+- **Extras.** 9:16 vertical crop, MP4 or GIF output.
 - **Full editing on a phone**, portrait and landscape, with a two-up library
   grid and 44px-plus touch targets throughout.
 - **Plex login** through OAuth (PIN flow) or a preset token. A now-playing
@@ -153,6 +157,11 @@ to each one explaining the failure behind it.
 - **Subtitles drive the editor.** The `.srt` parser feeds line selection,
   cross-library quote search, and caption burning. The clip range and the
   script are the same object.
+- **Caption chunks are sequential by construction.** Each line is split into
+  word groups and paced inside its own airtime, then a forward-only pass pushes
+  any group that still collides. Overlapping events are not cosmetic: libass
+  stacks them, so the second line renders *above* the first instead of after
+  it, which is exactly what used to happen on fast dialogue.
 - **The filename is the cache key.** It carries title, year, media id, range,
   and every render option. Any option that changes pixels has to change the
   name, or an export silently re-serves the previous render. Title-only names
@@ -201,7 +210,7 @@ colour so a green encode cannot hide behind a zero exit code:
 | Beat index build, same 11.5-min episode on an M1 Max | n/a | 37s (19× realtime) |
 | Beat index, cached film | n/a | instant; presets re-merge in memory |
 | Quote index, 1,521 films with subtitles | 53.4s (parsed every boot) | 2.5s from a 75 MB cache |
-| Tests | 0 | 167 |
+| Tests | 0 | 169 |
 | Image rebuild, frontend-only change | 10 to 15 min | ~2.5s |
 
 ## Limitations

@@ -1913,6 +1913,82 @@ main {
   accent-color: var(--gold);
 }
 
+/* ── Caption presets (position / size / colour / style) ─────────────────
+   One row per setting, each a segmented control of 44px targets: the burn is
+   cosmetic, so it must be adjustable without aiming. */
+.cap-opts {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 14px 10px;
+}
+
+.cap-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.cap-row-label {
+  min-width: 62px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+
+.cap-seg {
+  flex: 1;
+}
+
+.cap-seg .seg-btn {
+  flex: 1;
+  min-height: 44px;
+  padding: 0 6px;
+  font-size: 13px;
+}
+
+/* ── Caption preview overlay ────────────────────────────────────────────
+   Sits over the video while captions are armed. Percent offsets are the same
+   fractions of frame height the encode uses (MarginV 60 / 110 out of PlayRes
+   288), so what you see is what burns in. */
+.cap-preview {
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 3;
+  display: flex;
+  justify-content: center;
+  padding: 0 5%;
+  text-align: center;
+  line-height: 1.15;
+  font-family: Arial, "Helvetica Neue", sans-serif;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  pointer-events: none;
+  text-transform: uppercase;
+  paint-order: stroke fill;
+  -webkit-text-stroke: 2px #000;
+  text-shadow: 0 0 2px #000, 2px 2px 0 #000, -2px 2px 0 #000,
+               2px -2px 0 #000, -2px -2px 0 #000, 0 4px 8px rgba(0, 0, 0, 0.85);
+}
+
+.cap-preview.cap-pos-bottom { bottom: 20.8%; }
+.cap-preview.cap-pos-lower { bottom: 38%; }
+.cap-preview.cap-pos-middle { top: 50%; transform: translateY(-50%); }
+.cap-preview.cap-pos-top { top: 14%; }
+
+/* Box style: an opaque panel behind the text (ASS BorderStyle=3) instead of an
+   outline. */
+.cap-preview.cap-box .cap-preview-text {
+  padding: 0.16em 0.42em;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.62);
+  -webkit-text-stroke: 0;
+  text-shadow: none;
+}
+
 /* ── Progress + status ──────────────────────────────────────────────── */
 
 /* #mob-clip-progress reuses the shared .clip-progress/.progress-bar/

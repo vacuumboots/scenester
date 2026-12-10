@@ -12,7 +12,7 @@
   <link rel="apple-touch-icon" href="static/trans.png">
   <link rel="manifest" href="manifest.json">
   <title>Scenester</title>
-  <link rel="stylesheet" href="static/style.css?v=86">
+  <link rel="stylesheet" href="static/style.css?v=87">
 </head>
 <body>
 
@@ -157,6 +157,13 @@
       <!-- Shared video player — positioned by CSS for desktop vs mobile -->
       <video id="preview-video" preload="metadata" playsinline controls
              class="preview-video-shared"></video>
+
+      <!-- Caption preview: what the burn will look like, live over the video.
+           Size is a ratio of the player height, matching libass scaling of the
+           ASS PlayRes, so the preview is honest rather than decorative. -->
+      <div class="cap-preview" id="cap-preview" aria-hidden="true" style="display:none">
+        <span class="cap-preview-text" id="cap-preview-text"></span>
+      </div>
 
       <!-- Loading / error overlays (absolute over the player) -->
       <div id="frame-preview" style="display:none">
@@ -308,12 +315,41 @@
             <input type="checkbox" id="mob-chk-captions" onchange="toggleCaptions()">
             💬 Burn captions
           </label>
-          <label class="mob-option" id="mob-opt-caption-color" style="display:none">
-            <button type="button" class="btn btn-small" id="mob-btn-caption-color" onclick="toggleCaptionColor()">🎨 White</button>
-          </label>
-          <label class="mob-option" id="mob-opt-caption-placement" style="display:none">
-            <button type="button" class="btn btn-small" id="mob-btn-caption-placement" onclick="toggleCaptionPosition()">📍 Bottom</button>
-          </label>
+          <!-- Caption look: presets only (large tap targets, no drag). Every
+               row mirrors the ASS style the encode actually uses. -->
+          <div class="cap-opts" id="mob-caption-opts" style="display:none">
+            <div class="cap-row">
+              <span class="cap-row-label">Position</span>
+              <div class="seg cap-seg" role="group" aria-label="Caption position">
+                <button type="button" class="seg-btn cap-pos-btn" data-pos="top" onclick="setCaptionPosition('top')">Top</button>
+                <button type="button" class="seg-btn cap-pos-btn" data-pos="middle" onclick="setCaptionPosition('middle')">Middle</button>
+                <button type="button" class="seg-btn cap-pos-btn" data-pos="lower" onclick="setCaptionPosition('lower')">Lower</button>
+                <button type="button" class="seg-btn cap-pos-btn" data-pos="bottom" onclick="setCaptionPosition('bottom')">Bottom</button>
+              </div>
+            </div>
+            <div class="cap-row">
+              <span class="cap-row-label">Size</span>
+              <div class="seg cap-seg" role="group" aria-label="Caption size">
+                <button type="button" class="seg-btn cap-size-btn" data-size="small" onclick="setCaptionSize('small')">Small</button>
+                <button type="button" class="seg-btn cap-size-btn" data-size="medium" onclick="setCaptionSize('medium')">Medium</button>
+                <button type="button" class="seg-btn cap-size-btn" data-size="large" onclick="setCaptionSize('large')">Large</button>
+              </div>
+            </div>
+            <div class="cap-row">
+              <span class="cap-row-label">Colour</span>
+              <div class="seg cap-seg" role="group" aria-label="Caption colour">
+                <button type="button" class="seg-btn cap-colour-btn" data-colour="white" onclick="setCaptionColour('white')">White</button>
+                <button type="button" class="seg-btn cap-colour-btn" data-colour="yellow" onclick="setCaptionColour('yellow')">Yellow</button>
+              </div>
+            </div>
+            <div class="cap-row">
+              <span class="cap-row-label">Style</span>
+              <div class="seg cap-seg" role="group" aria-label="Caption style">
+                <button type="button" class="seg-btn cap-style-btn" data-style="outline" onclick="setCaptionStyle('outline')">Outline</button>
+                <button type="button" class="seg-btn cap-style-btn" data-style="box" onclick="setCaptionStyle('box')">Box</button>
+              </div>
+            </div>
+          </div>
           <label class="mob-option">
             <input type="checkbox" id="mob-chk-vertical" onchange="toggleVertical()">
             📱 Vertical 9:16
@@ -380,8 +416,8 @@
   <button class="cb-open" type="button" onclick="openBasketAsCut()">Open as cut</button>
 </div>
 
-<script src="static/app.js?v=86"></script>
-<script src="static/mobile.js?v=81"></script>
+<script src="static/app.js?v=87"></script>
+<script src="static/mobile.js?v=82"></script>
 <script>
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("sw.js");

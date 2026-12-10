@@ -410,7 +410,12 @@ var _navCounter = 0;
 var _captionsEnabled = false;
 var _verticalEnabled = false;
 var _captionColor = "white";        // "white" or "yellow"
-var _captionPosition = "bottom";    // "bottom" or "middle"
+// Placement and size are presets, not free numbers: the encode maps them to an
+// ASS alignment/MarginV and a FontSize, so the UI can only offer what libass
+// will draw predictably (see _CAPTION_* in the backend).
+var _captionPosition = "bottom";    // "top" | "middle" | "lower" | "bottom"
+var _captionSize = "medium";        // "small" | "medium" | "large"
+var _captionStyle = "outline";      // "outline" | "box"
 var _clipFormat = "mp4";            // "mp4" or "gif"
 
 // Audio track for the export. The list is Plex's stream list for the open
@@ -1148,6 +1153,9 @@ function loadVideoPreview(mediaId) {
     if (dom.frameTimeValue) dom.frameTimeValue.textContent = fmtTime(Math.floor(ct));
     // Keep the timeline's playhead marker on the nearest thumbnail
     updateStripPosition();
+    // Live caption look-ahead: the same line the burn will draw, styled with
+    // the same position/size/colour presets.
+    renderCaptionPreview();
     // Loop within clip range when playing a clip preview. The range test
     // matters: with loop armed and no edges marked (_sliderEnd === 0) every
     // timeupdate sought to 0 and playback was pinned in the first frames.
@@ -1412,12 +1420,12 @@ function updateDownloadButton() {
     var parts = [];
     if (_captionsEnabled) {
       var capDetails = "captions";
-      if (_captionColor !== "white" || _captionPosition !== "bottom") {
-        var opts = [];
-        if (_captionColor !== "white") opts.push(_captionColor);
-        if (_captionPosition !== "bottom") opts.push(_captionPosition);
-        capDetails += " (" + opts.join(", ") + ")";
-      }
+      var capOpts = [];
+      if (_captionPosition !== "bottom") capOpts.push(_captionPosition);
+      if (_captionSize !== "medium") capOpts.push(_captionSize);
+      if (_captionColor !== "white") capOpts.push(_captionColor);
+      if (_captionStyle !== "outline") capOpts.push(_captionStyle);
+      if (capOpts.length) capDetails += " (" + capOpts.join(", ") + ")";
       parts.push(capDetails);
     }
     if (_verticalEnabled) parts.push("vertical");
@@ -1439,13 +1447,25 @@ function toggleVertical() {
   updateToggleButtons();
 }
 
-function toggleCaptionColor() {
-  _captionColor = _captionColor === "white" ? "yellow" : "white";
+function setCaptionColour(c) {
+  _captionColor = (c === "yellow") ? "yellow" : "white";
   updateToggleButtons();
 }
 
-function toggleCaptionPosition() {
-  _captionPosition = _captionPosition === "bottom" ? "middle" : "bottom";
+function setCaptionPosition(pos) {
+  if (["top", "middle", "lower", "bottom"].indexOf(pos) === -1) pos = "bottom";
+  _captionPosition = pos;
+  updateToggleButtons();
+}
+
+function setCaptionSize(size) {
+  if (["small", "medium", "large"].indexOf(size) === -1) size = "medium";
+  _captionSize = size;
+  updateToggleButtons();
+}
+
+function setCaptionStyle(style) {
+  _captionStyle = (style === "box") ? "box" : "outline";
   updateToggleButtons();
 }
 
@@ -1466,9 +1486,46 @@ function updateToggleButtons() {
   for (var fi = 0; fi < fmtBtns.length; fi++) {
     fmtBtns[fi].classList.toggle("active", fmtBtns[fi].getAttribute("data-format") === _clipFormat);
   }
-  // Sync caption color/placement option buttons (logic lives in mobile.js)
+  // Sync caption look rows (logic lives in mobile.js)
   if (typeof _mobRenderCaptionOpts === "function") _mobRenderCaptionOpts();
+  renderCaptionPreview();
   updateDownloadButton();
+}
+
+// ── Caption preview overlay ────────────────────────────────────────────
+// Burned captions are drawn by libass against the ASS script's PlayRes
+// (384x288), so a FontSize of N occupies N/288 of the frame height. The overlay
+// uses the same ratio and the same margins as the encode, which is why picking
+// "Large" or "Lower" here is an honest preview and not a decoration. Vertical
+// (9:16) crops happen at encode time, so the overlay sits on the uncropped
+// frame — the text size in the output is unchanged, only the crop differs.
+var _CAP_FONT_RATIO = { small: 20 / 288, medium: 28 / 288, large: 38 / 288 };
+
+function _activeCaptionLine(t) {
+  for (var i = 0; i < _captionLines.length; i++) {
+    var l = _captionLines[i];
+    if (t >= l.start && t < l.end) return l;
+  }
+  return null;
+}
+
+function renderCaptionPreview() {
+  var el = document.getElementById("cap-preview");
+  var txt = document.getElementById("cap-preview-text");
+  var vid = dom.previewVideo;
+  if (!el || !txt || !vid) return;
+  var line = _captionsEnabled ? _activeCaptionLine(vid.currentTime) : null;
+  var h = vid.clientHeight || 0;
+  if (!line || !h) {
+    if (el.style.display !== "none") el.style.display = "none";
+    return;
+  }
+  txt.textContent = String(line.text || "").toUpperCase();
+  el.style.fontSize = Math.round(h * (_CAP_FONT_RATIO[_captionSize] || _CAP_FONT_RATIO.medium)) + "px";
+  el.style.color = _captionColor === "yellow" ? "#FFE800" : "#FFFFFF";
+  el.className = "cap-preview cap-pos-" + _captionPosition +
+    (_captionStyle === "box" ? " cap-box" : "");
+  el.style.display = "block";
 }
 
 function updateSocialToggles() {
@@ -2368,6 +2425,8 @@ async function downloadClip() {
       vertical: _verticalEnabled,
       caption_color: _captionColor,
       caption_position: _captionPosition,
+      caption_size: _captionSize,
+      caption_style: _captionStyle,
       format: _clipFormat,
     };
     // Only when the open item has audio: omitted means "the item's default",

@@ -1,5 +1,46 @@
 # Scenester Changelog
 
+## 2026-12-10 · v1.6.0: caption placement you can pick, and lines that stack in time
+
+Two things were wrong with burned captions. The options were two toggles (white
+or yellow, bottom or middle), and on fast dialogue the second line rendered
+**above** the first instead of below it.
+
+The stacking was not a font or a margin bug. `chunk_srt_for_social` enforced a
+0.4s readability floor by moving a chunk's *start backwards* into the previous
+chunk's time, and two-speaker SRTs (overlapping source entries) interleaved
+their chunks outright. libass treats simultaneously-visible events as a
+collision and stacks the later one upward, so the symptom was a line appearing
+on top of the one before it. Timing is now sequential by construction:
+
+- Word groups are paced inside their own entry: when the naive split would show
+  a chunk for under 0.4s the entry is re-balanced into fewer, longer chunks
+  (2 words + 1 word rather than three flashes), never borrowing the next line's
+  time.
+- A forward-only pass pushes any chunk that still collides by 0.02s. Chunks that
+  merely touch are left alone, so word timing stays true to the speech.
+- `tests/test_main.py::test_chunks_never_overlap` pins it across short entries,
+  quick line-after-line dialogue and overlapping source entries.
+
+The look is now presets instead of toggles, each one an ASS style the encoder
+actually draws:
+
+- **Position** — top / middle / lower (lower-third) / bottom
+- **Size** — small (20) / medium (28, unchanged default) / large (38)
+- **Colour** — white / yellow
+- **Style** — outline (unchanged default) or box (`BorderStyle=3` panel)
+
+Every row is a segmented control with 44px targets, and a live overlay on the
+player shows the line at the current playhead in the exact placement, size and
+colour the burn will use — the overlay scales text as `FontSize/288` of the
+player height, which is how libass scales the ASS PlayRes, so "Large" is honest.
+
+Both new options are in the filename-keyed clip cache (`-szlarge`, `-box`), so
+changing the look re-renders rather than re-serving the previous render.
+Verified on the host with a real burn: six frames across a dialogue sequence
+show each chunk in sequence, none overlapping, and the four placements land at
+20.8% / 38% / centre / 14% of frame height.
+
 ## 2026-12-10 · v1.5.1: the beat filter survives a refresh
 
 A filter that resets on every reload is a filter you stop using, and this app is

@@ -30,7 +30,7 @@ from pydantic import BaseModel, Field
 import beats
 import plex
 
-APP_VERSION = "1.5.1"
+APP_VERSION = "1.6.0"
 
 
 def _env(suffix: str, default: str | None = None):
@@ -213,6 +213,7 @@ def _clip_variant(
     captions: bool, vertical: bool, words_per_chunk: int,
     caption_color: str, caption_position: str,
     audio_track: int | None = 0,
+    caption_size: str = "medium", caption_style: str = "outline",
 ) -> str:
     """Filename suffix describing the render options, or "" for the plain clip.
 
@@ -237,6 +238,10 @@ def _clip_variant(
             parts.append(caption_position)
         if caption_color != "white":
             parts.append(caption_color)
+        if caption_size != "medium":
+            parts.append(f"sz{caption_size}")
+        if caption_style != "outline":
+            parts.append(caption_style)
     if audio_track is not None and audio_track != 0:
         parts.append(f"a{audio_track}")
     return "-" + "-".join(parts) if parts else ""
@@ -342,9 +347,12 @@ def parse_srt(srt_path: str) -> list[dict]:
 def chunk_srt_for_social(srt_entries: list[dict], words_per_chunk: int = 3) -> str:
     """Convert parsed SRT entries into a new SRT with word-chunked timing.
 
-    Each subtitle entry is split into groups of `words_per_chunk` words.
-    The entry's time span is distributed evenly across the word groups,
-    creating a dynamic word-by-word caption effect when burned in.
+    Each subtitle entry is split into groups of about `words_per_chunk` words,
+    with the entry's time span distributed across the groups, so the on-screen
+    line advances with the speech. Groups are re-balanced within the entry when
+    the naive split would flash each one for less than CAPTION_MIN_DISPLAY: a
+    short line shows two or three words with room to read them, rather than
+    four chunks nobody can see.
     """
     chunks: list[dict] = []
     for entry in srt_entries:
@@ -353,31 +361,29 @@ def chunk_srt_for_social(srt_entries: list[dict], words_per_chunk: int = 3) -> s
             continue
 
         total_words = len(words)
-        duration = entry["end"] - entry["start"]
+        duration = max(entry["end"] - entry["start"], 0.0)
 
-        for i in range(0, total_words, words_per_chunk):
-            group = words[i : i + words_per_chunk]
-            # Distribute time proportionally
-            frac_start = i / total_words
-            frac_end = min((i + len(group)) / total_words, 1.0)
-            chunk_start = entry["start"] + frac_start * duration
-            chunk_end = entry["start"] + frac_end * duration
+        groups = _caption_word_groups(words, words_per_chunk)
+        if len(groups) > 1 and duration / len(groups) < CAPTION_MIN_DISPLAY:
+            # Fewer, longer chunks: readability is a budget, and the budget is
+            # the entry's own airtime.
+            want = max(1, int(duration / CAPTION_MIN_DISPLAY))
+            per_group = -(-total_words // want)          # ceil: fewest groups
+            groups = _caption_word_groups(words, max(words_per_chunk, per_group))
 
-            # Ensure minimum display time of 0.4s per chunk for readability
-            if chunk_end - chunk_start < 0.4:
-                chunk_end = chunk_start + 0.4
-                if chunk_end > entry["end"]:
-                    chunk_end = entry["end"]
-                    chunk_start = max(entry["start"], chunk_end - 0.4)
-
+        # Proportional to word count, so a longer group holds the screen longer.
+        cursor = 0
+        for group in groups:
+            frac_start = cursor / total_words
+            frac_end = min((cursor + len(group)) / total_words, 1.0)
+            cursor += len(group)
             chunks.append({
-                "start": chunk_start,
-                "end": chunk_end,
+                "start": entry["start"] + frac_start * duration,
+                "end": entry["start"] + frac_end * duration,
                 "text": " ".join(group).upper(),  # uppercase for impact
             })
 
-    # Sort by start time (some chunks may overlap slightly)
-    chunks.sort(key=lambda c: c["start"])
+    _sequence_caption_chunks(chunks)
 
     # Build new SRT
     lines: list[str] = []
@@ -390,6 +396,67 @@ def chunk_srt_for_social(srt_entries: list[dict], words_per_chunk: int = 3) -> s
         lines.append("")  # blank line separator
 
     return "\n".join(lines)
+
+
+# Caption chunks must never overlap. libass stacks simultaneous events, so two
+# chunks sharing a moment render as one line ABOVE the other instead of one
+# after the other — the "second subtitle appears on top" bug. Fast SRT lines,
+# short entries and two-speaker dialogue (genuinely overlapping source entries)
+# all produced overlaps here.
+CAPTION_CHUNK_GAP = 0.02      # air between chunks that had to be pushed
+CAPTION_MIN_DISPLAY = 0.40    # shortest chunk worth reading
+CAPTION_MIN_VISIBLE = 0.12    # last resort so no chunk is zero-length
+
+
+def _caption_word_groups(words: list[str], size: int) -> list[list[str]]:
+    """Split words into near-equal groups of at most about `size` words."""
+    size = max(1, size)
+    n = max(1, -(-len(words) // size))          # ceil
+    base, extra = divmod(len(words), n)
+    groups: list[list[str]] = []
+    cursor = 0
+    for g in range(n):
+        take = base + (1 if g < extra else 0)
+        if take:
+            groups.append(words[cursor:cursor + take])
+        cursor += take
+    return groups
+
+# Caption look, as presets. Values are in the ASS script's PlayRes (384x288),
+# which libass scales to the real frame, so "large" is large on a 1080p clip
+# and on a 1080x1920 vertical one alike. 28/60 are the shipped defaults — keep
+# them so an unedited export looks exactly as it did before these options.
+_CAPTION_FONT_SIZES = {"small": 20, "medium": 28, "large": 38}
+_CAPTION_POSITIONS = {
+    "top": ("8", 40),        # top-centre
+    "middle": ("5", 0),      # dead centre (MarginV is ignored for 5)
+    "lower": ("2", 110),     # lower-third, raised above the default
+    "bottom": ("2", 60),     # bottom-centre (default)
+}
+
+
+def _sequence_caption_chunks(chunks: list[dict]) -> None:
+    """Sort chunks by start and make them strictly sequential, in place.
+
+    One job: no two chunks may share a moment on screen. Chunks that merely
+    touch are left exactly where they are (the common case, so word timing
+    stays true to the speech); a chunk that starts before the previous one ends
+    is pushed forward by CAPTION_CHUNK_GAP, never pulled backwards. That is the
+    fix for a line followed quickly by another appearing ABOVE it: the overlap
+    came from here, and libass stacks simultaneous events instead of stacking
+    them in time.
+    """
+    chunks.sort(key=lambda c: c["start"])
+    prev_end: float | None = None
+    for c in chunks:
+        start = c["start"]
+        if prev_end is not None and start < prev_end:
+            start = prev_end + CAPTION_CHUNK_GAP
+        end = c["end"]
+        if end <= start:
+            end = start + CAPTION_MIN_VISIBLE
+        c["start"], c["end"] = start, end
+        prev_end = end
 
 
 # ── Paths ────────────────────────────────────────────────────────────────
@@ -658,7 +725,9 @@ class ClipRequest(BaseModel):
     # a quote or colon broke the subtitles filtergraph.
     words_per_chunk: int = Field(default=3, ge=1, le=20)
     caption_color: Literal["white", "yellow"] = "white"
-    caption_position: Literal["bottom", "middle"] = "bottom"
+    caption_position: Literal["bottom", "lower", "middle", "top"] = "bottom"
+    caption_size: Literal["small", "medium", "large"] = "medium"
+    caption_style: Literal["outline", "box"] = "outline"
     format: Literal["mp4", "gif"] = "mp4"
     # Which audio stream to encode, as an ordinal (`0` is `-map 0:a:0`).
     # None means "use the item's default track", which comes from Plex's
@@ -1824,6 +1893,8 @@ async def _clip_impl(
     caption_position: str = "bottom",
     fmt: str = "mp4",
     audio_track: int | None = 0,
+    caption_size: str = "medium",
+    caption_style: str = "outline",
 ):
     """Build and run the ffmpeg command for one clip, writing clip_jobs.
 
@@ -1868,23 +1939,33 @@ async def _clip_impl(
                 tmp_srt = CLIPS_DIR / f".caption_{filename}.srt"
                 tmp_srt.write_text(chunked, encoding="utf-8")
 
-                # Bold, high-contrast style for social media
+                # Bold, high-contrast style for social media. Size and
+                # placement come from the editor: Presets rather than free
+                # numbers, because the owner clips from a phone with limited
+                # fine motor control.
                 primary = "&H00FFFFFF" if caption_color == "white" else "&H0000FFFF"
-                if caption_position == "middle":
-                    alignment = "5"       # middle-center
-                    margin = ""
+                font_size = _CAPTION_FONT_SIZES.get(caption_size, 28)
+                alignment, margin_v = _CAPTION_POSITIONS.get(caption_position, ("2", 60))
+                if caption_style == "box":
+                    # BorderStyle=3 draws a panel behind the text instead of an
+                    # outline. libass fills that panel from OutlineColour (it is
+                    # the box colour, not a border); padding = Outline, in px at
+                    # the script's PlayRes so it scales with the frame.
+                    style_tail = (
+                        "BorderStyle=3,Outline=6,Shadow=0,"
+                        "OutlineColour=&H8F000000,BackColour=&H8F000000,"
+                    )
                 else:
-                    alignment = "2"       # bottom-center (default)
-                    margin = "MarginV=60,"
+                    style_tail = (
+                        "BorderStyle=1,Outline=3,Shadow=1,"
+                        "BackColour=&H00000000,OutlineColour=&H00000000,"
+                    )
                 style = (
                     "FontName=Arial Bold,"
-                    "FontSize=28,"
+                    f"FontSize={font_size},"
                     f"PrimaryColour={primary},"
-                    "OutlineColour=&H00000000,"
-                    "Outline=3,"
-                    "Shadow=1,"
-                    "BorderStyle=1,"
-                    f"{margin}"
+                    f"{style_tail}"
+                    f"MarginV={margin_v},"
                     f"Alignment={alignment}"
                 )
                 vf_chain.append(f"subtitles={tmp_srt}:force_style='{style}'")
@@ -2043,6 +2124,8 @@ async def _run_ffmpeg_clip(
     caption_position: str = "bottom",
     fmt: str = "mp4",
     audio_track: int | None = 0,
+    caption_size: str = "medium",
+    caption_style: str = "outline",
 ):
     """Run a clip and mark clip_jobs done on completion OR unexpected error.
 
@@ -2058,7 +2141,7 @@ async def _run_ffmpeg_clip(
             await _clip_impl(
                 filename, file_path, start_sec, duration, meta, subtitle_path,
                 vertical, words_per_chunk, caption_color, caption_position, fmt,
-                audio_track,
+                audio_track, caption_size, caption_style,
             )
     except Exception as e:
         clip_jobs[filename] = {"progress": 0.0, "done": True, "error": str(e), "started_at": time.time()}
@@ -2160,6 +2243,8 @@ async def _run_ffmpeg_multi(
     caption_color: str = "white",
     caption_position: str = "bottom",
     audio_track: int | None = 0,
+    caption_size: str = "medium",
+    caption_style: str = "outline",
 ):
     """Render an ordered list of ranges into one stitched clip.
 
@@ -2180,7 +2265,7 @@ async def _run_ffmpeg_multi(
                 await _clip_impl(
                     seg_name, file_path, s, e - s, meta, subtitle_path,
                     vertical, words_per_chunk, caption_color, caption_position,
-                    "mp4", audio_track,
+                    "mp4", audio_track, caption_size, caption_style,
                 )
                 job = clip_jobs.pop(seg_name, None)
                 if job and job.get("error"):
@@ -2306,6 +2391,7 @@ async def create_clip(req: ClipRequest):
     variant = _clip_variant(
         req.captions, req.vertical, req.words_per_chunk,
         req.caption_color, req.caption_position, audio_track,
+        req.caption_size, req.caption_style,
     )
     ext = "gif" if req.format == "gif" else "mp4"
     if len(ranges) == 1:
@@ -2346,6 +2432,8 @@ async def create_clip(req: ClipRequest):
             caption_color=req.caption_color,
             caption_position=req.caption_position,
             audio_track=audio_track,
+            caption_size=req.caption_size,
+            caption_style=req.caption_style,
         ))
     else:
         task = asyncio.create_task(_run_ffmpeg_clip(
@@ -2357,6 +2445,8 @@ async def create_clip(req: ClipRequest):
             caption_position=req.caption_position,
             fmt=req.format,
             audio_track=audio_track,
+            caption_size=req.caption_size,
+            caption_style=req.caption_style,
         ))
     _clip_tasks.add(task)
     task.add_done_callback(_clip_tasks.discard)

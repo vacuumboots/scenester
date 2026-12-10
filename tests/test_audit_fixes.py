@@ -79,10 +79,29 @@ def test_caption_colour_cannot_reach_the_filename(color):
 
 
 def test_caption_position_and_format_are_enumerated():
-    with pytest.raises(ValidationError):
-        main.ClipRequest(media_id=1, start_sec=0, end_sec=5, caption_position="top")
+    for bad in ("left", "middle-center", "bottom; rm -rf /"):
+        with pytest.raises(ValidationError):
+            main.ClipRequest(media_id=1, start_sec=0, end_sec=5, caption_position=bad)
     with pytest.raises(ValidationError):
         main.ClipRequest(media_id=1, start_sec=0, end_sec=5, format="exe")
+
+
+def test_every_caption_option_value_is_accepted():
+    """The presets the editor offers must all validate, or the UI ships a
+    button the API refuses."""
+    for pos in ("bottom", "lower", "middle", "top"):
+        for size in ("small", "medium", "large"):
+            for style in ("outline", "box"):
+                for colour in ("white", "yellow"):
+                    main.ClipRequest(
+                        media_id=1, start_sec=0, end_sec=5, captions=True,
+                        caption_position=pos, caption_size=size,
+                        caption_style=style, caption_color=colour,
+                    )
+    with pytest.raises(ValidationError):
+        main.ClipRequest(media_id=1, start_sec=0, end_sec=5, caption_size="huge")
+    with pytest.raises(ValidationError):
+        main.ClipRequest(media_id=1, start_sec=0, end_sec=5, caption_style="glow")
 
 
 def test_words_per_chunk_is_bounded():

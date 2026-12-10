@@ -569,18 +569,24 @@ function _mobRender() {
   _mobRenderCaptionOpts();
 }
 
-// Mirror caption color/placement into the mobile Options buttons; show the
-// option rows only while captions are enabled. Reads app.js globals only.
+// Mirror the caption presets into the Options rows; the whole block is shown
+// only while captions are enabled. Reads app.js globals only, so the state has
+// exactly one owner (_captionPosition / _captionSize / _captionColor /
+// _captionStyle) and this function only paints it.
 function _mobRenderCaptionOpts() {
-  var optColor = document.getElementById("mob-opt-caption-color");
-  var optPlacement = document.getElementById("mob-opt-caption-placement");
-  var btnColor = document.getElementById("mob-btn-caption-color");
-  var btnPlacement = document.getElementById("mob-btn-caption-placement");
-  var show = _captionsEnabled ? "" : "none";
-  if (optColor) optColor.style.display = show;
-  if (optPlacement) optPlacement.style.display = show;
-  if (btnColor) btnColor.textContent = (_captionColor === "white") ? "🎨 White" : "🎨 Yellow";
-  if (btnPlacement) btnPlacement.textContent = (_captionPosition === "bottom") ? "📍 Bottom" : "📍 Middle";
+  var block = document.getElementById("mob-caption-opts");
+  if (block) block.style.display = _captionsEnabled ? "" : "none";
+  _mobMarkActive(".cap-pos-btn", "data-pos", _captionPosition);
+  _mobMarkActive(".cap-size-btn", "data-size", _captionSize);
+  _mobMarkActive(".cap-colour-btn", "data-colour", _captionColor);
+  _mobMarkActive(".cap-style-btn", "data-style", _captionStyle);
+}
+
+function _mobMarkActive(selector, attr, value) {
+  var btns = document.querySelectorAll(selector);
+  for (var i = 0; i < btns.length; i++) {
+    btns[i].classList.toggle("active", btns[i].getAttribute(attr) === value);
+  }
 }
 
 // ── Helpers ────────────────────────────────────────────────────────────
