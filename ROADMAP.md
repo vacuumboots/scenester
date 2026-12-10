@@ -247,6 +247,30 @@ because each one is a defect class rather than a feature.
 
 ---
 
+## P4 — Semantic beats (not started, and deliberately last)
+
+The beat index is deterministic on purpose: 240 cuts become 17 places without a
+model, because a model is slower, invents cuts that are not there, and cannot be
+explained in a code review. The gap that leaves is not detection, it is
+*selection*: "find the scene where she walks through the market" is a ranking
+question over ~17 candidates that already carry a timecode, a colour descriptor
+and their first line of dialogue.
+
+- [ ] **An LLM picks from the index, it never looks at the film.** Send the beat
+      list (timecode, length, first line, descriptor) plus the request, and take
+      back a ranked subset with a one-line reason each. The index stays the
+      evidence; the model is a reader of it. Rejecting any design that has the
+      model watch frames is part of the item, not a caveat on it.
+- [ ] **A failure mode worth designing for:** a thin index (a slow film with 31
+      shots) gives the model very little to work with, and it will still answer.
+      The UI should show what the model was given so an obviously thin answer is
+      visible rather than trusted.
+- [ ] **Effort:** one or two evenings for the ranking call; the honest blocker is
+      that it needs an API key and a rate limit decision, which is why it sits
+      after distribution rather than beside the beat index.
+
+---
+
 ## Resume bullets (keep this current as items ship)
 
 Written to be pasted, with numbers that are measured rather than estimated:
@@ -294,6 +318,7 @@ Written to be pasted, with numbers that are measured rather than estimated:
 | P2.5 scene index | ~2-3 evenings | Next, gated on the beat-quality check |
 | P2 depth | ~3-4 evenings | Ongoing, one item per sitting |
 | P3 distribution | ~2-3 h plus publishing | After P1 |
+| P4 semantic beats | ~1-2 evenings | Last; needs an API key decision |
 
 The ordering is deliberate in one respect only: P0 is not about polish. It is
 the only phase where the cost of a reader finding it out is higher than the

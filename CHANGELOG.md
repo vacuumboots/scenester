@@ -1,5 +1,23 @@
 # Scenester Changelog
 
+## 2026-12-09 · v1.3.3: the quote index survives a restart
+
+Line search parsed every subtitle in the library at boot: 2,100 files scattered
+across spinning disks, thousands of seeks, tens of seconds before the first
+Lines search could answer. It now writes `/data/cache/quotes.json` and loads it
+back, so a restart costs a file read instead of a library scan.
+
+- Each film's cached entry carries the path, size and mtime of the subtitle it
+  was parsed from, so a new or edited `.srt` re-parses that film and nothing
+  else. The same rule as the beat index: a changed source invalidates, a corrupt
+  or older-version cache is rebuilt rather than trusted, and the write is atomic
+  so a killed boot cannot truncate it.
+- Titles still come from the library listing, never the cache, so a renamed film
+  does not answer to its old name.
+- The build logs what it did (`parsed 0, reused 2106, 1.4s`), which is how the
+  numbers below were taken; seven tests cover reuse, invalidation, a corrupt
+  cache, an old index version and a film leaving the library.
+
 ## 2026-12-09 · v1.3.2: two posters across on a phone
 
 The library grid was two columns only below 480px, and `repeat(auto-fill,

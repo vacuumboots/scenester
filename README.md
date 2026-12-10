@@ -6,7 +6,7 @@ frame-accurate 1080p clip.
 
 [![CI](https://github.com/vacuumboots/scenester/actions/workflows/ci.yml/badge.svg)](https://github.com/vacuumboots/scenester/actions/workflows/ci.yml)
 [![Publish image](https://github.com/vacuumboots/scenester/actions/workflows/docker-publish.yml/badge.svg)](https://github.com/vacuumboots/scenester/actions/workflows/docker-publish.yml)
-[![tests](https://img.shields.io/badge/tests-94%20passing-brightgreen)](#development)
+[![tests](https://img.shields.io/badge/tests-154%20passing-brightgreen)](#development)
 [![python](https://img.shields.io/badge/python-3.12-blue)](https://www.python.org)
 [![license](https://img.shields.io/badge/license-MIT-lightgrey)](LICENSE)
 [![release](https://img.shields.io/github/v/release/vacuumboots/scenester)](https://github.com/vacuumboots/scenester/releases)
@@ -80,6 +80,10 @@ timeline.
   of tappable beats, a shot list grouped into locations, so the edit starts
   from a picture instead of a dragged playhead. One pass set per film, cached;
   three granularities; tap to seek and mark, `+` to append it to the cut.
+- **Scans run on the server, so you can walk away.** Start an index and leave
+  the page: the build is a server task, not a browser one. The library grid
+  marks indexed films, shows a live percentage on the one scanning, and says
+  `queued` when a film is waiting behind it.
 - **Quote search across the whole library.** Flip the search box to **Lines**,
   type a phrase, and see which film says it and when. One click opens it ready
   to clip.
@@ -88,7 +92,8 @@ timeline.
   single-frame steps as well (1 frame ≈ 0.04s). Buttons, because fat thumbs
   exist.
 - **Extras.** Optional caption burn-in, 9:16 vertical crop, MP4 or GIF output.
-- **Full editing on a phone**, portrait and landscape.
+- **Full editing on a phone**, portrait and landscape, with a two-up library
+  grid and 44px-plus touch targets throughout.
 - **Plex login** through OAuth (PIN flow) or a preset token. A now-playing
   banner offers Quick Clip for whatever is paused in Plex.
 
@@ -181,7 +186,7 @@ colour so a green encode cannot hide behind a zero exit code:
 | Beat index build, 1080p film on this host | n/a | 196s for 10.7 min (3.3× realtime) |
 | Beat index build, same 11.5-min episode on an M1 Max | n/a | 37s (19× realtime) |
 | Beat index, cached film | n/a | instant; presets re-merge in memory |
-| Tests | 0 | 143 |
+| Tests | 0 | 154 |
 | Image rebuild, frontend-only change | 10 to 15 min | ~2.5s |
 
 ## Limitations
@@ -199,9 +204,14 @@ In the order they're likely to bite:
   transcode chain to tune) and the reason the film strip is opt-in.
 - **One library, one user, one Plex server.** No accounts, no sharing, nothing
   multi-tenant.
-- **Quote search builds an in-memory index.** Here that means ~2,100 films and
-  ~1.2M subtitle lines, which takes tens of seconds of seeks on first use. It
-  rebuilds after every restart.
+- **Quote search parses subtitles once and caches the result.** ~2,100 films
+  and ~1.2M lines cost tens of seconds of seeks on the first build, which is why
+  the index is written to `/data/cache/quotes.json` and loaded back on restart
+  (~1s). Each film carries the size and mtime of the subtitle it came from, so a
+  new or edited `.srt` re-parses that film alone.
+- **Beat scans run one at a time.** Each is roughly a third of realtime on this
+  4-core host, so a feature film is half an hour of one core. A second film
+  queues behind it and the UI says so rather than pretending to work.
 - **No share targets.** Uploading straight to a platform is an open question.
   The tool ends at "download the file".
 

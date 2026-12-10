@@ -8,6 +8,7 @@ creating frame-accurate ffmpeg clips (VAAPI-accelerated).
 import asyncio
 import hashlib
 import hmac
+import json
 import os
 import re
 import secrets
@@ -29,7 +30,7 @@ from pydantic import BaseModel, Field
 import beats
 import plex
 
-APP_VERSION = "1.3.2"
+APP_VERSION = "1.3.3"
 
 
 def _env(suffix: str, default: str | None = None):
@@ -1298,49 +1299,136 @@ _QUOTE_INDEX_TTL_SECONDS = float(_env("QUOTE_INDEX_TTL", str(6 * 3600)))
 # a multi-MB response. The frontend shows a refine note when hit.
 _QUOTE_MAX_MATCHES = 1000
 _QUOTE_LINES_PER_MOVIE = 3
+# Persisted form of the index. A restart used to mean re-parsing every subtitle
+# in the library (2,100 files scattered across spinners: thousands of seeks, tens
+# of seconds) before the first Lines search could answer. One JSON file loads in
+# a second or two, and each film's entry carries the fingerprint (path, size,
+# mtime) of the subtitle it was parsed from, so only new or edited subtitles are
+# re-parsed. Same rule as the beat index: a changed source invalidates, and
+# nothing is ever served blind.
+QUOTE_INDEX_VERSION = 1
+_QUOTE_CACHE = CACHE_ROOT / "quotes.json"
 
 
-def _parse_subtitles(items: list[dict]) -> list[dict]:
-    """Parse every library item's subtitle file into the quote index.
+def _quote_source(sub_path: str) -> dict | None:
+    """Fingerprint of one subtitle file: path, size, mtime.
 
-    Synchronous and CPU/disk heavy by nature (one read + regex pass per SRT):
-    callers MUST run it off the event loop via asyncio.to_thread, or every
-    other request — and the whole UI — stalls for the duration.
+    Size and mtime are what Bazarr touches when it rewrites an SRT, so an edited
+    subtitle re-parses while an untouched one costs a single stat.
+    """
+    try:
+        st = os.stat(sub_path)
+    except OSError:
+        return None
+    return {"path": sub_path, "size": st.st_size, "mtime": int(st.st_mtime)}
+
+
+def _load_quote_cache(path: Path) -> dict[int, dict]:
+    """Previously parsed films, keyed by media id.
+
+    Any problem (missing, unreadable, wrong version, bad JSON) returns {} and the
+    caller rebuilds: a corrupt cache must never be a startup failure.
+    """
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            raw = json.load(fh)
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(raw, dict) or raw.get("version") != QUOTE_INDEX_VERSION:
+        return {}
+    out: dict[int, dict] = {}
+    for key, entry in (raw.get("entries") or {}).items():
+        try:
+            out[int(key)] = entry
+        except (TypeError, ValueError):
+            continue
+    return out
+
+
+def _save_quote_cache(path: Path, entries: dict[int, dict]) -> None:
+    """Write the cache atomically: a killed boot must not truncate it."""
+    tmp = path.with_suffix(".part")
+    try:
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump({"version": QUOTE_INDEX_VERSION, "entries": entries}, fh,
+                      ensure_ascii=False, separators=(",", ":"))
+        os.replace(tmp, path)
+    except OSError:
+        try:
+            tmp.unlink()
+        except OSError:
+            pass
+
+
+def _parse_subtitles(items: list[dict], cached: dict[int, dict] | None = None):
+    """Build the quote index, reusing cached lines for unchanged subtitles.
+
+    Synchronous and CPU/disk heavy by nature: callers MUST run it off the event
+    loop via asyncio.to_thread, or every other request — and the whole UI —
+    stalls for the duration.
+
+    Returns (index, entries, parsed) where index is the list the search reads,
+    entries is what gets persisted (media_id -> {source, lines}) and parsed is
+    how many subtitles had to be read from disk.
 
     Each entry: {media_id, title, year, lines} where lines is a list of
     (start, end, text) tuples (cheaper than dicts at ~1.2M lines).
     """
+    cached = cached or {}
     index: list[dict] = []
+    entries: dict[int, dict] = {}
+    parsed = 0
     for item in items:
+        mid = item["media_id"]
         fp = item.get("file_path") or ""
         if not fp:
             continue
         sub_path = plex._find_subtitle_path(fp)
         if not sub_path:
             continue
-        lines = parse_srt(sub_path)
-        if not lines:
+        source = _quote_source(sub_path)
+        if source is None:
             continue
+        entry = cached.get(mid)
+        if not entry or entry.get("source") != source:
+            lines = parse_srt(sub_path)
+            if not lines:
+                continue
+            entry = {"source": source,
+                     "lines": [[l["start"], l["end"], l["text"]] for l in lines]}
+            parsed += 1
+        entries[mid] = entry
         index.append({
-            "media_id": item["media_id"],
+            # Title and year come from the library listing, never from the
+            # cache, so a renamed film does not show its old name.
+            "media_id": mid,
             "title": item["title"],
             "year": item.get("year") or "",
-            "lines": [(l["start"], l["end"], l["text"]) for l in lines],
+            "lines": entry["lines"],
         })
-    return index
+    return index, entries, parsed
 
 
 async def _build_quote_index() -> tuple[list[dict], tuple]:
-    """Fetch the library, then parse subtitles in a worker thread.
+    """Fetch the library, then parse whatever subtitles are not cached.
 
     Returns (index, fingerprint). The fingerprint is the set of (media_id,
     file_path) pairs the index was built from, so an unchanged library can
-    renew the TTL instead of re-parsing thousands of files.
+    renew the TTL instead of re-checking thousands of files.
     """
     items = await plex.get_library_sections()
     sig = tuple(sorted((i.get("media_id", 0), i.get("file_path") or "") for i in items))
-    index = await asyncio.to_thread(_parse_subtitles, items)
+    started = time.monotonic()
+    cached = await asyncio.to_thread(_load_quote_cache, _QUOTE_CACHE)
+    index, entries, parsed = await asyncio.to_thread(_parse_subtitles, items, cached)
+    # Save when anything was parsed or when the library shrank (entries dropped);
+    # an unchanged library must not rewrite a 100 MB file on every boot.
+    if parsed or len(entries) != len(cached):
+        await asyncio.to_thread(_save_quote_cache, _QUOTE_CACHE, entries)
+    print(f"scenester: quote index: parsed {parsed}, reused {len(entries) - parsed}, "
+          f"{time.monotonic() - started:.1f}s", flush=True)
     return index, sig
+
 
 
 async def _refresh_quote_index(force: bool = False) -> None:

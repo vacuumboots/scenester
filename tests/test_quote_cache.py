@@ -1,0 +1,131 @@
+"""The persisted quote index.
+
+The whole point is that a restart does not re-read 2,100 subtitle files, so the
+tests are about the two halves of that promise: the cache is written and reused,
+and anything that changed (or looks wrong) is re-parsed rather than trusted.
+"""
+
+import asyncio
+import json
+
+import pytest
+
+import main
+import plex
+
+SRT = """1
+00:00:01,000 --> 00:00:03,000
+The wagon came through at first light
+
+2
+00:00:04,000 --> 00:00:06,500
+Nobody counted the horses
+"""
+
+
+def _async(value):
+    async def inner(*_a, **_k):
+        return value
+
+    return inner
+
+
+@pytest.fixture
+def env(tmp_path, monkeypatch):
+    media = tmp_path / "Film.mkv"
+    media.write_bytes(b"pretend video")
+    srt = tmp_path / "Film.srt"
+    srt.write_text(SRT, encoding="utf-8")
+    cache = tmp_path / "quotes.json"
+
+    items = {"rows": [{"media_id": 7, "title": "Film", "year": 1926,
+                       "file_path": str(media)}]}
+
+    monkeypatch.setattr(main, "_QUOTE_CACHE", cache)
+    monkeypatch.setattr(plex, "get_library_sections", _async(items["rows"]))
+    monkeypatch.setattr(plex, "_find_subtitle_path", lambda _fp: str(srt))
+
+    calls = {"n": 0}
+    real_parse = main.parse_srt
+
+    def counting(path):
+        calls["n"] += 1
+        return real_parse(path)
+
+    monkeypatch.setattr(main, "parse_srt", counting)
+    return {"cache": cache, "srt": srt, "calls": calls, "items": items}
+
+
+def _build():
+    return asyncio.run(main._build_quote_index())
+
+
+def test_first_build_parses_and_writes_the_cache(env):
+    index, _sig = _build()
+
+    assert env["calls"]["n"] == 1
+    assert [entry["media_id"] for entry in index] == [7]
+    assert index[0]["lines"][0][2].startswith("The wagon")
+    raw = json.loads(env["cache"].read_text(encoding="utf-8"))
+    assert raw["version"] == main.QUOTE_INDEX_VERSION
+    assert list(raw["entries"]) == ["7"]
+
+
+def test_second_build_reuses_the_cache_without_parsing(env):
+    _build()
+    index, _sig = _build()
+
+    assert env["calls"]["n"] == 1          # no second read of the same SRT
+    assert len(index[0]["lines"]) == 2
+
+
+def test_an_edited_subtitle_is_reparsed(env):
+    _build()
+    with open(env["srt"], "a", encoding="utf-8") as fh:
+        fh.write("\n3\n00:00:08,000 --> 00:00:09,000\nA third line\n")
+
+    index, _sig = _build()
+
+    assert env["calls"]["n"] == 2
+    assert len(index[0]["lines"]) == 3
+
+
+def test_a_corrupt_cache_is_rebuilt_not_trusted(env):
+    env["cache"].write_text("{not json at all", encoding="utf-8")
+
+    index, _sig = _build()
+
+    assert env["calls"]["n"] == 1
+    assert len(index[0]["lines"]) == 2
+    assert json.loads(env["cache"].read_text(encoding="utf-8"))["version"] == main.QUOTE_INDEX_VERSION
+
+
+def test_an_older_index_version_is_rebuilt(env):
+    _build()
+    raw = json.loads(env["cache"].read_text(encoding="utf-8"))
+    raw["version"] = main.QUOTE_INDEX_VERSION + 1
+    env["cache"].write_text(json.dumps(raw), encoding="utf-8")
+
+    _build()
+
+    assert env["calls"]["n"] == 2
+
+
+def test_titles_come_from_the_library_not_the_cache(env):
+    _build()
+    env["items"]["rows"][0]["title"] = "Film (restored)"
+
+    index, _sig = _build()
+
+    assert index[0]["title"] == "Film (restored)"
+    assert env["calls"]["n"] == 1
+
+
+def test_a_film_dropped_from_the_library_leaves_the_cache(env, tmp_path):
+    _build()
+    env["items"]["rows"][0]["media_id"] = 8       # the same file, a new id
+
+    _build()
+
+    raw = json.loads(env["cache"].read_text(encoding="utf-8"))
+    assert list(raw["entries"]) == ["8"]
