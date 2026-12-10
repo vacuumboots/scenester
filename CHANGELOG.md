@@ -1,5 +1,18 @@
 # Scenester Changelog
 
+## 2026-12-10 · v1.8.1: a beat tap now looks like a cut
+
+Tapping a beat set both edges but left the IN/OUT frame previews stale and kept
+playing, so the playhead drifted off the in point the instant you tapped and the
+two frames you were meant to approve were whatever happened to be there.
+
+- A beat tap **parks the playhead** on the beat's IN (`pause()` before the seek).
+- Both **frame previews refresh** to the beat's first and last frame, and an
+  unpinned edge's preview is hidden rather than left showing a stale image.
+- The beats panel says what it just did — `Beat 13:20 → 14:20 · 60.0s · IN and
+  OUT set` — in the panel you tapped in and on the status line under the player.
+- Same treatment for a line tap: it parks the playhead and fills both previews.
+
 ## 2026-12-10 · v1.8.0: one owner for the selection
 
 Three ways to pick a clip (playhead marks, a beat tap, a line tap) and a fourth

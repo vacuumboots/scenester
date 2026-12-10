@@ -278,6 +278,17 @@ function _mobRefreshSnap(edge) {
   img.src = "api/frame/" + item.media_id + "?t=" + t.toFixed(2);
 }
 
+/** Refresh the IN/OUT frame previews from the selection, and hide the ones that
+ *  are not pinned. Called after any action that MOVES an edge by hand (mark,
+ *  nudge, beat tap, line tap, keyboard). Deliberately NOT from the
+ *  playhead-follow ticks: a riding edge changes every tick, so it would fetch a
+ *  frame four times a second. */
+function _mobSyncSnaps() {
+  if (!_mobEls.snapStart) return;
+  if (sel.startPinned) _mobRefreshSnap("start"); else _mobHideSnap("start");
+  if (sel.endPinned) _mobRefreshSnap("end"); else _mobHideSnap("end");
+}
+
 function _mobHideSnap(edge) {
   var wrap = edge === "start" ? _mobEls.snapStart : _mobEls.snapEnd;
   if (wrap) wrap.style.display = "none";

@@ -1890,10 +1890,12 @@ function selectCaptionLine(idx, event) {
   // One writer. source: "line" is what arms the burn checkbox inside
   // _selDerive(), and the highlight span comes back out of the range instead of
   // being remembered here.
+  if (dom.previewVideo && !dom.previewVideo.paused) dom.previewVideo.pause();
   applySelection({ start: firstLine.start, end: lastLine.end,
                    startPinned: true, endPinned: true,
                    preset: 0, source: "line" });
   seekVideoTo(sel.start);
+  if (typeof _mobSyncSnaps === "function") _mobSyncSnaps();
   var panel = document.getElementById("mob-lines");
   if (panel && !panel.open) panel.open = true;
   _setActiveLine(idx, true);
@@ -2333,12 +2335,25 @@ function _renderBeats(data) {
 function tapBeat(idx) {
   var b = _beats[idx];
   if (!b) return;
+  // A beat tap is a decision, not a preview: park the playhead. Left playing,
+  // the picture ran away from the beat's IN the moment you tapped it, so "the
+  // playhead is at the in point" was true for about one frame.
+  if (dom.previewVideo && !dom.previewVideo.paused) dom.previewVideo.pause();
   // One writer, and the beat row highlight is derived from the resulting range
   // rather than painted here — that is what stops a stale row outliving a
   // selection made another way.
   applySelection({ start: b.start, end: b.end, startPinned: true, endPinned: true,
                    preset: 0, source: "beat" });
   seekVideoTo(sel.start);
+  // Both edges are pinned now, so both frame previews should show what the beat
+  // will actually cut — the whole point of tapping a beat rather than nudging.
+  if (typeof _mobSyncSnaps === "function") _mobSyncSnaps();
+  // Same sentence in the two places a reader might be looking: the panel you
+  // just tapped in, and the status line under the player.
+  var msg = "Beat " + fmtTime(Math.floor(b.start)) + " → " + fmtTime(Math.ceil(b.end)) +
+            " · " + (b.end - b.start).toFixed(1) + "s · IN and OUT set";
+  if (typeof _beatState === "function") _beatState(msg);
+  if (typeof _mobEls !== "undefined" && _mobEls.status) _mobEls.status.textContent = msg;
 }
 
 /** Append the whole beat to the cut tray, merging into anything it touches. */
@@ -2983,10 +2998,12 @@ function init() {
         var ne = Math.max(_sliderStart + 1, _sliderEnd - step);
         applySelection({ end: ne, endPinned: true, source: "marks" });
         seekVideoTo(_sliderEnd);
+        if (typeof _mobSyncSnaps === "function") _mobSyncSnaps();
       } else {
         var ns = Math.max(0, start - step);
         applySelection({ start: ns, startPinned: true, source: "marks" });
         seekVideoTo(_sliderStart);
+        if (typeof _mobSyncSnaps === "function") _mobSyncSnaps();
       }
     } else if (e.key === "ArrowRight") {
       e.preventDefault();
@@ -2994,10 +3011,12 @@ function init() {
         var ne = Math.min(state.mediaDuration, _sliderEnd + step);
         applySelection({ end: ne, endPinned: true, source: "marks" });
         seekVideoTo(_sliderEnd);
+        if (typeof _mobSyncSnaps === "function") _mobSyncSnaps();
       } else {
         var ns = Math.min(state.mediaDuration, start + step);
         applySelection({ start: ns, startPinned: true, source: "marks" });
         seekVideoTo(_sliderStart);
+        if (typeof _mobSyncSnaps === "function") _mobSyncSnaps();
       }
     } else if (e.key === "Enter") {
       // Don't hijack Enter when it is activating a focused button/link — the
