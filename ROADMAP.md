@@ -208,14 +208,6 @@ because each one is a defect class rather than a feature.
       uses the whole-item runtime, so anything past part one seeks past EOF.
       Fix is per-part addressing: map item time to (part, offset) and clip
       within the part, with the timeline showing cumulative parts.
-- [ ] **`.ass`/`.ssa` subtitles, and subtitles embedded in the container.**
-      Currently only a sidecar `.srt` is parsed, so a file whose subtitles live
-      inside the MKV gets no Lines search and no caption burn-in at all. One
-      directory has `.ass` only, one film here carries two embedded `subrip`
-      streams and reports `subtitle_path: null`, and about a quarter of titles
-      have no subtitle file anywhere. Routing through ffmpeg's subtitles filter,
-      instead of the hand-rolled SRT parser, gets styled subtitles, embedded
-      tracks and one less parser.
 - [ ] **Cancellable Quick Clip.** An abandoned export keeps encoding and
       downloads up to ten minutes later. The export path already got a
       cancellation fix; Quick Clip did not.
