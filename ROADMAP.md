@@ -228,14 +228,14 @@ because each one is a defect class rather than a feature.
 
 - [x] **Write it up on returnspace.net.** Live at
       `returnspace.net/p/a1653e07d1a8c8562744/` (1,761 words, vale clean) and
-      linked from the `/work/` card. It carries the iGPU work — the 129-142s to
-      9.1-9.2s move, re-measured back to back on one film at one offset rather
-      than assembled from two sessions — and the pure-green failure, with the
-      colour probe in the post (R=0.0 G=225.7 B=0.0 against a libx264 reference
-      of 82.2/85.3/80.7) instead of an assertion that it looked green. Shipped
-      with one soft spot on purpose: the opening states the problem in general
-      instead of writing out one specific evening of it. That is an edit for
-      later, not a reason to hold a finished piece.
+      linked from the `/work/` card. It carries the iGPU work (129 to 142
+      seconds on the CPU, 9.1 to 9.2 on the VAAPI path, re-measured back to back
+      on one film at one offset rather than assembled from two sessions) and the
+      pure-green failure, with the colour probe in the post (R=0.0 G=225.7 B=0.0
+      against a libx264 reference of 82.2/85.3/80.7) instead of an assertion that
+      the encode looked green. Shipped with one soft spot on purpose: the opening
+      states the problem in general instead of writing out one specific evening
+      of it. That is an edit for later, not a reason to hold a finished piece.
 - [ ] **An `awesome-selfhosted` PR and one r/selfhosted post.** Not for stars;
       for the fact that other people's setups will find the edges mine did not.
 - [x] **Per-screenshot descriptions.** All nine README images carry real alt
