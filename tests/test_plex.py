@@ -137,3 +137,66 @@ def test_set_token_writes_0600_permissions(tmp_path, monkeypatch):
     monkeypatch.setattr(plex, "TOKEN_FILE", token_file)
     plex.set_token("sekrit")
     assert token_file.stat().st_mode & 0o777 == 0o600
+
+
+# ── _audio_tracks / _default_audio_track ──────────────────────────────────
+#
+# Real shape from this library: "A Girl Walks Home Alone at Night" carries the
+# Russian dub as stream 0 and the Persian original (DTS 5.1) as stream 1.
+# Mapping a:0 therefore exported a Persian film with Russian audio.
+
+
+def _streams(*specs):
+    """Build Plex's Part.Stream[] from (type, codec, channels, lang, flags)."""
+    out = []
+    for stream_type, codec, channels, lang, flags in specs:
+        s = {"streamType": stream_type, "codec": codec, "channels": channels,
+             "language": lang, "languageCode": lang[:3].lower()}
+        if "default" in flags:
+            s["default"] = True
+        if "selected" in flags:
+            s["selected"] = True
+        out.append(s)
+    return out
+
+
+def _mc(*specs):
+    return {"Media": [{"Part": [{"file": "/data/media/Film.mkv",
+                                 "Stream": _streams(*specs)}]}]}
+
+
+def test_audio_tracks_skips_video_and_subtitle_streams():
+    mc = _mc((1, "h264", None, "eng", set()), (2, "ac3", 2, "rus", {"default"}),
+             (3, "subrip", None, "eng", {"selected"}))
+    tracks = plex._audio_tracks(mc)
+    assert [t["index"] for t in tracks] == [0]
+    assert tracks[0]["codec"] == "ac3"
+    assert tracks[0]["channels"] == 2
+
+
+def test_default_audio_track_prefers_plex_selected_over_stream_order():
+    """The case that shipped the wrong language: dub at 0, original at 1."""
+    mc = _mc((1, "h264", None, "eng", set()),
+             (2, "ac3", 2, "rus", {"default"}),
+             (2, "dca", 6, "fas", {"selected"}))
+    tracks = plex._audio_tracks(mc)
+    assert [t["codec"] for t in tracks] == ["ac3", "dca"]
+    assert plex._default_audio_track(tracks) == 1
+
+
+def test_default_audio_track_falls_back_to_the_default_flag():
+    mc = _mc((1, "h264", None, "eng", set()), (2, "aac", 2, "eng", {"default"}))
+    tracks = plex._audio_tracks(mc)
+    assert plex._default_audio_track(tracks) == 0
+
+
+def test_default_audio_track_is_none_without_audio():
+    mc = _mc((1, "h264", None, "eng", set()), (3, "subrip", None, "eng", set()))
+    tracks = plex._audio_tracks(mc)
+    assert tracks == []
+    assert plex._default_audio_track(tracks) is None
+
+
+def test_audio_tracks_survives_a_part_with_no_stream_key():
+    assert plex._audio_tracks({"Media": [{"Part": [{"file": "/x.mkv"}]}]}) == []
+    assert plex._audio_tracks({}) == []

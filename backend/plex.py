@@ -352,11 +352,60 @@ async def get_library_sections() -> list[dict]:
     return all_items
 
 
+def _audio_tracks(mc: dict) -> list[dict]:
+    """Audio streams of the first part, in ffmpeg's `-map 0:a:N` order.
+
+    Plex nests streams inside each Part. Scenester addresses one part (see the
+    multi-part limitation), so these ordinals are relative to that part, which
+    is exactly what `-map 0:a:{index}` means.
+
+    The first audio stream is NOT the right default. A file that carries a dub
+    lists the dub first: one title here is AC-3 stereo Russian at index 0 with
+    the Persian original (DTS 5.1) at index 1, so mapping a:0 exports the
+    wrong language. Plex marks the intended track `selected`, which is the one
+    its own player would start with.
+    """
+    parts = (mc.get("Media") or [{}])[0].get("Part") or []
+    streams = parts[0].get("Stream") if parts else None
+    tracks: list[dict] = []
+    for s in streams or []:
+        if s.get("streamType") != 2:      # 1 video, 2 audio, 3 subtitle
+            continue
+        tracks.append({
+            "index": len(tracks),
+            "codec": (s.get("codec") or "").lower(),
+            "channels": s.get("channels") or 0,
+            "language": s.get("language") or "",
+            "language_code": s.get("languageCode") or "",
+            "title": s.get("title") or "",
+            "default": bool(s.get("default")),
+            "selected": bool(s.get("selected")),
+        })
+    return tracks
+
+
+def _default_audio_track(tracks: list[dict]) -> int | None:
+    """The track a clip should use when the client does not name one.
+
+    None means the source has no audio stream at all, which the clip path has
+    to handle explicitly (`-an`): mapping `0:a:0` on a silent film makes ffmpeg
+    fail with "matches no streams" and no clip ever renders.
+    """
+    for t in tracks:
+        if t["selected"]:
+            return t["index"]
+    for t in tracks:
+        if t["default"]:
+            return t["index"]
+    return 0 if tracks else None
+
+
 async def get_metadata(media_id: int) -> dict:
     """Fetch full metadata for a single media item.
 
     Returns dict with: title, duration (ms), file_path, thumb, year,
-    summary, type, and episode-specific fields (show_title, season, episode).
+    summary, type, audio_tracks, audio_track, and episode-specific fields
+    (show_title, season, episode).
     """
     data = await _get(f"/library/metadata/{media_id}")
     mc = data.get("MediaContainer", {}).get("Metadata", [])
@@ -364,6 +413,7 @@ async def get_metadata(media_id: int) -> dict:
         raise ValueError(f"Media ID {media_id} not found")
     mc = mc[0]
 
+    tracks = _audio_tracks(mc)
     item = {
         "title": mc.get("title", "Unknown"),
         "media_id": int(mc.get("ratingKey", 0)),
@@ -374,6 +424,8 @@ async def get_metadata(media_id: int) -> dict:
         "year": mc.get("year"),
         "summary": mc.get("summary", ""),
         "type": mc.get("type", "movie"),
+        "audio_tracks": tracks,
+        "audio_track": _default_audio_track(tracks),
     }
     if item["type"] == "episode":
         item["show_title"] = mc.get("grandparentTitle", "")

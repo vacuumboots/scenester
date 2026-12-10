@@ -112,6 +112,17 @@ def test_clip_variant_encodes_style_and_crop():
     assert main._clip_variant(True, True, 3, "white", "bottom") == "-v-cap3"
 
 
+def test_clip_variant_names_the_audio_track_only_when_it_is_not_the_first():
+    """The filename is the clip cache key, and a dual-language film produces a
+    different clip per track, so the track has to be in the name. Track 0 is
+    omitted so every filename written before this existed stays valid."""
+    assert main._clip_variant(False, False, 3, "white", "bottom", 0) == ""
+    assert main._clip_variant(False, False, 3, "white", "bottom", 1) == "-a1"
+    assert main._clip_variant(True, True, 3, "white", "bottom", 2) == "-v-cap3-a2"
+    # A source with no audio at all keeps the plain name.
+    assert main._clip_variant(False, False, 3, "white", "bottom", None) == ""
+
+
 # ── _build_clip_cmd ────────────────────────────────────────────────────────
 
 
@@ -125,6 +136,33 @@ def test_build_clip_cmd_drops_source_chapters():
     )
     assert "-map_chapters" in cmd
     assert cmd[cmd.index("-map_chapters") + 1] == "-1"
+
+
+def test_build_clip_cmd_maps_the_requested_audio_track():
+    """`-map 0:a:0` exported the wrong language on files that carry a dub at
+    index 0 with the original at index 1."""
+    cmd = main._build_clip_cmd(
+        "/media/Film.mkv", 10.0, 20.0, "/clips/out.mp4",
+        "scale=1920:-2", [], use_vaapi=False, hw_decode=False, simple_scale=True,
+        audio_track=1,
+    )
+    assert "0:a:1" in cmd
+    assert "0:a:0" not in cmd
+    assert cmd[cmd.index("0:a:1") - 1] == "-map"
+    # Audio is always re-encoded: the source is often AC-3 or DTS.
+    assert cmd[cmd.index("-c:a") + 1] == "aac"
+
+
+def test_build_clip_cmd_leaves_silent_sources_without_an_audio_map():
+    """Mapping 0:a:0 on a film with no audio stream makes ffmpeg exit with
+    "Stream map '0:a:0' matches no streams", so no clip ever rendered."""
+    cmd = main._build_clip_cmd(
+        "/media/Silent.mkv", 10.0, 20.0, "/clips/out.mp4",
+        "scale=1920:-2", [], use_vaapi=False, hw_decode=False, simple_scale=True,
+        audio_track=None,
+    )
+    assert "-an" in cmd
+    assert not any(str(a).startswith("0:a:") for a in cmd)
 
 
 def test_build_clip_cmd_keeps_seek_semantics():

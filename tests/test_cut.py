@@ -224,3 +224,81 @@ def test_prune_partials_sweeps_cut_working_files(tmp_path, monkeypatch):
     assert removed == 3
     assert (tmp_path / "Finished_Clip.mp4").exists()
     assert not (tmp_path / ".seg0_Anything.mp4").exists()
+
+
+# ── Audio track selection ──────────────────────────────────────────────────
+
+DUAL = {
+    "audio_tracks": [
+        {"index": 0, "codec": "ac3", "channels": 2, "language": "Russian",
+         "default": True, "selected": False},
+        {"index": 1, "codec": "dts", "channels": 6, "language": "Persian",
+         "default": False, "selected": True},
+    ],
+    "audio_track": 1,
+}
+
+
+def test_clip_defaults_to_the_track_plex_marks_selected(media, monkeypatch):
+    """A dual-language file lists the dub first. Plex marks the intended track
+    `selected`, and mapping a:0 exported the dub instead."""
+    calls = []
+    _install(monkeypatch, dict(media, **DUAL), calls)
+    req = main.ClipRequest(media_id=42, start_sec=10, end_sec=14)
+    result = asyncio.run(_start(req))
+
+    assert calls and calls[0][0] == "single"
+    assert result["filename"].endswith("-a1.mp4")
+
+
+def test_clip_takes_an_explicit_audio_track(media, monkeypatch):
+    calls = []
+    _install(monkeypatch, dict(media, **DUAL), calls)
+    req = main.ClipRequest(media_id=42, start_sec=10, end_sec=14, audio_track=0)
+    result = asyncio.run(_start(req))
+
+    # Track 0 is the historical name, so an old clip still resolves.
+    assert result["filename"] == "The_Show_Pilot_2020_S01E02_42_10.0-14.0.mp4"
+
+
+def test_clip_rejects_an_audio_track_that_does_not_exist(media, monkeypatch):
+    calls = []
+    _install(monkeypatch, dict(media, **DUAL), calls)
+    req = main.ClipRequest(media_id=42, start_sec=10, end_sec=14, audio_track=4)
+    with pytest.raises(HTTPException) as exc:
+        asyncio.run(main.create_clip(req))
+    assert exc.value.status_code == 400
+    assert "audio_track" in str(exc.value.detail)
+    assert calls == []          # refused before any encode was queued
+
+
+def test_clip_rejects_an_audio_track_on_a_silent_source(media, monkeypatch):
+    calls = []
+    _install(monkeypatch, dict(media, audio_tracks=[], audio_track=None), calls)
+    req = main.ClipRequest(media_id=42, start_sec=10, end_sec=14, audio_track=0)
+    with pytest.raises(HTTPException) as exc:
+        asyncio.run(main.create_clip(req))
+    assert exc.value.status_code == 400
+
+
+def test_clip_passes_no_track_through_for_a_silent_source(media, monkeypatch):
+    """None reaches the runner, which maps -an; a silent film still clips."""
+    seen = {}
+
+    async def fake_meta(_media_id):
+        return dict(media, audio_tracks=[], audio_track=None)
+
+    async def fake_single(filename, file_path, start_sec, duration, *a, **kw):
+        seen.update(kw)
+        seen["filename"] = filename
+
+    monkeypatch.setattr(main, "CLIPS_DIR", main.CLIPS_DIR, raising=False)
+    monkeypatch.setattr(main, "_prune_clip_jobs", lambda: None, raising=False)
+    monkeypatch.setattr(main, "_metadata", fake_meta)
+    monkeypatch.setattr(main, "_run_ffmpeg_clip", fake_single)
+
+    req = main.ClipRequest(media_id=42, start_sec=10, end_sec=14)
+    result = asyncio.run(_start(req))
+
+    assert seen.get("audio_track") is None
+    assert not result["filename"].endswith("-a0.mp4")

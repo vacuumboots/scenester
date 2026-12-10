@@ -212,6 +212,7 @@ def _slugify(text: str) -> str:
 def _clip_variant(
     captions: bool, vertical: bool, words_per_chunk: int,
     caption_color: str, caption_position: str,
+    audio_track: int | None = 0,
 ) -> str:
     """Filename suffix describing the render options, or "" for the plain clip.
 
@@ -220,8 +221,12 @@ def _clip_variant(
     subtitles" after a captionless export of the same range returns the old
     file in the `ready` path and the captions silently never appear.
 
-    Plain clip (no captions, no crop) keeps the historical name so existing
-    clips and their filenames stay valid.
+    Audio counts too, and it is not only a pixel question: the same range of a
+    dual-language film is a different clip per track. Track 0 is left out of
+    the name so the historical filenames stay valid.
+
+    Plain clip (no captions, no crop, first track) keeps the historical name so
+    existing clips and their filenames stay valid.
     """
     parts: list[str] = []
     if vertical:
@@ -232,6 +237,8 @@ def _clip_variant(
             parts.append(caption_position)
         if caption_color != "white":
             parts.append(caption_color)
+    if audio_track is not None and audio_track != 0:
+        parts.append(f"a{audio_track}")
     return "-" + "-".join(parts) if parts else ""
 
 
@@ -653,6 +660,11 @@ class ClipRequest(BaseModel):
     caption_color: Literal["white", "yellow"] = "white"
     caption_position: Literal["bottom", "middle"] = "bottom"
     format: Literal["mp4", "gif"] = "mp4"
+    # Which audio stream to encode, as an ordinal (`0` is `-map 0:a:0`).
+    # None means "use the item's default track", which comes from Plex's
+    # `selected` marker rather than from stream order: on files with a dub the
+    # dub sits first, and mapping a:0 exported the wrong language.
+    audio_track: int | None = Field(default=None, ge=0, le=31)
 
 
 # ── Static frontend ──────────────────────────────────────────────────────
@@ -1727,6 +1739,7 @@ def _build_clip_cmd(
     file_path: str, start_sec: float, duration: float,
     output_path: str, vf: str, meta_args: list,
     use_vaapi: bool, hw_decode: bool, simple_scale: bool,
+    audio_track: int | None = 0,
 ) -> list[str]:
     """Assemble the ffmpeg command for one clip.
 
@@ -1735,6 +1748,8 @@ def _build_clip_cmd(
     simple_scale: vf is only the plain `scale=1920:-2` (no subtitles /
     vertical crop) — can run fully on GPU via scale_vaapi with zero
     download/upload round-trips (the fastest tier).
+    audio_track: which audio stream to encode, or None for a source that has
+    no audio at all (`-an`).
     """
     cmd: list[str] = ["ffmpeg"]
 
@@ -1770,8 +1785,16 @@ def _build_clip_cmd(
         cmd += ["-c:v", "libx264", "-preset", "fast", "-crf", "20",
                 "-pix_fmt", "yuv420p"]
 
-    cmd += ["-c:a", "aac", "-b:a", "128k",
-            "-map", "0:v:0", "-map", "0:a:0"]
+    if audio_track is None:
+        # The source has no audio stream. `-map 0:a:0` would make ffmpeg exit
+        # with "Stream map '0:a:0' matches no streams" and no clip would ever
+        # render, which is how silent films failed before this branch existed.
+        cmd += ["-an"]
+    else:
+        # Audio is always re-encoded: AC-3/DTS/TrueHD sources are common here
+        # and every mobile player (and X) wants AAC.
+        cmd += ["-c:a", "aac", "-b:a", "128k",
+                "-map", "0:v:0", "-map", f"0:a:{audio_track}"]
     # Do NOT copy the source's chapters: ffmpeg keeps their absolute
     # timestamps, so a 78s clip of a 2h40m film gets a chapter track ending
     # at ~1182s and players report the clip as ~19:42 long.
@@ -1800,6 +1823,7 @@ async def _clip_impl(
     caption_color: str = "white",
     caption_position: str = "bottom",
     fmt: str = "mp4",
+    audio_track: int | None = 0,
 ):
     """Build and run the ffmpeg command for one clip, writing clip_jobs.
 
@@ -1983,6 +2007,7 @@ async def _clip_impl(
     cmd = _build_clip_cmd(
         file_path, start_sec, duration, str(part_path), vf, meta_args,
         use_vaapi=use_vaapi, hw_decode=hw_decode, simple_scale=simple_scale,
+        audio_track=audio_track,
     )
     rc, err_tail = await _run_async(cmd)
 
@@ -1991,6 +2016,7 @@ async def _clip_impl(
         cmd_fallback = _build_clip_cmd(
             file_path, start_sec, duration, str(part_path), vf, meta_args,
             use_vaapi=False, hw_decode=False, simple_scale=simple_scale,
+            audio_track=audio_track,
         )
         rc, err_tail = await _run_async(cmd_fallback)
 
@@ -2016,6 +2042,7 @@ async def _run_ffmpeg_clip(
     caption_color: str = "white",
     caption_position: str = "bottom",
     fmt: str = "mp4",
+    audio_track: int | None = 0,
 ):
     """Run a clip and mark clip_jobs done on completion OR unexpected error.
 
@@ -2031,6 +2058,7 @@ async def _run_ffmpeg_clip(
             await _clip_impl(
                 filename, file_path, start_sec, duration, meta, subtitle_path,
                 vertical, words_per_chunk, caption_color, caption_position, fmt,
+                audio_track,
             )
     except Exception as e:
         clip_jobs[filename] = {"progress": 0.0, "done": True, "error": str(e), "started_at": time.time()}
@@ -2131,6 +2159,7 @@ async def _run_ffmpeg_multi(
     words_per_chunk: int = 3,
     caption_color: str = "white",
     caption_position: str = "bottom",
+    audio_track: int | None = 0,
 ):
     """Render an ordered list of ranges into one stitched clip.
 
@@ -2151,7 +2180,7 @@ async def _run_ffmpeg_multi(
                 await _clip_impl(
                     seg_name, file_path, s, e - s, meta, subtitle_path,
                     vertical, words_per_chunk, caption_color, caption_position,
-                    "mp4",
+                    "mp4", audio_track,
                 )
                 job = clip_jobs.pop(seg_name, None)
                 if job and job.get("error"):
@@ -2255,9 +2284,28 @@ async def create_clip(req: ClipRequest):
         if not subtitle_path or not os.path.isfile(subtitle_path):
             raise HTTPException(status_code=400, detail="No subtitle file found for this media")
 
+    # Which audio stream to encode. Omitted means "the item's default", which
+    # Plex decides with its `selected` marker rather than by stream order (a
+    # dub sits first on dual-language files). An ordinal past the end is a
+    # client bug: refuse it instead of silently encoding track 0 again.
+    tracks = meta.get("audio_tracks") or []
+    if req.audio_track is None:
+        audio_track = meta.get("audio_track")
+    elif not tracks:
+        raise HTTPException(status_code=400,
+                            detail="This media has no audio track to choose")
+    elif req.audio_track >= len(tracks):
+        raise HTTPException(
+            status_code=400,
+            detail=f"audio_track {req.audio_track} does not exist; "
+                   f"this file has {len(tracks)}",
+        )
+    else:
+        audio_track = req.audio_track
+
     variant = _clip_variant(
         req.captions, req.vertical, req.words_per_chunk,
-        req.caption_color, req.caption_position,
+        req.caption_color, req.caption_position, audio_track,
     )
     ext = "gif" if req.format == "gif" else "mp4"
     if len(ranges) == 1:
@@ -2297,6 +2345,7 @@ async def create_clip(req: ClipRequest):
             words_per_chunk=req.words_per_chunk,
             caption_color=req.caption_color,
             caption_position=req.caption_position,
+            audio_track=audio_track,
         ))
     else:
         task = asyncio.create_task(_run_ffmpeg_clip(
@@ -2307,6 +2356,7 @@ async def create_clip(req: ClipRequest):
             caption_color=req.caption_color,
             caption_position=req.caption_position,
             fmt=req.format,
+            audio_track=audio_track,
         ))
     _clip_tasks.add(task)
     task.add_done_callback(_clip_tasks.discard)
