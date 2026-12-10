@@ -188,6 +188,7 @@ function _mobOnPlayPause() {
 function mobMarkStartAt(t) {
   var prevEnd = _sliderEnd;
   var prevEndPinned = _mobEndSet;
+  var note = "";          // survives the status clear below, unlike an inline write
   setSliderStart(t);
   _mobStartSet = true;
   if (_mobActivePreset > 0) {
@@ -203,12 +204,12 @@ function mobMarkStartAt(t) {
     // for. Drop the pin instead: the end rides the playhead again, which is
     // what "start moved" should mean.
     _mobEndSet = false;
-    if (_mobEls.status) _mobEls.status.textContent = "Start moved past the end — End follows the playhead";
+    note = "Start moved past the end — End follows the playhead";
   }
   _mobSyncBrowse();
   if (typeof _disarmLoopOnSelectionChange === "function") _disarmLoopOnSelectionChange();
   _mobFlash(_mobEls.btnStart);
-  if (_mobEls.status) _mobEls.status.textContent = "";
+  if (_mobEls.status) _mobEls.status.textContent = note;
   _mobRefreshSnap("start");
   _mobRender();
 }
