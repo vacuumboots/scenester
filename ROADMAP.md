@@ -187,15 +187,29 @@ evidence said the groups were smaller than scenes.*
 The honest engineering. These are the items an interviewer will pull on,
 because each one is a defect class rather than a feature.
 
+- [x] **Audio track selection (v1.4.0).** Found by asking a question about one
+      film, not by reading the code: *A Girl Walks Home Alone at Night* has the
+      Russian dub at stream 0 and the Persian original at stream 1, and a fixed
+      `-map 0:a:0` exported it in Russian with no complaint. The default now
+      follows Plex's `selected` marker, the editor offers a picker when there is
+      more than one track, and the track joins the clip filename. Same pass:
+      sources with no audio stream map `-an` instead of failing on a stream that
+      does not exist, and the editor explains a silent preview (AC-3/DTS/TrueHD
+      cannot be decoded by a browser, and 42 of a 300-film sample here are in
+      that state).
 - [ ] **Multi-part films.** Eight items in the library are multi-part (`La Flor`
       is eight parts). The path translation returns one part while the timeline
       uses the whole-item runtime, so anything past part one seeks past EOF.
       Fix is per-part addressing: map item time to (part, offset) and clip
       within the part, with the timeline showing cumulative parts.
-- [ ] **`.ass`/`.ssa` subtitles.** Currently only `.srt` is parsed. One
-      directory has `.ass` only and about a quarter of titles have no subtitle
-      file at all. Routing through ffmpeg's subtitles filter, instead of the
-      hand-rolled SRT parser, gets styled subtitles and removes a parser.
+- [ ] **`.ass`/`.ssa` subtitles, and subtitles embedded in the container.**
+      Currently only a sidecar `.srt` is parsed, so a file whose subtitles live
+      inside the MKV gets no Lines search and no caption burn-in at all. One
+      directory has `.ass` only, one film here carries two embedded `subrip`
+      streams and reports `subtitle_path: null`, and about a quarter of titles
+      have no subtitle file anywhere. Routing through ffmpeg's subtitles filter,
+      instead of the hand-rolled SRT parser, gets styled subtitles, embedded
+      tracks and one less parser.
 - [ ] **Cancellable Quick Clip.** An abandoned export keeps encoding and
       downloads up to ten minutes later. The export path already got a
       cancellation fix; Quick Clip did not.
