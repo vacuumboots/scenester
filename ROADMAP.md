@@ -203,14 +203,6 @@ because each one is a defect class rather than a feature.
       does not exist, and the editor explains a silent preview (AC-3/DTS/TrueHD
       cannot be decoded by a browser, and 42 of a 300-film sample here are in
       that state).
-- [ ] **Multi-part films.** Eight items in the library are multi-part (`La Flor`
-      is eight parts). The path translation returns one part while the timeline
-      uses the whole-item runtime, so anything past part one seeks past EOF.
-      Fix is per-part addressing: map item time to (part, offset) and clip
-      within the part, with the timeline showing cumulative parts.
-- [ ] **Cancellable Quick Clip.** An abandoned export keeps encoding and
-      downloads up to ten minutes later. The export path already got a
-      cancellation fix; Quick Clip did not.
 - [ ] **A real queue instead of semaphores.** Two semaphores bound fan-out but
       not footprint. A supervised FIFO with a per-client quota, queue depth in
       `/healthz`, and a deadline on every subprocess would make the load
