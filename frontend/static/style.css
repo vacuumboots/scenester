@@ -1858,8 +1858,6 @@ main {
   flex-basis: 100%;
   font-size: 11px;
   color: var(--text-dim);
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
   padding: 4px 2px 0;
 }
 
@@ -2018,8 +2016,6 @@ main {
   min-width: 62px;
   font-size: 11px;
   font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
   color: var(--text-dim);
 }
 
@@ -2151,15 +2147,12 @@ main {
 
   /* The controls are the lower deck of the player, not a floating card. */
   .mob-sheet {
-    border: 1px solid #303030;
+    border: 1px solid var(--line);
     border-top: 0;
-    border-radius: 0 0 14px 14px;
+    border-radius: 0 0 var(--radius) var(--radius);
     margin-top: 0;
     padding: 16px clamp(18px, 2vw, 34px) 20px;
-    background:
-      radial-gradient(circle at 7px 7px, #090909 0 3px, transparent 3.5px) 0 0 / 22px 14px repeat-x,
-      linear-gradient(180deg, #1b1b1b 0, #151515 100%);
-    box-shadow: 0 20px 45px rgba(0, 0, 0, 0.38);
+    background: var(--raised);
   }
   .mob-sheet::before {
     display: none; /* no drag handle on desktop */
@@ -2171,10 +2164,9 @@ main {
     max-width: none;
     margin-left: auto;
     margin-right: auto;
-    border: 1px solid #303030;
+    border: 1px solid var(--line);
     border-bottom: 0;
-    border-radius: 14px 14px 0 0;
-    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.55);
+    border-radius: var(--radius) var(--radius) 0 0;
   }
   .preview-video-shared {
     aspect-ratio: 16 / 9;
@@ -2183,21 +2175,22 @@ main {
 
   .timeline-bar {
     padding: 0;
+    /* The one film motif in the app lives here, where the strip navigator is,
+       and the sprocket holes are cut out of the surface rather than painted
+       black on black. */
     background:
-      radial-gradient(circle at 7px 7px, #050505 0 3px, transparent 3.5px) 0 0 / 22px 14px repeat-x,
-      linear-gradient(180deg, #151515, #111);
-    border-top-color: #343434;
+      radial-gradient(circle at 7px 7px, var(--ground) 0 3px, transparent 3.5px) 0 0 / 22px 14px repeat-x,
+      linear-gradient(180deg, var(--raised), var(--ground));
+    border-top-color: var(--line);
   }
 
   .film-strip-chip {
     min-height: 44px;
     padding: 13px 18px 9px;
     border-radius: 0;
-    color: #aaa;
+    color: var(--text-dim);
     font-size: 12px;
-    font-weight: 650;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
+    font-weight: 600;
   }
 
   .film-strip-chip:hover {
