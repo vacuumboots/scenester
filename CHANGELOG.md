@@ -1,5 +1,21 @@
 # Scenester Changelog
 
+## 2026-12-10 · v1.5.1: the beat filter survives a refresh
+
+A filter that resets on every reload is a filter you stop using, and this app is
+reloaded constantly (a deploy, a phone waking up, a back-swipe that lands late).
+The choice is now kept in `localStorage` under `scenester.beatFilter` and restored
+before the first grid renders, so a refresh puts you back on the fifteen indexed
+films rather than on all 2,106.
+
+- Storage is read and written inside `try`/`catch`: private mode or a browser with
+  storage disabled falls back to All rather than throwing on boot.
+- A stored value is only honoured if it is `ready` or `none`; anything else is All.
+- On a cold start the filter button is painted immediately but the filtering waits
+  for `/api/beats/jobs`, so a restored "With beats" does not flash "No indexed
+  films match" while the id list is still unknown. The grid re-renders the moment
+  it arrives.
+
 ## 2026-12-10 · v1.5.0: the library grid filters on the beat index
 
 A 2,106-film library with 15 films indexed means "which of these can I edit by

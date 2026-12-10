@@ -553,13 +553,14 @@ function renderLibrary(filterText) {
   if (dom.resultCount) dom.resultCount.textContent = "(" + filtered.length + ")";
 
   // Beat filter runs after the text filter, so the count and the grid always
-  // describe the same set. Before the first /api/beats/jobs response lands,
-  // _beatIndexed is null: treat it as empty rather than pretending every film
-  // is unindexed, and refreshBeatJobs re-renders once the real list arrives.
+  // describe the same set. While _beatIndexed is still null the filter is
+  // painted but NOT applied: a restored "With beats" on a cold start would
+  // otherwise flash "No indexed films match" until /api/beats/jobs answers, and
+  // refreshBeatJobs re-renders the moment it does.
   // Tests are positive (`=== "ready"`) on purpose: var hoisting makes an
   // unassigned _beatFilter undefined, and `undefined !== "all"` is true, which
   // would filter the first grid down to the empty set.
-  if (_beatFilter === "ready" || _beatFilter === "none") {
+  if ((_beatFilter === "ready" || _beatFilter === "none") && _beatIndexed !== null) {
     var indexed = _beatIndexed || {};
     filtered = filtered.filter(function(item) {
       var has = !!indexed[item.media_id];
@@ -1863,9 +1864,8 @@ function refreshBeatJobs() {
       // would be absurd.
       var count = (d.indexed || []).length;
       if (count !== _beatIndexedCount) {
-        var first = _beatIndexedCount === -1;
         _beatIndexedCount = count;
-        if (!first && _beatFilter !== "all") renderLibrary(getSearchText());
+        if (_beatFilter === "ready" || _beatFilter === "none") renderLibrary(getSearchText());
       }
       // Poll only while a scan is in flight: a grid of 2,000 cards must not
       // poll for nothing, and a finished scan changes one badge once.
@@ -2158,15 +2158,44 @@ function getSearchText() {
 // Filter the grid by whether a film has a beat index. The set comes from
 // /api/beats/jobs, which already carries every indexed id in one response, so
 // this costs no extra request.
-function setBeatFilter(mode) {
-  if (mode !== "ready" && mode !== "none") mode = "all";
-  _beatFilter = mode;
+var _BEAT_FILTER_KEY = "scenester.beatFilter";
+
+function _readStoredBeatFilter() {
+  try {
+    var v = window.localStorage.getItem(_BEAT_FILTER_KEY);
+    return (v === "ready" || v === "none") ? v : "all";
+  } catch (e) {
+    return "all";        // private mode or storage off: no memory, no failure
+  }
+}
+
+function _storeBeatFilter(mode) {
+  try { window.localStorage.setItem(_BEAT_FILTER_KEY, mode); } catch (e) {}
+}
+
+// Paint the three buttons from _beatFilter, without touching the grid. Split
+// out because a refresh restores the filter before any cards exist.
+function _paintBeatFilterButtons() {
   var btns = document.querySelectorAll("#beat-filter .seg-btn");
   for (var i = 0; i < btns.length; i++) {
-    var on = btns[i].dataset.beat === mode;
+    var on = btns[i].dataset.beat === _beatFilter;
     btns[i].classList.toggle("active", on);
     btns[i].setAttribute("aria-pressed", on ? "true" : "false");
   }
+}
+
+// Called once, before the first loadLibrary: a refresh should not drop you back
+// on all 2,106 films when you were looking at the fifteen you can edit by beat.
+function restoreBeatFilter() {
+  _beatFilter = _readStoredBeatFilter();
+  _paintBeatFilterButtons();
+}
+
+function setBeatFilter(mode) {
+  if (mode !== "ready" && mode !== "none") mode = "all";
+  _beatFilter = mode;
+  _storeBeatFilter(mode);
+  _paintBeatFilterButtons();
   renderLibrary(getSearchText());
 }
 
@@ -2744,6 +2773,7 @@ function init() {
   });
 
   // Load library
+  restoreBeatFilter();
   loadLibrary();
   startSessionPolling();
 }
