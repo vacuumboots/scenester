@@ -2,26 +2,104 @@
    Scenester Design System  (immich-similar)
    ═══════════════════════════════════════════════════════════════════════ */
 
-:root {
-  --bg:           #0d0d0d;
-  --panel:        #181818;
-  --border:       #2a2a2a;
-  --border-hover: #3a3a3a;
-  --gold:         #c4963b;
-  --gold-dim:     #8a6a2a;
-  --blue:         #7a9ec9;
-  --green:        #6b9e6b;
-  --red:          #c96b6b;
-  --text:         #e0e0e0;
-  --text-dim:     #888;
-  --text-muted:   #555;
-  --font-serif:   'Georgia', 'Times New Roman', serif;
-  --font-sans:    -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  --font-mono:    'SF Mono', 'Cascadia Code', 'JetBrains Mono', monospace;
-  --radius:       10px;
-  --radius-sm:    6px;
-  --shadow:       0 2px 8px rgba(0, 0, 0, 0.4);
+/* ── Self-hosted type ────────────────────────────────────────────────
+   Both families are variable and OFL-licensed; the licences sit beside the
+   binaries in static/fonts/ because this repo is public. Lazy `swap` so text
+   paints immediately and never blocks on a 131 KB download. */
+
+@font-face {
+  font-family: 'Bricolage Grotesque';
+  font-style: normal;
+  font-weight: 200 800;
+  font-stretch: 75% 100%;
+  font-display: swap;
+  src: url(fonts/bricolage-grotesque-latin-var.woff2) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA,
+    U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193,
+    U+2212, U+2215, U+FEFF, U+FFFD;
 }
+
+@font-face {
+  font-family: 'Instrument Sans';
+  font-style: normal;
+  font-weight: 400 700;
+  font-stretch: 75% 100%;
+  font-display: swap;
+  src: url(fonts/instrument-sans-latin-var.woff2) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA,
+    U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193,
+    U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+:root {
+  /* ── Surfaces, measured against each other ─────────────────────────
+     Contrast is in the comment because it is the reason the value is what it
+     is. --line is the only border that exists, and it sits at 3.3:1 on ground
+     so an input edge is perceivable without being a box. */
+  --ground:   #1B1C1E;
+  --raised:   #232528;   /* 12.7:1 against --text */
+  --raised-2: #2B2E31;
+  --line:     #6A6E73;   /* 3.3:1 on ground, 3.0:1 on raised */
+  --text:     #E8EAEC;   /* 14.1:1 on ground */
+  --text-dim: #9BA1A6;   /* 6.5:1 on ground, 5.2:1 on raised-2 */
+
+  /* One accent, and it is a value rather than a hue: the chrome has no colour
+     of its own, so a film's poster is the only colour on the screen. Every
+     selected state resolves here. Swap these two values if that ever changes;
+     nothing else in this file names a colour. */
+  --accent:     #E8EAEC;
+  --accent-ink: #101113;  /* 15.8:1 on --accent */
+
+  /* Functional, used only to report failure and caution. */
+  --error: #F0656A;       /* 5.5:1 on ground */
+  --warn:  #F5A524;       /* 8.4:1 on ground */
+
+  /* ── Legacy names, aliased ─────────────────────────────────────────
+     The old sheet names a colour in fifty places and the meanings were mixed:
+     identity, hover, focus and selection all said --gold. They resolve here to
+     the new tokens so the app is coherent before any layout rule changes, and
+     each call site gets re-assigned by meaning as its component is rebuilt. */
+  --bg:           var(--ground);
+  --panel:        var(--raised);
+  --border:       var(--line);
+  --border-hover: var(--text-dim);
+  --gold:         var(--accent);
+  --gold-dim:     var(--text-dim);
+  --blue:         var(--text);       /* focus rings: text is the visible one */
+  --green:        var(--text-dim);
+  --red:          var(--error);
+  --text-muted:   var(--text-dim);
+
+  /* ── Type ─────────────────────────────────────────────────────────
+     No Georgia and no monospace. Timecodes are tabular figures in the UI
+     grotesque, which aligns exactly and costs no extra family. */
+  --font-serif: 'Bricolage Grotesque', ui-sans-serif, system-ui, sans-serif;
+  --font-sans:  'Instrument Sans', ui-sans-serif, system-ui, sans-serif;
+  --font-mono:  'Instrument Sans', ui-sans-serif, system-ui, sans-serif;
+
+  /* ── Shape ────────────────────────────────────────────────────────
+     Small radii and no blur. Separation is a hard edge, not an elevation
+     ramp, which is why nothing here has a drop shadow to tune. */
+  --radius:    4px;
+  --radius-sm: 2px;
+  --shadow:    none;
+}
+
+/* Timecodes: tabular figures everywhere a number can tick, so a running
+   readout does not reflow as digits change width. */
+.frame-thumb-time,
+.mob-line-time,
+.np-time,
+.quote-time,
+.mob-playhead-value,
+.progress-text,
+#frame-time-value,
+#mob-time-start,
+#mob-time-end,
+#mob-time-dur {
+  font-variant-numeric: tabular-nums;
+}
+
 
 /* ── Reset ─────────────────────────────────────────────────────────── */
 

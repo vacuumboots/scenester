@@ -5,11 +5,19 @@
 // Served from the APP ROOT (not /static/) so its scope covers the whole app
 // at both the Caddy /scenester/ URL and the direct :8096 URL. All shell paths
 // are derived from self.registration.scope — never hardcode the prefix.
-const CACHE = "scenester-v1";
+const CACHE = "scenester-v2";
 
 self.addEventListener("install", e => {
   const scope = self.registration.scope;           // "/" or "/scenester/"
-  const shell = [scope, scope + "manifest.json"];
+  // Fonts are immutable, so they are precached rather than fetched on demand:
+  // the first paint after install must not race a 131 KB download, and an
+  // offline shell with the wrong typeface is worse than no shell at all.
+  const shell = [
+    scope,
+    scope + "manifest.json",
+    scope + "static/fonts/bricolage-grotesque-latin-var.woff2",
+    scope + "static/fonts/instrument-sans-latin-var.woff2",
+  ];
   self.skipWaiting();                              // new SW activates at once
   e.waitUntil(
     caches.open(CACHE).then(cache => cache.addAll(shell))
