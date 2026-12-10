@@ -15,10 +15,10 @@ Self-hosted, one container, no database. It runs unprivileged, exports through
 ffmpeg on the server, and uses an Intel iGPU if you have one.
 
 <p align="center">
-  <img src="screenshots/demo.gif" alt="Filtering the library to one film, marking a 13-second range with Set Start and Set End while it plays, and exporting the clip" width="88%">
+  <img src="screenshots/demo.gif" alt="Jumping to a beat, selecting six dialogue lines, and making a cut from The Passion of Joan of Arc" width="88%">
   <br>
-  <sub>Filter, open, mark a 13s range while it plays, export. This is a recording of a
-  live instance, made by <code>scripts/record_demo.py</code>.</sub>
+  <sub>Jump to a beat, pick a run of dialogue, make the cut. Recorded from a live instance on
+  a public-domain film by <code>scripts/record_demo.py</code>.</sub>
 </p>
 
 <p align="center">

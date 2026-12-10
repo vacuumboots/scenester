@@ -46,6 +46,17 @@ PORT = int(os.environ.get("CDP_PORT", "9226"))
 WIDTH, HEIGHT = 1440, 1120
 FRAME_INTERVAL = 0.11  # ~9 fps in the assembled GIF
 
+# The loop is recorded on a public-domain film (The Passion of Joan of Arc, 1928)
+# so the README ships no frames from anything still in copyright. The query is
+# applied in one step rather than typed: typing would flash the whole commercial
+# library on the way to the match.
+FILM_QUERY = os.environ.get("DEMO_FILM", "passion of joan")
+FILM_MUST_CONTAIN = os.environ.get("DEMO_FILM_EXPECT", "of joan")
+# Which beat the loop jumps to. Most beats in a silent film land on an intertitle,
+# which is a black card with white text; this one is a scene with a picture in it,
+# because a demo that jumps to a black screen looks broken.
+BEAT_INDEX = int(os.environ.get("DEMO_BEAT_INDEX", "2"))
+
 
 class CDP:
     """Minimal synchronous CDP client: one command, one reply."""
@@ -139,41 +150,49 @@ def main():
                 state["i"] += 1
                 time.sleep(step)
 
-        # 1. the library
+        def scroll_to(sel, offset=-110):
+            c.js("(() => { const el = document.querySelector(%r);" % sel +
+                 " if (!el) return; const m = document.getElementById('main');"
+                 " m.scrollTop = el.getBoundingClientRect().top + m.scrollTop"
+                 " + (%d); })()" % offset)
+            time.sleep(0.45)
+
+        # 1. the film, not the library. Typing a query would flash the 2,000
+        # commercial posters on the way to the match, so the filter is applied
+        # in one step and the loop only ever shows the public-domain title.
         for _ in range(80):
             if (c.js("document.querySelectorAll('#library-grid .card').length") or 0) > 20:
                 break
             time.sleep(0.25)
-        frames(8)
-        for _ in range(6):
-            c.js("window.scrollBy(0, 260)")
-            frames(2, 0.09)
-        c.js("window.scrollTo(0,0)")
-        frames(3)
+        c.js(
+            "(() => {"
+            " const g = document.querySelector('#clip-gallery');"
+            " if (g) g.style.display = 'none';"
+            " const l = document.querySelector('#clip-shortcut-link');"
+            " if (l) l.style.display = 'none';"
+            " const s = document.querySelector('#search');"
+            f" s.value = {FILM_QUERY!r};"
+            " s.dispatchEvent(new Event('input', {bubbles:true})); })()"
+        )
+        time.sleep(0.9)
 
-        # 2. filter the grid as you type
-        c.js("document.querySelector('#search').focus()")
-        for ch in "city":
-            c.js(
-                "(() => { const s = document.querySelector('#search');"
-                f"s.value += {ch!r};"
-                "s.dispatchEvent(new Event('input', {bubbles:true})); })()"
-            )
-            frames(3, 0.1)
-        c.js("(() => { const a = document.activeElement; if (a && a.blur) a.blur(); })()")
-        frames(2)
-
-        # 3. open the film, seek into it, and let it play
+        # 2. open the film, seek into it, and let it play
         c.js("document.querySelector('#library-grid .card').click()")
         for _ in range(120):
             if c.js("(() => { const v = document.querySelector('#preview-video');"
-                    " return !!v && v.readyState >= 2; })()"):
+                    " return !!v && v.readyState >= 2 && v.duration > 60; })()"):
                 break
             time.sleep(0.3)
+        time.sleep(1.0)
+        title = c.js("document.querySelector('#detail-title').textContent") or ""
+        if FILM_MUST_CONTAIN.lower() not in title.lower():
+            raise SystemExit("opened %r, expected a title containing %r"
+                             % (title, FILM_MUST_CONTAIN))
+        print("film:", title)
         c.js(
             "(() => { const v = document.querySelector('#preview-video');"
             "v.muted = true;"
-            "v.currentTime = Math.min(1200, Math.max(30, (v.duration || 600) * 0.35)); })()"
+            "v.currentTime = Math.min(900, Math.max(30, (v.duration || 600) * 0.3)); })()"
         )
         for _ in range(120):
             if c.js("(() => { const v = document.querySelector('#preview-video');"
@@ -181,24 +200,60 @@ def main():
                 break
             time.sleep(0.25)
         c.js("document.querySelector('#preview-video').play()")
-        frames(10, 0.13)
+        frames(16, 0.13)
         print("playing at:", c.js("document.querySelector('#preview-video').currentTime"))
 
-        # 4. mark the range with the editor's own buttons
-        c.js("document.querySelector('#mob-btn-start').click()")
+        # 3. the beat index: open the panel, wait for the rows, then scroll to
+        # them. Scrolling before the list expands lands on the collapsed shell
+        # and the rows render below the fold, off camera.
+        c.js("document.getElementById('mob-beats').open = true")
+        for _ in range(60):
+            if (c.js("document.querySelectorAll('.mob-beat-btn').length") or 0) > 24:
+                break
+            time.sleep(0.25)
+        time.sleep(0.5)
+        scroll_to("#mob-beats", -70)
+        frames(12)
+        print("beats shown:", c.js("document.querySelectorAll('.mob-beat-btn').length"))
+        c.js(f"(() => {{ const b = document.querySelectorAll('.mob-beat-btn')[{BEAT_INDEX}];"
+             " if (b) b.click(); })()")
+        frames(6, 0.13)
+        # back up to the picture: the point of a beat is that it lands you in a
+        # new scene, and the list alone does not show that.
+        c.js("document.getElementById('main').scrollTop = 0")
+        frames(14, 0.13)
+        print("jumped to:", c.js("document.querySelector('#preview-video').currentTime"))
+
+        # 4. select a run of dialogue and take it as a clip
+        scroll_to("#mob-lines", -70)
+        c.js("document.getElementById('mob-lines').open = true")
+        time.sleep(0.55)
+        c.js("(() => { const b = document.querySelector('.mob-line-btn[data-idx=\"8\"]');"
+             " if (b) b.click(); })()")
+        frames(4)
+        c.js("""(() => { const b = document.querySelector('.mob-line-btn[data-idx="13"]');
+          if (b) b.dispatchEvent(new MouseEvent('click', {bubbles:true, shiftKey:true})); })()""")
         frames(5)
-        frames(18, 0.16)  # let the playhead run, as a person would
-        c.js("document.querySelector('#preview-video').pause()")
-        c.js("document.querySelector('#mob-btn-end').click()")
-        frames(8)
+        c.js("document.getElementById('mob-lines-add').click()")
+        time.sleep(0.8)
+        frames(6)
+        print("cut:", c.js("document.getElementById('cut-count').innerText"))
+        scroll_to("#range-summary", -150)
+        frames(10)
         print("range:", c.js(
             "document.querySelector('#range-summary').innerText.replace(/\\s+/g,' ').trim()"))
 
-        # 5. export it
+        # 5. export it.
         c.js("document.querySelector('#mob-btn-download').click()")
-        frames(34, 0.13)
+        # Stop the loop at the last frame where the cut still exists. On success
+        # the app hands the file to the browser and clears the tray, and a loop
+        # that ends on "Cut cleared" reads as if the clip was thrown away.
+        for _ in range(14):
+            st = (c.js("(document.querySelector('#mob-clip-status')||{}).innerText") or "").lower()
+            if "cleared" in st:
+                break
+            frames(1, 0.12)
         print("status:", c.js("(document.querySelector('#mob-clip-status')||{}).innerText"))
-        frames(10)
         print(f"frames: {state['i']} -> {frames_dir}")
     finally:
         chrome.terminate()
