@@ -513,6 +513,7 @@ async function loadLibrary() {
     state.items = data.items || [];
     renderLibrary();
     loadClipGallery();
+    refreshBeatJobs();
   } catch (err) {
     console.error("Failed to load library:", err);
     if (dom.libraryGrid) {
@@ -545,6 +546,8 @@ function renderLibrary(filterText) {
 
   if (dom.emptyState) dom.emptyState.style.display = "none";
   if (dom.libraryGrid) dom.libraryGrid.innerHTML = filtered.map(renderCard).join("");
+  // Cards are rebuilt wholesale, so their beat marks have to be re-applied.
+  paintBeatBadges();
 }
 
 function renderCard(item) {
@@ -604,6 +607,8 @@ function goHome() {
   if (dom.search) dom.search.value = "";
   // Leaving the detail view: stop any clip status polling.
   cancelClipPolling();
+  // ...and pick up whatever the server finished while we were in there.
+  refreshBeatJobs();
   // Clean up video preview
   if (dom.previewVideo) {
     dom.previewVideo.pause();
@@ -1696,6 +1701,69 @@ function stopBeatPolling() {
   }
 }
 
+// ── Beat state on the library grid ─────────────────────────────────────
+// The scan runs on the server, so the grid can say which films are indexed and
+// which are still scanning while you browse. Without it, starting a scan and
+// navigating away meant remembering which film you started.
+
+var _beatIndexed = null;   // {media_id: true}; null until the first fetch lands
+var _beatActive = {};      // {media_id: {progress, queued}}
+var _beatJobsTimer = null;
+
+function refreshBeatJobs() {
+  fetch("api/beats/jobs")
+    .then(function(r) { return r.ok ? r.json() : null; })
+    .then(function(d) {
+      if (!d) return;
+      _beatIndexed = {};
+      (d.indexed || []).forEach(function(id) { _beatIndexed[id] = true; });
+      _beatActive = {};
+      var jobs = d.jobs || [];
+      for (var i = 0; i < jobs.length; i++) _beatActive[jobs[i].media_id] = jobs[i];
+      paintBeatBadges();
+      // Poll only while a scan is in flight: a grid of 2,000 cards must not
+      // poll for nothing, and a finished scan changes one badge once.
+      stopBeatJobsPolling();
+      if (jobs.length) _beatJobsTimer = setTimeout(refreshBeatJobs, 5000);
+    })
+    .catch(function() {});
+}
+
+function stopBeatJobsPolling() {
+  if (_beatJobsTimer) {
+    clearTimeout(_beatJobsTimer);
+    _beatJobsTimer = null;
+  }
+}
+
+function paintBeatBadges() {
+  if (_beatIndexed === null) return;
+  var cards = document.querySelectorAll(".card[data-id]");
+  for (var i = 0; i < cards.length; i++) {
+    var card = cards[i];
+    var mid = parseInt(card.getAttribute("data-id"), 10);
+    var job = _beatActive[mid];
+    var badge = card.querySelector(".card-beats");
+    if (!job && !_beatIndexed[mid]) {
+      if (badge && badge.parentNode) badge.parentNode.removeChild(badge);
+      continue;
+    }
+    if (!badge) {
+      badge = document.createElement("span");
+      card.appendChild(badge);   // .card is position:relative, so it pins to the corner
+    }
+    if (job) {
+      badge.className = "card-beats busy";
+      badge.textContent = job.queued ? "queued" : (job.progress || 0) + "%";
+      badge.title = job.queued ? "Waiting behind another scan" : "Indexing the film";
+    } else {
+      badge.className = "card-beats ready";
+      badge.textContent = "\uD83C\uDFAC";
+      badge.title = "Beat index ready";
+    }
+  }
+}
+
 function fetchBeats(mediaId) {
   if (mediaId == null) mediaId = _beatsMediaId;
   if (mediaId == null) return;
@@ -1719,7 +1787,12 @@ function fetchBeats(mediaId) {
       if (count) count.textContent = "";
       if (data.status === "building") {
         var pct = typeof data.progress === "number" ? data.progress : 0;
-        _beatState("Indexing the film: " + pct + "%. About a minute per ten.");
+        // Scans are serialised server-side: one film at a time. A queued film
+        // sits at 0% until the running one finishes, so say so - "0%" alone
+        // reads as a stall. The poll keeps running either way.
+        _beatState(data.queued
+          ? "Waiting behind another scan. It will start on its own, so you can leave this page."
+          : "Indexing the film: " + pct + "%. About a minute per ten.");
         _beatShowBuild(false);
         stopBeatPolling();
         _beatsTimer = setTimeout(function() { fetchBeats(mediaId); }, 3000);
@@ -1750,6 +1823,9 @@ function buildBeats() {
         _beatState("Indexing the film: starting…");
         stopBeatPolling();
         _beatsTimer = setTimeout(function() { fetchBeats(mediaId); }, 1500);
+        // The grid keeps a scan badge while this runs, so leaving the editor
+        // still shows which film is working.
+        refreshBeatJobs();
         return;
       }
       _beatState("Could not start the index. " + ((data && data.detail) || ""));

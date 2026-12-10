@@ -269,6 +269,7 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setattr(beats, "build_index", fake_build)
     monkeypatch.setattr(main, "_BEAT_JOBS", {})
     monkeypatch.setattr(main, "_BEAT_PROGRESS", {})
+    monkeypatch.setattr(main, "_BEAT_ACTIVE", None)
     return meta, calls
 
 
@@ -405,3 +406,50 @@ def test_index_file_lands_in_the_cache_dir(env, tmp_path):
     written = tmp_path / "beats" / "11.json"
     assert written.exists()
     assert json.loads(written.read_text())["media_id"] == 11
+
+
+def test_a_queued_scan_says_so(env):
+    """Scans are serialised, so a waiting film must not read as a 0% working one."""
+    main._BEAT_JOBS[11] = object()
+    main._BEAT_JOBS[12] = object()
+    main._BEAT_PROGRESS[12] = 37
+    main._BEAT_ACTIVE = 12          # 12 holds the slot; 11 is behind it
+
+    queued = asyncio.run(main.get_beats(11))
+    working = asyncio.run(main.get_beats(12))
+
+    assert queued["status"] == "building" and queued["queued"] is True
+    assert working["status"] == "building" and working["queued"] is False
+    assert working["progress"] == 37
+
+
+def test_jobs_reports_cached_ids_and_live_scans(env, tmp_path):
+    (tmp_path / "beats" / "42.json").write_text("{}")
+    (tmp_path / "beats" / "not-an-id.json").write_text("{}")
+    main._BEAT_JOBS[11] = object()
+    main._BEAT_JOBS[12] = object()
+    main._BEAT_PROGRESS[12] = 55
+    main._BEAT_ACTIVE = 12
+
+    out = asyncio.run(main.beat_jobs())
+
+    assert out["indexed"] == [42]
+    jobs = {j["media_id"]: j for j in out["jobs"]}
+    assert jobs[11]["queued"] is True and jobs[11]["progress"] == 0
+    assert jobs[12]["queued"] is False and jobs[12]["progress"] == 55
+
+
+def test_finishing_a_scan_releases_the_slot(env):
+    async def scenario():
+        await main.build_beats(11)
+        await _drain()
+
+    asyncio.run(scenario())
+    assert main._BEAT_ACTIVE is None
+
+
+def test_jobs_route_is_declared_before_the_media_id_route():
+    """FastAPI matches in declaration order: `/api/beats/jobs` must not be
+    swallowed by `/api/beats/{media_id}` and 422 on the int conversion."""
+    paths = [getattr(r, "path", "") for r in main.app.routes]
+    assert paths.index("/api/beats/jobs") < paths.index("/api/beats/{media_id}")

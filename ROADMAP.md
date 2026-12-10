@@ -164,6 +164,11 @@ the interesting part.
       from the existing frame cache, timecode, first subtitle line, and one "+"
       that appends the whole beat to the cut tray. A tap seeks and marks both
       edges. Three presets for granularity.
+- [x] **Scans are visible from the grid** (v1.3.1). `GET /api/beats/jobs` lists
+      cached ids and live scans in one call, so cards badge as indexed, show a
+      live percentage, or say `queued` when they are behind the one running
+      scan. This is what makes "start a scan, go browse, come back" honest:
+      the work was always server-side, but nothing on screen said so.
 - [x] **The numbers in `docs/ARCHITECTURE.md` and one README paragraph.** The
       story worth telling is "deterministic signal processing, no model, measured
       on two content types", which is a stronger claim than "I called an API".

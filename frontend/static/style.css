@@ -434,6 +434,42 @@ main {
   cursor: pointer;
   transition: border-color 0.2s, transform 0.15s;
   box-shadow: var(--shadow);
+  position: relative;            /* anchor for .card-beats */
+}
+
+/* Beat-index state, pinned to the thumbnail corner: a mark once a film is
+   indexed, a live percentage (or "queued") while a server-side scan runs. The
+   grid can then answer "which of these opens straight into beats?" without
+   opening anything, and a scan you started before walking away stays visible. */
+.card-beats {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  z-index: 2;
+  padding: 1px 6px;
+  border-radius: var(--radius-sm);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.6;
+  background: rgba(15, 15, 15, 0.8);
+  border: 1px solid var(--border);
+  color: var(--text);
+  pointer-events: none;          /* the card underneath stays one tap target */
+}
+
+.card-beats.ready {
+  color: var(--gold);
+  border-color: var(--gold-dim);
+}
+
+.card-beats.busy {
+  border-color: var(--gold-dim);
+  animation: card-beats-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes card-beats-pulse {
+  0%, 100% { opacity: 1; }
+  50%      { opacity: 0.45; }
 }
 
 .card:hover {

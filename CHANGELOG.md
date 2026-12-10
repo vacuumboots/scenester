@@ -1,5 +1,23 @@
 # Scenester Changelog
 
+## 2026-12-09 · v1.3.1: a scan you can walk away from
+
+Beat scans were always built on the server, but nothing said so: start one, go
+back to the library, and the only evidence it was running lived in a page you
+had left. And because scans are serialised, a second film waited at "0%"
+looking stuck. This release makes the background work visible.
+
+- **`GET /api/beats/jobs`** returns the ids that have a cached index plus the
+  scans in flight with their progress. One call feeds the whole grid, so
+  badging 2,000 cards costs one request rather than 2,000 probes.
+- **Badges on library cards.** An indexed film carries a mark, a scanning one
+  shows its percentage and pulses, and a film waiting on the scan slot says
+  `queued`. The grid polls every 5s only while something is running.
+- **"Waiting behind another scan"** replaces a bare "0%" in the editor: one
+  build runs at a time, and a queued film is not a stalled one.
+- **Refresh on return.** Backing out of the editor re-reads the job list, so a
+  scan that finished while you were elsewhere is already marked on the grid.
+
 ## 2026-12-08 · v1.3.0: the beat index
 
 A cop drama has ~240 camera cuts in ten minutes and the only way to find one was

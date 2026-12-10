@@ -29,7 +29,7 @@ from pydantic import BaseModel, Field
 import beats
 import plex
 
-APP_VERSION = "1.3.0"
+APP_VERSION = "1.3.1"
 
 
 def _env(suffix: str, default: str | None = None):
@@ -1043,6 +1043,10 @@ _BEAT_JOBS: dict[int, asyncio.Task] = {}
 # Last reported percentage per film, so a poll can show "43%" instead of a
 # spinner with no idea whether it is nearly done.
 _BEAT_PROGRESS: dict[int, int] = {}
+# The film currently holding the scan slot. Scans are serialised (BEAT_CONCURRENCY
+# defaults to 1), so without this a queued film reports 0% exactly like one that
+# just started, and the UI cannot tell "waiting" from "working".
+_BEAT_ACTIVE: int | None = None
 
 
 def _beat_index_path(media_id: int) -> Path:
@@ -1051,8 +1055,10 @@ def _beat_index_path(media_id: int) -> Path:
 
 async def _beat_build(media_id: int, file_path: str, subtitle_path: str | None) -> None:
     """Scan one film into a cached index. Runs off the event loop."""
+    global _BEAT_ACTIVE
     try:
         async with _BEAT_SEM:
+            _BEAT_ACTIVE = media_id
             lines = []
             if subtitle_path and os.path.isfile(subtitle_path):
                 lines = await asyncio.to_thread(parse_srt, subtitle_path)
@@ -1069,6 +1075,38 @@ async def _beat_build(media_id: int, file_path: str, subtitle_path: str | None) 
     finally:
         _BEAT_JOBS.pop(media_id, None)
         _BEAT_PROGRESS.pop(media_id, None)
+        if _BEAT_ACTIVE == media_id:
+            _BEAT_ACTIVE = None
+
+
+@app.get("/api/beats/jobs")
+async def beat_jobs():
+    """What the library grid needs to badge cards: cached ids and live scans.
+
+    `indexed` is every media id with a cached index file, so a card can carry a
+    mark without the client probing 2,000 titles one at a time. Freshness is NOT
+    re-checked here (that costs an ffprobe-free stat per film) — the editor's
+    own `/api/beats/{id}` remains the authority on whether an index is stale.
+
+    `jobs` is the in-flight scans with their progress, so a card can show a
+    spinner instead of a static mark. `queued` is true for a film waiting on the
+    scan slot: it will report 0% until the running scan finishes, and saying
+    "waiting" is the difference between that and a hung job.
+    """
+    indexed: list[int] = []
+    try:
+        for p in BEAT_CACHE_DIR.glob("*.json"):
+            if p.stem.isdigit():
+                indexed.append(int(p.stem))
+    except OSError:
+        pass
+    jobs = [
+        {"media_id": mid,
+         "progress": _BEAT_PROGRESS.get(mid, 0),
+         "queued": mid != _BEAT_ACTIVE}
+        for mid in _BEAT_JOBS
+    ]
+    return {"indexed": sorted(indexed), "jobs": jobs}
 
 
 @app.get("/api/beats/{media_id}")
@@ -1104,11 +1142,15 @@ async def get_beats(media_id: int, preset: str = "default"):
             **out,
         }
 
+    building = media_id in _BEAT_JOBS
     return {
-        "status": "building" if media_id in _BEAT_JOBS else "none",
+        "status": "building" if building else "none",
         "media_id": media_id,
         "presets": list(beats.PRESETS),
         "progress": _BEAT_PROGRESS.get(media_id, 0),
+        # A film waiting on the scan slot reports 0% until it starts; this is
+        # what lets the panel say "waiting" instead of looking stalled.
+        "queued": building and media_id != _BEAT_ACTIVE,
         "beats": [],
     }
 
