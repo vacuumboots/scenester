@@ -26,9 +26,15 @@
 set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")" && pwd)"
-IMAGE=scenester
-NAME=scenester
-APP_DIR=/opt/hms-docker/apps/scenester
+# Names are overridable so a second instance can run beside the live one for
+# side-by-side review of a branch. Defaults are the live app, so a bare
+# ./deploy.sh behaves exactly as before.
+IMAGE="${IMAGE:-scenester}"
+NAME="${NAME:-scenester}"
+APP_DIR="${APP_DIR:-/opt/hms-docker/apps/scenester}"
+# A review instance should not be allowed to starve the live one on a 7 GB host.
+MEMORY="${MEMORY:-3g}"
+CPUS="${CPUS:-3}"
 
 # The container runs as uid 1000 (no root) and needs the render group to open
 # /dev/dri/renderD128. Resolve the host gid instead of hardcoding 992, and fall
@@ -97,7 +103,7 @@ run_container() {  # $1 = image
     --group-add "$RENDER_GID" \
     --cap-drop=ALL \
     --security-opt=no-new-privileges \
-    --memory=3g --memory-swap=3g --cpus=3 --pids-limit=512 \
+    --memory="$MEMORY" --memory-swap="$MEMORY" --cpus="$CPUS" --pids-limit=512 \
     --network hms_media_net \
     --device /dev/dri/renderD128 \
     --add-host=host.docker.internal:host-gateway \
