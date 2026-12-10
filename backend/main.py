@@ -9,6 +9,7 @@ import asyncio
 import hashlib
 import hmac
 import json
+import mimetypes
 import os
 import re
 import secrets
@@ -814,6 +815,13 @@ async def service_worker():
 async def manifest():
     return FileResponse(STATIC_DIR / "manifest.json", media_type="application/manifest+json")
 
+
+# StaticFiles takes Content-Type from mimetypes, and the slim image ships no
+# /etc/mime.types, so .woff2 falls through to application/octet-stream. Chrome
+# sniffs the format and loads it anyway; Safari refuses a font served with the
+# wrong type, and a phone is where this app is used. Registered before the mount
+# so it covers every static request.
+mimetypes.add_type("font/woff2", ".woff2")
 
 # Serve /static/... from frontend/static/
 static_path = STATIC_DIR / "static"
