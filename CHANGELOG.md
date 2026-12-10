@@ -14,8 +14,9 @@ back, so a restart costs a file read instead of a library scan.
   so a killed boot cannot truncate it.
 - Titles still come from the library listing, never the cache, so a renamed film
   does not answer to its old name.
-- The build logs what it did (`parsed 0, reused 2106, 1.4s`), which is how the
-  numbers below were taken; seven tests cover reuse, invalidation, a corrupt
+- The build logs what it did, which is how the numbers were taken: 1,521 films
+  with subtitles cost 53.4s cold and 2.5s from a 2,100-film library's 75 MB
+  cache on the next boot. Seven tests cover reuse, invalidation, a corrupt
   cache, an old index version and a film leaving the library.
 
 ## 2026-12-09 · v1.3.2: two posters across on a phone

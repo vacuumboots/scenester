@@ -186,6 +186,7 @@ colour so a green encode cannot hide behind a zero exit code:
 | Beat index build, 1080p film on this host | n/a | 196s for 10.7 min (3.3× realtime) |
 | Beat index build, same 11.5-min episode on an M1 Max | n/a | 37s (19× realtime) |
 | Beat index, cached film | n/a | instant; presets re-merge in memory |
+| Quote index, 1,521 films with subtitles | 53.4s (parsed every boot) | 2.5s from a 75 MB cache |
 | Tests | 0 | 154 |
 | Image rebuild, frontend-only change | 10 to 15 min | ~2.5s |
 
@@ -207,8 +208,8 @@ In the order they're likely to bite:
 - **Quote search parses subtitles once and caches the result.** ~2,100 films
   and ~1.2M lines cost tens of seconds of seeks on the first build, which is why
   the index is written to `/data/cache/quotes.json` and loaded back on restart
-  (~1s). Each film carries the size and mtime of the subtitle it came from, so a
-  new or edited `.srt` re-parses that film alone.
+  (2.5s, versus 53.4s to rebuild). Each film carries the size and mtime of the
+  subtitle it came from, so a new or edited `.srt` re-parses that film alone.
 - **Beat scans run one at a time.** Each is roughly a third of realtime on this
   4-core host, so a feature film is half an hour of one core. A second film
   queues behind it and the UI says so rather than pretending to work.
