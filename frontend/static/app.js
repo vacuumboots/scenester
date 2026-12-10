@@ -144,6 +144,9 @@ function renderCutTray() {
   // Removing a range in the tray must untick its lines in the panel.
   if (typeof markLinesInCut === "function") markLinesInCut();
   if (typeof markBeatsInCut === "function") markBeatsInCut();
+  // The tray IS the export when it is non-empty, so the summary tag and the
+  // button label have to re-derive the moment it changes.
+  if (typeof _mobRender === "function") _mobRender();
 }
 
 function addRangeToCut() {
@@ -230,7 +233,7 @@ function previewCut() {
     ranges: _cutRanges.map(function(r) { return { start: r.start, end: r.end }; }),
     idx: 0
   };
-  _loopPlayback = false;   // the loop branch would fight the range skip
+  _selSetLoop(false);      // the loop branch would fight the range skip
   vid.currentTime = _cutPreview.ranges[0].start;
   // The player sits at the top of the sheet; the tray is below the fold.
   if (vid.scrollIntoView) vid.scrollIntoView({ block: "start", behavior: "smooth" });
@@ -408,6 +411,7 @@ var _navCounter = 0;
 
 // Social media options
 var _captionsEnabled = false;
+var _captionsManual = false;   // true once the user pressed the toggle themselves
 var _verticalEnabled = false;
 var _captionColor = "white";        // "white" or "yellow"
 // Placement and size are presets, not free numbers: the encode maps them to an
@@ -851,8 +855,8 @@ function showDetailView() {
   // playhead to the paused position. A direct seek here would no-op (video
   // metadata isn't loaded yet), so stash the offset in _pendingSeek for
   // loadVideoPreview's onloadedmetadata to consume.
-  _sliderStart = 0;
-  _sliderEnd = 0;
+  applySelection({ start: 0, end: 0, startPinned: false, endPinned: false,
+                   preset: 0, source: "none", allowEmpty: true });
   if (window._jumpOffset != null) {
     _pendingSeek = window._jumpOffset;
     window._jumpOffset = null;
@@ -1059,12 +1063,12 @@ function startSessionPolling() {
 
 var _videoReady = false;
 var _videoFailed = false;
-var _loopPlayback = false;   // true when playing within clip range (loops)
+var _loopPlayback = false;   // MIRROR of sel.loop; write via _selSetLoop()
 
 function loadVideoPreview(mediaId) {
   _videoReady = false;
   _videoFailed = false;
-  _loopPlayback = false;
+  _selSetLoop(false);
   _pendingSeek = null;
 
   if (!dom.previewVideo) return;
@@ -1149,6 +1153,8 @@ function loadVideoPreview(mediaId) {
   // Native play honours the same flag the Loop button sets, so "playing the
   // range" has one meaning instead of two paths that disagree: pressing play on
   // the video loops iff loop is armed, and the armed state is on screen.
+  // (Pressing play on the native controls does NOT arm loop: arming stays a
+  // deliberate act, it is just visible now.)
   vid.onplay = function() {
     if (typeof _mobRender === "function") _mobRender();
   };
@@ -1205,9 +1211,9 @@ function seekVideoTo(t) {
  * browse recentring that fires on every timeupdate.
  */
 function _disarmLoopOnSelectionChange() {
-  if (!_loopPlayback) return;
-  _loopPlayback = false;
-  if (typeof _mobRender === "function") _mobRender();
+  // Kept as a name because six writers called it before applySelection did the
+  // disarming itself; it now delegates so no caller can poke the mirror.
+  if (sel.loop) applySelection({});
 }
 
 function playClip() {
@@ -1216,20 +1222,20 @@ function playClip() {
   if (vid.readyState < 1) {
     // No metadata yet — remember the intent and start once the stream
     // delivers enough data (canplay/seeked fire after the load).
-    _loopPlayback = true;
+    _selSetLoop(true);
     if (dom.clipStatus) dom.clipStatus.textContent = "Video still loading...";
     _armLoopWhenReady(vid);
     return;
   }
 
   if (!vid.paused && _loopPlayback) {
-    // Already playing clip — pause
-    _loopPlayback = false;
+    // Already playing clip — pause and disarm
+    _selSetLoop(false);
     vid.pause();
     return;
   }
 
-  _loopPlayback = true;
+  _selSetLoop(true);
   _startLoopPlayback(vid);
 }
 
@@ -1240,7 +1246,7 @@ function _startLoopPlayback(vid) {
   var promise = vid.play();
   if (promise) {
     promise.catch(function(err) {
-      _loopPlayback = false;
+      _selSetLoop(false);
       if (dom.clipStatus) dom.clipStatus.textContent = "Playback failed: " + (err.message || "unknown error");
     });
   }
@@ -1403,28 +1409,182 @@ function updateStripPosition() {
 }
 
 
+
+// ── Selection: the single owner ────────────────────────────────────────
+// Three paths pick a clip (playhead marks, a beat tap, a line tap) and a fourth
+// model — the cut tray — outranks all of them at export. Before this, seven
+// variables with six writers and no shared authority described that state, so
+// two selections could look active at once and a reader could observe a
+// half-applied change. Analysis: docs/SELECTION-STATE.md.
+//
+// Now: `sel` owns the four facts (values, pins, locked duration, loop) and
+// applySelection() is the ONLY writer. It clamps, then re-derives everything a
+// reader can see: the summary tags, the button label, which line is selected,
+// which beat row is active, whether captions are armed.
+//
+// The legacy globals below are MIRRORS: written only by _selMirror(), read
+// everywhere else. Do not assign them directly — go through applySelection or
+// the mirror will disagree with the truth.
+var sel = {
+  start: 0,
+  end: 0,
+  startPinned: false,   // "the user chose this edge"
+  endPinned: false,     // unpinned = rides the playhead
+  preset: 0,            // locked duration in seconds, 0 = free
+  loop: false,          // armed for THIS selection
+  source: "none"        // "marks" | "beat" | "line" | "preset" | "follow" | "none"
+};
+
+// Every key must be presentable as "unchanged" with null, so a patch can set a
+// value to 0/false without it reading as absent.
+var _SEL_UNSET = { start: null, end: null, startPinned: null, endPinned: null,
+                   preset: null, source: null, keepLoop: false, allowEmpty: false };
+
+function selEmpty() { return !sel.startPinned && !sel.endPinned; }
+function selDuration() { return Math.max(0, sel.end - sel.start); }
+
+/** "cut" whenever the tray will be what the export uses. Stated, not inferred. */
+function selMode() {
+  return (typeof _cutRanges !== "undefined" && _cutRanges && _cutRanges.length) ? "cut" : "range";
+}
+
+/**
+ * The one writer. Returns the new selection.
+ *
+ * Rules that used to live in six places and now live here:
+ * - clamp to the film and round to 1/100s
+ * - a single pinned edge seeds the other to +1s, so one tap arms the export
+ * - an empty selection is allowed (cleared range) but only when asked for
+ * - ANY change disarms loop unless the caller says keepLoop (the Loop button,
+ *   double-tap-to-preview, and the playhead-follow ticks are the only callers
+ *   that keep it) — loop belongs to the selection
+ */
+function applySelection(patch) {
+  var p = Object.assign({}, _SEL_UNSET, patch || {});
+  var maxDur = state.mediaDuration > 0 ? state.mediaDuration : Infinity;
+
+  var start = (p.start === null) ? sel.start : p.start;
+  var end = (p.end === null) ? sel.end : p.end;
+  var startPinned = (p.startPinned === null) ? sel.startPinned : !!p.startPinned;
+  var endPinned = (p.endPinned === null) ? sel.endPinned : !!p.endPinned;
+
+  start = Math.max(0, Math.min(maxDur, Math.round((+start || 0) * 100) / 100));
+  end = Math.max(0, Math.min(maxDur, Math.round((+end || 0) * 100) / 100));
+  if (!p.allowEmpty && end <= start) end = Math.min(maxDur, start + 1);
+
+  // An edge that is no longer pinned must not sit behind the other one: drop the
+  // pair back to something renderable rather than presenting a negative range.
+  if (!p.allowEmpty && end < start) end = start;
+
+  sel.start = start;
+  sel.end = end;
+  sel.startPinned = startPinned;
+  sel.endPinned = endPinned;
+  sel.preset = (p.preset === null) ? sel.preset : p.preset;
+  sel.source = (p.source === null) ? sel.source : p.source;
+  if (!p.keepLoop) sel.loop = false;
+
+  _selMirror();
+  _selDerive();
+  return sel;
+}
+
+/** Loop arm changes go through here, never straight to the mirror. */
+function _selSetLoop(on) {
+  sel.loop = !!on;
+  _selMirror();
+  if (typeof _mobRender === "function") _mobRender();
+}
+
+/**
+ * Which beat row is the selection, derived from the range.
+ *
+ * tapBeat used to paint the row itself, so a range produced any other way (a
+ * line tap, a nudge) left a stale row highlighted. Match on both edges because
+ * a beat is exactly a start/end pair.
+ */
+function _deriveActiveBeat() {
+  if (typeof _beats === "undefined" || !_beats || !_beats.length) return;
+  var idx = -1;
+  if (!selEmpty()) {
+    for (var i = 0; i < _beats.length; i++) {
+      var b = _beats[i];
+      if (Math.abs(b.start - sel.start) < 0.5 && Math.abs(b.end - sel.end) < 0.5) { idx = i; break; }
+    }
+  }
+  if (typeof _setActiveBeat === "function") _setActiveBeat(idx);
+}
+
+/** Push the truth into the legacy globals every reader still uses. */
+function _selMirror() {
+  _sliderStart = sel.start;
+  _sliderEnd = sel.end;
+  _mobStartSet = sel.startPinned;
+  _mobEndSet = sel.endPinned;
+  _mobActivePreset = sel.preset;
+  _loopPlayback = sel.loop;
+  _mobBrowse = !sel.startPinned && !sel.endPinned;
+}
+
+/** Recompute every derived reader. Cheap; called on each applySelection. */
+function _selDerive() {
+  // Captions are armed by a line tap, and an inherited arm is dropped when the
+  // selection stops being a line — but a toggle the user pressed themselves
+  // sticks, because second-guessing that would be worse than the bug.
+  if (sel.source === "line") {
+    if (!_captionsEnabled) {
+      _captionsEnabled = true;
+      if (typeof updateToggleButtons === "function") updateToggleButtons();
+    }
+  } else if (_captionsEnabled && !_captionsManual) {
+    _captionsEnabled = false;
+    if (typeof updateToggleButtons === "function") updateToggleButtons();
+  }
+
+  _deriveLineSelection();
+  if (typeof _deriveActiveBeat === "function") _deriveActiveBeat();
+  if (typeof _mobRender === "function") _mobRender();
+  updateStripRange();
+}
+
+/**
+ * The Lines panel highlight is derived from the range, not remembered.
+ *
+ * A tap used to set _selectedLineStart/_selectedLineEnd and nothing else ever
+ * changed them, so selecting by beat left the old line span glowing. Now the
+ * span is "the contiguous lines the range covers", which is true whatever path
+ * produced the range.
+ */
+function _deriveLineSelection() {
+  if (!_captionLines || !_captionLines.length || selEmpty()) {
+    _selectedLineStart = -1;
+    _selectedLineEnd = -1;
+  } else {
+    var first = -1, last = -1;
+    for (var i = 0; i < _captionLines.length; i++) {
+      var l = _captionLines[i];
+      if (l.start >= sel.start - 0.05 && l.end <= sel.end + 0.05) {
+        if (first < 0) first = i;
+        last = i;
+      }
+    }
+    _selectedLineStart = first;
+    _selectedLineEnd = last;
+  }
+  if (typeof _renderSelectedLines === "function") _renderSelectedLines();
+}
+
+/** Kept for callers that only want the constraints re-applied (idempotent). */
 function updateTimeDisplay() {
-  // Enforce constraints FIRST, then display.
-  // There is no maximum clip length — the only gate is MIN_CLIP_SECONDS at the
-  // bottom end. Marking Start alone seeds a 1s range here, which is what makes
-  // Download armable after one tap.
-  if (_sliderEnd <= _sliderStart) _sliderEnd = _sliderStart + 1;
-  if (_sliderEnd > state.mediaDuration) _sliderEnd = Math.floor(state.mediaDuration);
-  if (_sliderStart > state.mediaDuration) _sliderStart = Math.floor(state.mediaDuration);
-  if (_sliderStart < 0) _sliderStart = 0;
+  applySelection({ keepLoop: true });
 }
 
-function setSliderStart(t) {
-  _sliderStart = Math.max(0, Math.min(state.mediaDuration, Math.round(t * 100) / 100));
-  updateTimeDisplay();
-  updateStripRange();
+function setSliderStart(t, opts) {
+  return applySelection(Object.assign({ start: t }, opts || {}));
 }
 
-function setSliderEnd(t) {
-  _sliderEnd = Math.max(0.01, Math.min(state.mediaDuration, Math.round(t * 100) / 100));
-  if (_sliderEnd <= _sliderStart) _sliderStart = Math.max(0, _sliderEnd - 0.01);
-  updateTimeDisplay();
-  updateStripRange();
+function setSliderEnd(t, opts) {
+  return applySelection(Object.assign({ end: t }, opts || {}));
 }
 
 // ── Download button state ──────────────────────────────────────────────
@@ -1465,6 +1625,9 @@ function updateDownloadButton() {
 
 function toggleCaptions() {
   _captionsEnabled = !_captionsEnabled;
+  // A deliberate press outranks the derivation: only an arm that CAME FROM a
+  // line selection gets dropped when the selection changes.
+  _captionsManual = true;
   updateToggleButtons();
 }
 
@@ -1557,8 +1720,15 @@ function renderCaptionPreview() {
 function updateSocialToggles() {
   var item = state.currentItem;
   var inDetail = item && dom.detailView && dom.detailView.style.display !== "none";
-  // Captions option only when a subtitle file exists for this item
+  // Captions option only when a subtitle file exists for this item. A new item
+  // also forgets any inherited (line-derived) arm, so the next export is not
+  // captioned because of a tap on the previous film.
   if (item && !item.subtitle_path) _captionsEnabled = false;
+  if (item && item !== state._captionsItem) {
+    state._captionsItem = item;
+    _captionsManual = false;
+    if (!item.subtitle_path) _captionsEnabled = false;
+  }
   var mobOpts = document.getElementById("mob-options");
   if (mobOpts) mobOpts.style.display = inDetail ? "" : "none";
   var mobCaptions = document.getElementById("mob-opt-captions");
@@ -1717,23 +1887,16 @@ function selectCaptionLine(idx, event) {
   var last = extend ? Math.max(_lineSelectionAnchor, idx) : idx;
   var firstLine = _captionLines[first];
   var lastLine = _captionLines[last];
-  // Deactivate any duration preset chip — the line defines the range now.
-  if (typeof _mobActivePreset !== "undefined") _mobActivePreset = 0;
-  if (typeof mobMarkStartAt === "function") mobMarkStartAt(firstLine.start);
-  if (typeof mobMarkEndAt === "function") mobMarkEndAt(lastLine.end);
-  seekVideoTo(firstLine.start);
-  // A line clip is a caption clip — arm the burn checkbox (user can uncheck).
-  if (!_captionsEnabled) {
-    _captionsEnabled = true;
-    updateToggleButtons();
-  }
+  // One writer. source: "line" is what arms the burn checkbox inside
+  // _selDerive(), and the highlight span comes back out of the range instead of
+  // being remembered here.
+  applySelection({ start: firstLine.start, end: lastLine.end,
+                   startPinned: true, endPinned: true,
+                   preset: 0, source: "line" });
+  seekVideoTo(sel.start);
   var panel = document.getElementById("mob-lines");
   if (panel && !panel.open) panel.open = true;
-  _selectedLineStart = first;
-  _selectedLineEnd = last;
-  _renderSelectedLines();
   _setActiveLine(idx, true);
-  if (typeof _mobRender === "function") _mobRender();
 }
 
 /** Double-click a line: select it, force loop playback, jump to the video. */
@@ -2170,12 +2333,12 @@ function _renderBeats(data) {
 function tapBeat(idx) {
   var b = _beats[idx];
   if (!b) return;
-  if (typeof _mobActivePreset !== "undefined") _mobActivePreset = 0;
-  if (typeof mobMarkStartAt === "function") mobMarkStartAt(b.start);
-  if (typeof mobMarkEndAt === "function") mobMarkEndAt(b.end);
-  seekVideoTo(b.start);
-  if (typeof _mobRender === "function") _mobRender();
-  _setActiveBeat(idx);
+  // One writer, and the beat row highlight is derived from the resulting range
+  // rather than painted here — that is what stops a stale row outliving a
+  // selection made another way.
+  applySelection({ start: b.start, end: b.end, startPinned: true, endPinned: true,
+                   preset: 0, source: "beat" });
+  seekVideoTo(sel.start);
 }
 
 /** Append the whole beat to the cut tray, merging into anything it touches. */
@@ -2818,34 +2981,22 @@ function init() {
       e.preventDefault();
       if (isEnd) {
         var ne = Math.max(_sliderStart + 1, _sliderEnd - step);
-        setSliderEnd(ne);
-        _mobEndSet = true;
-        _mobSyncBrowse();
-        _mobRender();
+        applySelection({ end: ne, endPinned: true, source: "marks" });
         seekVideoTo(_sliderEnd);
       } else {
         var ns = Math.max(0, start - step);
-        setSliderStart(ns);
-        _mobStartSet = true;
-        _mobSyncBrowse();
-        _mobRender();
+        applySelection({ start: ns, startPinned: true, source: "marks" });
         seekVideoTo(_sliderStart);
       }
     } else if (e.key === "ArrowRight") {
       e.preventDefault();
       if (isEnd) {
         var ne = Math.min(state.mediaDuration, _sliderEnd + step);
-        setSliderEnd(ne);
-        _mobEndSet = true;
-        _mobSyncBrowse();
-        _mobRender();
+        applySelection({ end: ne, endPinned: true, source: "marks" });
         seekVideoTo(_sliderEnd);
       } else {
         var ns = Math.min(state.mediaDuration, start + step);
-        setSliderStart(ns);
-        _mobStartSet = true;
-        _mobSyncBrowse();
-        _mobRender();
+        applySelection({ start: ns, startPinned: true, source: "marks" });
         seekVideoTo(_sliderStart);
       }
     } else if (e.key === "Enter") {

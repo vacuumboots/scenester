@@ -17,15 +17,18 @@
 // ── Module state ───────────────────────────────────────────────────────
 
 var _mobBrowse = true;          // derived: true while NEITHER edge is pinned
-var _mobStartSet = false;       // true = start edge explicitly marked/pinned
-var _mobEndSet = false;         // true = end edge explicitly marked/pinned
+// MIRRORS of sel.startPinned / sel.endPinned. Written only by _selMirror()
+// in app.js; go through applySelection() rather than assigning these.
+var _mobStartSet = false;
+var _mobEndSet = false;
 var _mobEls = {};               // cached DOM refs (filled at init)
 var _mobActivePreset = 0;       // 0 = free mode; otherwise active preset seconds
 var _mobFlashTimer = null;      // "just-marked" button flash timeout
 
-/** Keep _mobBrowse derived from the two edge flags (single source of truth). */
+/** _mobBrowse is derived from the selection, never assigned directly. */
 function _mobSyncBrowse() {
-  _mobBrowse = !_mobStartSet && !_mobEndSet;
+  _mobBrowse = (typeof sel !== "undefined") ? (!sel.startPinned && !sel.endPinned)
+                                           : (!_mobStartSet && !_mobEndSet);
 }
 
 // ── DOM caching ────────────────────────────────────────────────────────
@@ -64,10 +67,6 @@ function initMobileDetail(item) {
   _mobCacheDom();
   if (_mobFlashTimer) { clearTimeout(_mobFlashTimer); _mobFlashTimer = null; }
 
-  _mobStartSet = false;
-  _mobEndSet = false;
-  _mobSyncBrowse();
-  _mobActivePreset = 0;
   _mobLast = null;  // force full render on entry
   _mobHideSnap("start");
   _mobHideSnap("end");
@@ -84,11 +83,11 @@ function initMobileDetail(item) {
     vid.addEventListener("play", _mobOnPlayPause);
   }
 
-  // Default: FREE — neither start nor end selected. Empty range; the user
-  // marks both edges. (Assign directly so the range stays a true 0-length —
-  // setSliderEnd() floors at 0.01s and updateTimeDisplay() would widen it.)
-  _sliderStart = 0;
-  _sliderEnd = 0;
+  // Default: FREE — neither edge pinned, empty range. allowEmpty because the
+  // owner otherwise seeds a 1s pair, and a fresh film must not arrive with a
+  // clip already marked.
+  applySelection({ start: 0, end: 0, startPinned: false, endPinned: false,
+                   preset: 0, source: "none", allowEmpty: true });
 
   if (_mobEls.status) _mobEls.status.textContent = "";
   // A cut belongs to one item: a new detail view starts with an empty tray,
@@ -115,9 +114,8 @@ function destroyMobileDetail() {
     vid.removeEventListener("pause", _mobOnPlayPause);
     vid.removeEventListener("play", _mobOnPlayPause);
   }
-  _mobStartSet = false;
-  _mobEndSet = false;
-  _mobSyncBrowse();
+  applySelection({ start: 0, end: 0, startPinned: false, endPinned: false,
+                   preset: 0, source: "none", allowEmpty: true });
   if (typeof _stopCutPreview === "function") _stopCutPreview();
 }
 
@@ -145,25 +143,23 @@ function _mobOnTimeUpdate() {
   var ct = vid.currentTime;
   var maxDur = state.mediaDuration > 0 ? state.mediaDuration : vid.duration;
 
-  if (!_mobStartSet && !_mobEndSet) {
+  // Follow ticks are NOT user selections: they keep the loop arm and do not
+  // claim a source, so pressing play does not silently disarm or re-attribute.
+  if (!sel.startPinned && !sel.endPinned) {
     // Browse mode: center the window on the playhead. In FREE mode nothing
     // is selected (0-length window) so there's nothing to center — skip.
-    var dur = _sliderEnd - _sliderStart;
+    var dur = sel.end - sel.start;
     if (dur > maxDur) dur = maxDur;
     if (dur > 0.04) {
-      var start = ct - (dur / 2);
-      start = Math.max(0, Math.min(maxDur - dur, start));
-      setSliderStart(start);
-      setSliderEnd(start + dur);
+      var start = Math.max(0, Math.min(maxDur - dur, ct - (dur / 2)));
+      applySelection({ start: start, end: start + dur, keepLoop: true });
     }
-  } else if (_mobStartSet && !_mobEndSet) {
+  } else if (sel.startPinned && !sel.endPinned) {
     // End rides the playhead (start pinned)
-    var ne = Math.max(_sliderStart + 0.04, Math.min(maxDur, ct));
-    setSliderEnd(ne);
-  } else if (!_mobStartSet && _mobEndSet) {
+    applySelection({ end: Math.max(sel.start + 0.04, Math.min(maxDur, ct)), keepLoop: true });
+  } else if (!sel.startPinned && sel.endPinned) {
     // Start rides the playhead (end pinned)
-    var ns = Math.max(0, Math.min(_sliderEnd - 0.04, ct));
-    setSliderStart(ns);
+    applySelection({ start: Math.max(0, Math.min(sel.end - 0.04, ct)), keepLoop: true });
   }
   // Both pinned: anchored, nothing to do.
   // Caption-line follow: keep the active line highlighted while scrubbing
@@ -186,32 +182,26 @@ function _mobOnPlayPause() {
  *  film-strip tap). Free mode marks start only (end rides the playhead);
  *  a preset pins start and auto-sets end = start + preset. */
 function mobMarkStartAt(t) {
-  var prevEnd = _sliderEnd;
-  var prevEndPinned = _mobEndSet;
-  var note = "";          // survives the status clear below, unlike an inline write
-  setSliderStart(t);
-  _mobStartSet = true;
-  if (_mobActivePreset > 0) {
-    setSliderEnd(Math.min(_sliderStart + _mobActivePreset, state.mediaDuration));
-    _mobEndSet = true;
-    _mobRefreshSnap("end");
-  } else if (!(_mobEndSet && _sliderEnd > _sliderStart)) {
-    _mobEndSet = false;
-  } else if (prevEndPinned && t + 0.04 >= prevEnd) {
-    // The new start landed ON or PAST the pinned end. `setSliderStart` has
-    // already seeded end = start + 1 inside updateTimeDisplay, so leaving the
-    // pin set here presents a deliberate-looking 1-second clip nobody asked
-    // for. Drop the pin instead: the end rides the playhead again, which is
-    // what "start moved" should mean.
-    _mobEndSet = false;
-    note = "Start moved past the end — End follows the playhead";
+  var note = "";
+  // A pinned end survives only if it is still ahead of the new start. When it is
+  // not, the pin is dropped (the end rides the playhead again) and the status
+  // line says so — leaving it pinned presented a deliberate-looking 1s clip.
+  var keepEnd = sel.endPinned && sel.end > t + 0.04;
+  if (sel.endPinned && !keepEnd) note = "Start moved past the end — End follows the playhead";
+
+  var patch = { start: t, startPinned: true, source: "marks" };
+  if (sel.preset > 0) {
+    patch.end = Math.min(t + sel.preset, state.mediaDuration);
+    patch.endPinned = true;
+  } else if (!keepEnd) {
+    patch.endPinned = false;
   }
-  _mobSyncBrowse();
-  if (typeof _disarmLoopOnSelectionChange === "function") _disarmLoopOnSelectionChange();
+  applySelection(patch);
+
   _mobFlash(_mobEls.btnStart);
   if (_mobEls.status) _mobEls.status.textContent = note;
   _mobRefreshSnap("start");
-  _mobRender();
+  if (patch.endPinned) _mobRefreshSnap("end");
 }
 
 function mobMarkStart() {
@@ -224,22 +214,18 @@ function mobMarkStart() {
  *  shift+click). Guards against end <= start when start is pinned. */
 function mobMarkEndAt(t) {
   var vid = _mobEls.video;
-  if (_mobStartSet && t <= _sliderStart + 0.04) {
+  if (sel.startPinned && t <= sel.start + 0.04) {
     if (_mobEls.status) _mobEls.status.textContent = "End must be after start";
     return;
   }
-  setSliderEnd(t);
   // Do NOT pin the start here: marking only the end must leave the start free
   // to ride the playhead. Pinning it at 0 armed a clip from the top of the film
-  // from a single tap, and froze the range because both flags then read pinned.
-  _mobEndSet = true;
-  _mobSyncBrowse();
-  if (typeof _disarmLoopOnSelectionChange === "function") _disarmLoopOnSelectionChange();
+  // from a single tap, and froze the range because both edges then read pinned.
+  applySelection({ end: t, endPinned: true, source: "marks" });
   if (vid) vid.pause();
   _mobFlash(_mobEls.btnEnd);
   if (_mobEls.status) _mobEls.status.textContent = "";
   _mobRefreshSnap("end");
-  _mobRender();
 }
 
 function mobMarkEnd() {
@@ -253,25 +239,19 @@ function mobMarkEnd() {
 /** Clear the start mark. The start edge rides the playhead again
  *  (end stays pinned if set); if nothing is pinned, back to browse mode. */
 function mobUnsetStart() {
-  if (typeof _disarmLoopOnSelectionChange === "function") _disarmLoopOnSelectionChange();
-  _mobStartSet = false;
-  _mobSyncBrowse();
+  applySelection({ startPinned: false, source: "marks" });
   _mobOnTimeUpdate(); // immediately apply ride/browse to the current playhead
   if (_mobEls.status) _mobEls.status.textContent = "Start unset — follows the playhead";
   _mobHideSnap("start");
-  _mobRender();
 }
 
 /** Clear the end mark. The end edge rides the playhead again
  *  (start stays pinned if set); if nothing is pinned, back to browse mode. */
 function mobUnsetEnd() {
-  if (typeof _disarmLoopOnSelectionChange === "function") _disarmLoopOnSelectionChange();
-  _mobEndSet = false;
-  _mobSyncBrowse();
+  applySelection({ endPinned: false, source: "marks" });
   _mobOnTimeUpdate();
   if (_mobEls.status) _mobEls.status.textContent = "End unset — follows the playhead";
   _mobHideSnap("end");
-  _mobRender();
 }
 
 // ── Frame snapshots (marked edge previews) ─────────────────────────────
@@ -333,94 +313,76 @@ function _mobRefreshSnapDebounced(which) {
 }
 
 function mobNudgeStart(delta) {
-  var dur = _sliderEnd - _sliderStart;
-  var locked = _mobActivePreset > 0 && _mobStartSet && _mobEndSet && dur > 0;
+  var dur = selDuration();
+  var locked = sel.preset > 0 && sel.startPinned && sel.endPinned && dur > 0;
   if (locked) {
     // Preset lock: slide the WHOLE window so the locked duration is kept —
     // nudging the start moves the end along with it.
-    var ns = Math.max(0, Math.min(state.mediaDuration - dur, _sliderStart + delta));
-    setSliderStart(ns);
-    setSliderEnd(ns + dur);
+    var ns = Math.max(0, Math.min(state.mediaDuration - dur, sel.start + delta));
+    applySelection({ start: ns, end: ns + dur, startPinned: true, endPinned: true,
+                     source: "preset" });
     _mobRefreshSnap("end"); // the end slid too — refresh its frame
   } else {
     // Free mode: only the start moves. A PINNED end is a hard boundary; an
     // unpinned (playhead-riding) end leaves the start free to move forward —
     // the end re-anchors to the playhead on the seek below. This is what
     // makes +1f/+5s/+10s/+30s work right after Set Start (previously they
-    // were clamped to _sliderEnd - 0.04 == the start, so they did nothing).
-    var maxS = _mobEndSet ? (_sliderEnd - 0.04) : state.mediaDuration;
-    setSliderStart(Math.max(0, Math.min(maxS, _sliderStart + delta)));
+    // were clamped to end - 0.04 == the start, so they did nothing).
+    var maxS = sel.endPinned ? (sel.end - 0.04) : state.mediaDuration;
+    applySelection({ start: Math.max(0, Math.min(maxS, sel.start + delta)),
+                     startPinned: true, source: "marks" });
   }
-  _mobStartSet = true;
-  _mobSyncBrowse();
-  if (typeof _disarmLoopOnSelectionChange === "function") _disarmLoopOnSelectionChange();
-  seekVideoTo(_sliderStart);
+  seekVideoTo(sel.start);
   _mobRefreshSnapDebounced("start");
-  _mobRender();
 }
 
 function mobNudgeEnd(delta) {
-  var dur = _sliderEnd - _sliderStart;
-  var locked = _mobActivePreset > 0 && _mobStartSet && _mobEndSet && dur > 0;
+  var dur = selDuration();
+  var locked = sel.preset > 0 && sel.startPinned && sel.endPinned && dur > 0;
   if (locked) {
     // Preset lock: slide the whole window (the start moves with the end).
-    var ns = Math.max(0, Math.min(state.mediaDuration - dur, _sliderStart + delta));
-    setSliderStart(ns);
-    setSliderEnd(ns + dur);
+    var ns = Math.max(0, Math.min(state.mediaDuration - dur, sel.start + delta));
+    applySelection({ start: ns, end: ns + dur, startPinned: true, endPinned: true,
+                     source: "preset" });
     _mobRefreshSnap("start"); // the start slid too — refresh its frame
   } else {
     // Free mode: only the end moves. A PINNED start is a hard floor; an
     // unpinned (playhead-riding) start leaves the end free to move back —
     // symmetric with the start row (the start re-anchors on the seek below).
-    var minE = _mobStartSet ? (_sliderStart + 0.04) : 0;
-    setSliderEnd(Math.max(minE, Math.min(state.mediaDuration, _sliderEnd + delta)));
+    var minE = sel.startPinned ? (sel.start + 0.04) : 0;
+    applySelection({ end: Math.max(minE, Math.min(state.mediaDuration, sel.end + delta)),
+                     endPinned: true, source: "marks" });
   }
-  _mobEndSet = true;
-  _mobSyncBrowse();
-  if (typeof _disarmLoopOnSelectionChange === "function") _disarmLoopOnSelectionChange();
-  seekVideoTo(_sliderEnd);
+  seekVideoTo(sel.end);
   _mobRefreshSnapDebounced("end");
-  _mobRender();
 }
 
 // ── Preset chips ───────────────────────────────────────────────────────
 
 function _mobClearSelection() {
-  if (typeof _disarmLoopOnSelectionChange === "function") _disarmLoopOnSelectionChange();
-  _mobActivePreset = 0;
-  _mobStartSet = false;
-  _mobEndSet = false;
-  _mobSyncBrowse();
-  _sliderStart = 0;
-  _sliderEnd = 0;
+  applySelection({ start: 0, end: 0, startPinned: false, endPinned: false,
+                   preset: 0, source: "none", allowEmpty: true });
   _mobHideSnap("start");
   _mobHideSnap("end");
   if (_mobEls.status) _mobEls.status.textContent = "";
 }
 
 function mobPreset(duration) {
-  if (duration === 0 || _mobActivePreset === duration) {
+  if (duration === 0 || sel.preset === duration) {
     // Free (or deselect): no locked duration — clear any selection.
     _mobClearSelection();
-  } else {
-    _mobActivePreset = duration;
-    // In browse mode (no start marked yet), anchor the start to the playhead
-    // first — "I want N seconds starting from where I'm looking".
-    if (_mobBrowse) {
-      var vid = _mobEls.video;
-      if (vid) {
-        setSliderStart(vid.currentTime);
-        setSliderEnd(Math.min(_sliderStart + duration, state.mediaDuration));
-      }
-    } else {
-      setSliderEnd(Math.min(_sliderStart + duration, state.mediaDuration));
-    }
-    _mobStartSet = true;
-    _mobEndSet = true;
-    _mobSyncBrowse();
-    if (typeof _disarmLoopOnSelectionChange === "function") _disarmLoopOnSelectionChange();
+    return;
   }
-  _mobRender();
+  // In browse mode (nothing pinned) the anchor is the playhead — "I want N
+  // seconds starting from where I'm looking". Otherwise keep the current start.
+  var vid = _mobEls.video;
+  var start = selEmpty() && vid ? vid.currentTime : sel.start;
+  applySelection({
+    start: start,
+    end: Math.min(start + duration, state.mediaDuration),
+    startPinned: true, endPinned: true,
+    preset: duration, source: "preset",
+  });
 }
 
 // ── Actions ────────────────────────────────────────────────────────────
