@@ -409,6 +409,40 @@ main {
   gap: 12px;
 }
 
+/* ── Beat filter in the library header ────────────────────────────────
+   Reuses the segmented control from the search row: same shape, one more
+   state. It sits right of the count on desktop and takes its own full-width
+   row on a phone, because three 44px targets plus "Library (2106)" do not fit
+   on 360px and a squeezed control is the one thing this owner cannot hit. */
+.seg--beats {
+  margin-left: auto;
+  align-self: center;
+}
+
+.seg--beats .seg-btn {
+  min-height: 44px;
+  padding: 0 14px;
+}
+
+@media (max-width: 768px) {
+  .results-header {
+    flex-wrap: wrap;
+    align-items: center;
+  }
+
+  .seg--beats {
+    order: 3;
+    width: 100%;
+    margin-left: 0;
+  }
+
+  .seg--beats .seg-btn {
+    flex: 1;
+    padding: 0 8px;
+    font-size: 13px;
+  }
+}
+
 .result-count {
   font-family: var(--font-sans);
   font-size: 13px;

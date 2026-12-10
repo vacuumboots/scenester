@@ -552,9 +552,41 @@ function renderLibrary(filterText) {
 
   if (dom.resultCount) dom.resultCount.textContent = "(" + filtered.length + ")";
 
+  // Beat filter runs after the text filter, so the count and the grid always
+  // describe the same set. Before the first /api/beats/jobs response lands,
+  // _beatIndexed is null: treat it as empty rather than pretending every film
+  // is unindexed, and refreshBeatJobs re-renders once the real list arrives.
+  // Tests are positive (`=== "ready"`) on purpose: var hoisting makes an
+  // unassigned _beatFilter undefined, and `undefined !== "all"` is true, which
+  // would filter the first grid down to the empty set.
+  if (_beatFilter === "ready" || _beatFilter === "none") {
+    var indexed = _beatIndexed || {};
+    filtered = filtered.filter(function(item) {
+      var has = !!indexed[item.media_id];
+      return _beatFilter === "ready" ? has : !has;
+    });
+    if (dom.resultCount) dom.resultCount.textContent = "(" + filtered.length + ")";
+  }
+
   if (filtered.length === 0) {
     if (dom.libraryGrid) dom.libraryGrid.innerHTML = "";
     if (dom.emptyState) dom.emptyState.style.display = "block";
+    // The generic copy is wrong here: "add media to your Plex library" when the
+    // library is full and only the filter is empty.
+    var title = dom.emptyState ? dom.emptyState.querySelector(".empty-text") : null;
+    var sub = dom.emptyState ? dom.emptyState.querySelector(".empty-sub") : null;
+    if (_beatFilter === "ready" || _beatFilter === "none") {
+      var ready = _beatFilter === "ready";
+      if (title) title.textContent = ready ? "No indexed films match" : "Every match is indexed";
+      if (sub) {
+        sub.textContent = ready
+          ? "Open a film and scan it to build a beat index, then it appears here."
+          : "Clear the search or switch to All to see them.";
+      }
+    } else {
+      if (title) title.textContent = "Nothing here yet";
+      if (sub) sub.textContent = "Add media to your Plex library and it will show up here.";
+    }
     return;
   }
 
@@ -1808,6 +1840,11 @@ function stopBeatPolling() {
 var _beatIndexed = null;   // {media_id: true}; null until the first fetch lands
 var _beatActive = {};      // {media_id: {progress, queued}}
 var _beatJobsTimer = null;
+// "all" | "ready" | "none". A library of 2,106 films is mostly unindexed, so
+// finding the ones you can edit by beat is the practical question, and finding
+// the ones you cannot is how you pick what to scan next.
+var _beatFilter = "all";
+var _beatIndexedCount = -1;
 
 function refreshBeatJobs() {
   fetch("api/beats/jobs")
@@ -1820,6 +1857,16 @@ function refreshBeatJobs() {
       var jobs = d.jobs || [];
       for (var i = 0; i < jobs.length; i++) _beatActive[jobs[i].media_id] = jobs[i];
       paintBeatBadges();
+      // A scan finishing changes which films belong in a filtered grid, so the
+      // grid has to be rebuilt. Only when membership actually changed: the poll
+      // runs every 5s during a scan and re-rendering 2,000 cards on each tick
+      // would be absurd.
+      var count = (d.indexed || []).length;
+      if (count !== _beatIndexedCount) {
+        var first = _beatIndexedCount === -1;
+        _beatIndexedCount = count;
+        if (!first && _beatFilter !== "all") renderLibrary(getSearchText());
+      }
       // Poll only while a scan is in flight: a grid of 2,000 cards must not
       // poll for nothing, and a finished scan changes one badge once.
       stopBeatJobsPolling();
@@ -2101,6 +2148,27 @@ var _searchMode = "title";
 var _quoteTimer = null;
 var _lastQuoteQuery = "";
 var __pendingQuote = null;   // {media_id, start, end} handed to loadCaptionLines
+
+// Current text in the library search box. One accessor so a re-render can
+// never disagree with what the input says.
+function getSearchText() {
+  return dom.search ? dom.search.value : "";
+}
+
+// Filter the grid by whether a film has a beat index. The set comes from
+// /api/beats/jobs, which already carries every indexed id in one response, so
+// this costs no extra request.
+function setBeatFilter(mode) {
+  if (mode !== "ready" && mode !== "none") mode = "all";
+  _beatFilter = mode;
+  var btns = document.querySelectorAll("#beat-filter .seg-btn");
+  for (var i = 0; i < btns.length; i++) {
+    var on = btns[i].dataset.beat === mode;
+    btns[i].classList.toggle("active", on);
+    btns[i].setAttribute("aria-pressed", on ? "true" : "false");
+  }
+  renderLibrary(getSearchText());
+}
 
 function setSearchMode(mode) {
   if (mode !== "quote") mode = "title";

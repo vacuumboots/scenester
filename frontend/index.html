@@ -12,7 +12,7 @@
   <link rel="apple-touch-icon" href="static/trans.png">
   <link rel="manifest" href="manifest.json">
   <title>Scenester</title>
-  <link rel="stylesheet" href="static/style.css?v=84">
+  <link rel="stylesheet" href="static/style.css?v=85">
 </head>
 <body>
 
@@ -107,6 +107,11 @@
     <div class="results-header">
       Library
       <span class="result-count" id="result-count"></span>
+      <div class="seg seg--beats" id="beat-filter" role="group" aria-label="Filter by beat index">
+        <button type="button" class="seg-btn active" data-beat="all" onclick="setBeatFilter('all')">All</button>
+        <button type="button" class="seg-btn" data-beat="ready" onclick="setBeatFilter('ready')">With beats</button>
+        <button type="button" class="seg-btn" data-beat="none" onclick="setBeatFilter('none')">No beats</button>
+      </div>
       <a href="#clip-gallery" class="clip-shortcut" id="clip-shortcut-link" style="display:none">↓ Recent Clips</a>
     </div>
     <div class="grid" id="library-grid"></div>
@@ -375,7 +380,7 @@
   <button class="cb-open" type="button" onclick="openBasketAsCut()">Open as cut</button>
 </div>
 
-<script src="static/app.js?v=84"></script>
+<script src="static/app.js?v=85"></script>
 <script src="static/mobile.js?v=81"></script>
 <script>
   if ("serviceWorker" in navigator) {
