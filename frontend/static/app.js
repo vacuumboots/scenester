@@ -654,7 +654,7 @@ function _audioTrackLabel(t) {
   var lang = t.language ? String(t.language).toUpperCase() : "TRACK " + (t.index + 1);
   var codec = (t.codec || "").toUpperCase();
   var ch = _channelLabel(t.channels);
-  return lang + " \\u00b7 " + (codec + (ch ? " " + ch : "")).trim();
+  return lang + " \u00b7 " + (codec + (ch ? " " + ch : "")).trim();
 }
 
 // Show which audio track the clip will encode, and say up front when the
