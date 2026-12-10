@@ -1,5 +1,35 @@
 # Scenester Changelog
 
+## 2026-12-10 · v1.6.1: a restart stops the encode instead of abandoning it
+
+The roadmap item read "drain in-flight encodes, remove `.part` leftovers, exit
+clean", and auditing it before building turned out to be the work: the drain and
+the boot sweep already existed. Two gaps did not.
+
+- **Cancelling a task does not stop ffmpeg.** `task.cancel()` raises
+  `CancelledError` inside the `await`, which unwinds Python and leaves the child
+  process encoding into its `.part` for the rest of the grace window. Live
+  encodes are now registered in a module-level set, SIGKILLed first, and reaped
+  before the loop closes — otherwise every later look at `returncode` reads
+  `None` and the "killed 1 encode" line is a lie.
+- **A poll for a dead job ran at 0% forever.** After a restart the job registry
+  is empty, and the status endpoint read any missing key as "still starting", so
+  the browser sat on a 2s poll loop that could never end. It now answers `done`
+  with a reason when this process never accepted the filename, and keeps
+  answering "starting" for one it did accept a moment ago — the task may not have
+  run yet when the first poll lands.
+- **New requests get a 503 while shutting down**, not an accepted-then-killed
+  encode. Four tests: the working-file sweep and job marking, a real process
+  killed through the shutdown path, the 503, and the unknown-vs-starting status
+  distinction.
+- **`deploy.sh` stops before removing.** `docker rm -f` is SIGKILL and skipped
+  the whole hook, which made graceful shutdown dead code on the one path that
+  matters most. It now sends SIGTERM with a 20s grace first.
+
+Verified on the host: an encode started, `docker stop` mid-render, shutdown log
+line printed, no `.part`/`.seg` left in the clips dir, no orphan ffmpeg after the
+container came back.
+
 ## 2026-12-10 · v1.6.0: caption placement you can pick, and lines that stack in time
 
 Two things were wrong with burned captions. The options were two toggles (white

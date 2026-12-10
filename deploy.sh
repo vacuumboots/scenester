@@ -129,6 +129,11 @@ wait_ready() {
 }
 
 echo "==> recreating $NAME"
+# Stop before removing. `docker rm -f` is SIGKILL: it skips the app's lifespan
+# shutdown, which is what drains an encode in flight and sweeps the .part files
+# it leaves behind. SIGTERM lets that hook run; 20s is generous on four cores,
+# and anything left after that is swept at boot anyway.
+docker stop -t 20 "$NAME" >/dev/null 2>&1 || true
 docker rm -f "$NAME" >/dev/null 2>&1 || true
 if run_container "$IMAGE" && wait_ready; then
   # Publishing a host port again silently re-exposes the whole library on the

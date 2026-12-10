@@ -535,3 +535,92 @@ def test_quote_search_escapes_regex_specials():
     ]}]
     assert len(main._search_quote_index(idx, "a+b")) == 1
     assert len(main._search_quote_index(idx, "8 1/2")) == 1
+
+
+# ── graceful shutdown (P2) ────────────────────────────────────────────────
+# The roadmap item said "drain in-flight encodes, remove .part leftovers, exit
+# clean". Draining and the boot-time sweep already existed; what was missing is
+# that cancelling the asyncio task left ffmpeg RUNNING (it only unwinds Python),
+# and that a client polling a job which died with the process got 0% forever.
+
+
+def _restore_shutdown_state():
+    main._SHUTTING_DOWN = False
+    main._ACTIVE_ENCODES.clear()
+    main._REQUESTED_CLIPS.clear()
+    main.clip_jobs.clear()
+
+
+def test_shutdown_sweeps_working_files_and_marks_jobs_interrupted(tmp_path, monkeypatch):
+    import asyncio
+
+    _restore_shutdown_state()
+    monkeypatch.setattr(main, "CLIPS_DIR", tmp_path)
+    for name in ("Film.mp4.part", ".seg0_Film.mp4", ".concat_Film.mp4.txt"):
+        (tmp_path / name).write_bytes(b"x")
+    main.clip_jobs["Film.mp4"] = {"progress": 0.4, "done": False, "started_at": 0.0}
+
+    asyncio.run(main._shutdown_work([]))
+
+    assert not list(tmp_path.glob("*.part"))
+    assert not list(tmp_path.glob(".seg*"))
+    assert not list(tmp_path.glob(".concat*"))
+    job = main.clip_jobs["Film.mp4"]
+    assert job["done"] is True
+    assert "interrupted" in job["error"]
+    assert main._SHUTTING_DOWN is True
+    _restore_shutdown_state()
+
+
+def test_shutdown_kills_a_running_ffmpeg(monkeypatch):
+    """Cancelling the task unwinds Python; the child must actually die."""
+    import asyncio
+
+    _restore_shutdown_state()
+
+    async def scenario():
+        proc = await asyncio.create_subprocess_exec(
+            "sleep", "30",
+            stderr=asyncio.subprocess.DEVNULL,
+            stdout=asyncio.subprocess.DEVNULL,
+        )
+        main._ACTIVE_ENCODES.add(proc)
+        await main._shutdown_work([])
+        return proc
+
+    proc = asyncio.run(scenario())
+    assert proc.returncode is not None, "ffmpeg-equivalent process outlived shutdown"
+    _restore_shutdown_state()
+
+
+def test_clip_request_is_refused_during_shutdown(monkeypatch):
+    from fastapi.testclient import TestClient
+
+    _restore_shutdown_state()
+    monkeypatch.setattr(main, "_SHUTTING_DOWN", True)
+    client = TestClient(main.app)
+    resp = client.post("/api/clip", json={"media_id": 1, "start_sec": 0, "end_sec": 5})
+    assert resp.status_code == 503
+    assert "restarting" in resp.json()["detail"]
+    _restore_shutdown_state()
+
+
+def test_status_answers_for_a_job_this_process_never_accepted(tmp_path, monkeypatch):
+    """A poll for a job that died with a deploy must end, not run at 0% forever."""
+    from fastapi.testclient import TestClient
+
+    _restore_shutdown_state()
+    monkeypatch.setattr(main, "CLIPS_DIR", tmp_path)
+    client = TestClient(main.app)
+
+    body = client.get("/api/clip/status/Some_Film_2020_1_10.0-20.0.mp4").json()
+    assert body["done"] is True
+    assert "interrupted" in body["error"]
+
+    # But a filename this process DID accept is still "starting", not an error:
+    # the task may not have run yet when the first poll lands.
+    main._REQUESTED_CLIPS["Starting.mp4"] = 0.0
+    body = client.get("/api/clip/status/Starting.mp4").json()
+    assert body["done"] is False
+    assert body["error"] is None
+    _restore_shutdown_state()

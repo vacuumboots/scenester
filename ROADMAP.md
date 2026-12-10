@@ -210,9 +210,18 @@ because each one is a defect class rather than a feature.
 - [ ] **`/metrics` and structured logs.** Encode duration by tier (VAAPI vs
       libx264), cache hit rate, queue depth, request timing. This is what turns
       "feels faster" into a number I can quote.
-- [ ] **Graceful shutdown.** Drain in-flight encodes, remove `.part` leftovers,
-      exit clean. The `.part` + ffprobe promotion already makes a crash safe;
-      this makes a restart cheap.
+- [x] **Graceful shutdown (v1.6.1).** Draining and the boot sweep already
+      existed; auditing the item first is what turned up the two real gaps.
+      Cancelling the asyncio task only unwinds Python, so ffmpeg kept encoding
+      into its `.part` through the whole grace window — live ffmpeg processes
+      are now registered and SIGKILLed, then reaped, before the loop goes away.
+      And a client polling a job that died with a process got 0% forever, because
+      the status endpoint read every missing key as "still starting"; it now
+      answers `done` with a reason when this process never accepted the filename.
+      New requests are refused with a 503 during the window instead of being
+      accepted and killed. `deploy.sh` also stops before removing now — `rm -f`
+      is SIGKILL, which skipped the hook entirely and made this code dead on the
+      one path that matters most.
 - [ ] **Coverage in CI, plus the tests that are missing.** Coverage report,
       target 80% on the backend, and the specific gaps: `_env` precedence
       (`SCENESTER_*` beating `CLIPARR_*`) is a documented compatibility promise

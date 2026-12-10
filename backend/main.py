@@ -30,7 +30,7 @@ from pydantic import BaseModel, Field
 import beats
 import plex
 
-APP_VERSION = "1.6.0"
+APP_VERSION = "1.6.1"
 
 
 def _env(suffix: str, default: str | None = None):
@@ -77,14 +77,7 @@ async def _lifespan(_app: FastAPI):
     try:
         yield
     finally:
-        # Cancelling without awaiting tears the loop down under the tasks
-        # ("Task was destroyed but it is pending") and can abort a to_thread
-        # mid-write. Clip encodes are tracked too, so a redeploy kills ffmpeg
-        # deliberately rather than orphaning it.
-        pending = list(tasks) + list(_clip_tasks) + list(_BEAT_JOBS.values())
-        for task in pending:
-            task.cancel()
-        await asyncio.gather(*pending, return_exceptions=True)
+        await _shutdown_work(tasks)
 
 
 app = FastAPI(title="Scenester", lifespan=_lifespan)
@@ -683,6 +676,72 @@ def _prune_partials(max_age: float = 3600) -> int:
     except OSError:
         pass
     return removed
+
+
+def _kill_active_encodes() -> list:
+    """SIGKILL every live ffmpeg, returning the processes that were signalled.
+
+    Cancelling the asyncio task only unwinds Python; the child process would
+    keep encoding into its .part until the container namespace is torn down.
+    Called before the tasks are cancelled so nothing is left writing while the
+    loop shuts down.
+    """
+    killed: list = []
+    for proc in list(_ACTIVE_ENCODES):
+        if proc.returncode is not None:
+            continue
+        try:
+            proc.kill()
+            killed.append(proc)
+        except (ProcessLookupError, OSError):
+            continue
+    return killed
+
+
+async def _shutdown_work(background: list) -> None:
+    """Stop encodes, background tasks and working files when the app stops.
+
+    Cancelling without awaiting tears the loop down under the tasks ("Task was
+    destroyed but it is pending") and can abort a to_thread mid-write, so this
+    cancels, awaits, then sweeps. Unfinished jobs are marked done-with-error
+    rather than deleted: a client that is still polling during the grace window
+    gets a reason instead of a progress bar stuck at 0%.
+
+    Boot does the same sweep with `_prune_partials(0)`; this makes a restart
+    cheap (nothing to clean up next time) rather than merely safe.
+    """
+    global _SHUTTING_DOWN
+    _SHUTTING_DOWN = True
+    killed = _kill_active_encodes()
+    pending = [
+        t for t in list(background) + list(_clip_tasks) + list(_BEAT_JOBS.values())
+        if not t.done()
+    ]
+    for task in pending:
+        task.cancel()
+    if pending:
+        await asyncio.gather(*pending, return_exceptions=True)
+    if killed:
+        # Reap them before the loop goes away: otherwise Python exits under a
+        # live child and every later check of returncode reads None.
+        await asyncio.wait_for(
+            asyncio.gather(*(p.wait() for p in killed), return_exceptions=True),
+            timeout=5,
+        )
+    swept = _prune_partials(0)
+    interrupted = 0
+    for job in clip_jobs.values():
+        if not job.get("done"):
+            job["done"] = True
+            job["error"] = "interrupted: Scenester restarted — request the clip again"
+            interrupted += 1
+    if killed or pending or swept or interrupted:
+        print(
+            f"scenester: shutdown: killed {len(killed)} encode(s), cancelled "
+            f"{len(pending)} task(s), swept {swept} working file(s), "
+            f"interrupted {interrupted} job(s)",
+            flush=True,
+        )
 
 
 async def _cache_prune_loop() -> None:
@@ -1639,6 +1698,16 @@ async def search_quotes(q: str = ""):
 clip_jobs: dict[str, dict] = {}  # filename -> {progress, done, error}
 _clip_tasks: set = set()          # live encode tasks, cancelled on shutdown
 
+# Shutdown state. `_SHUTTING_DOWN` refuses new encodes during the grace window
+# (a request accepted then killed is worse than a clear 503); `_ACTIVE_ENCODES`
+# holds the live ffmpeg processes so they are terminated rather than left to
+# burn CPU while the loop unwinds; `_REQUESTED_CLIPS` is what lets the status
+# endpoint tell "this process never heard of that job" (it died with a deploy)
+# apart from "accepted a moment ago, task has not started yet".
+_SHUTTING_DOWN = False
+_ACTIVE_ENCODES: set = set()
+_REQUESTED_CLIPS: dict[str, float] = {}
+
 # Shortest clip the API will encode. The UI seeds a 0.04s range when only one
 # edge is marked, so a bare "end > start" test accepted a 40ms clip. Keep in
 # step with MIN_CLIP_SECONDS in frontend/static/app.js.
@@ -1707,6 +1776,7 @@ def _prune_clip_jobs() -> None:
     ]
     for name in stale:
         clip_jobs.pop(name, None)
+        _REQUESTED_CLIPS.pop(name, None)
 
 # ── Hardware-accelerated clipping (VAAPI) ──────────────────────────────
 # The host is a Haswell iGPU (i965 driver): H264/MPEG2/VC1 HW decode,
@@ -2012,6 +2082,16 @@ async def _clip_impl(
             stderr=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.DEVNULL,
         )
+        # Registered so a shutdown can terminate it: cancelling the asyncio
+        # task raises CancelledError inside the await and would otherwise leave
+        # ffmpeg running (and appending to its .part) until the container dies.
+        _ACTIVE_ENCODES.add(proc)
+        try:
+            return await _pump(proc)
+        finally:
+            _ACTIVE_ENCODES.discard(proc)
+
+    async def _pump(proc) -> tuple[int, str]:
         time_pattern = re.compile(r"out_time_us=(\d+)")
         out_time_ms_pattern = re.compile(r"out_time_ms=(\d+)")
         tail: list[str] = []
@@ -2301,6 +2381,14 @@ async def create_clip(req: ClipRequest):
     Send `ranges` instead of start_sec/end_sec for a multi-range cut: the list
     is stitched into one file in the order given.
     """
+    if _SHUTTING_DOWN:
+        # Accepting the request then killing it is the worst of both: the user
+        # waits, then gets an interrupted job. Say no immediately instead.
+        raise HTTPException(
+            status_code=503,
+            detail="Scenester is restarting — try again in a few seconds",
+        )
+
     _prune_clip_jobs()
 
     try:
@@ -2448,6 +2536,9 @@ async def create_clip(req: ClipRequest):
             caption_size=req.caption_size,
             caption_style=req.caption_style,
         ))
+    # Recorded before the task can run, so an immediate status poll can tell
+    # "starting" from "this process never accepted it".
+    _REQUESTED_CLIPS[filename] = time.time()
     _clip_tasks.add(task)
     task.add_done_callback(_clip_tasks.discard)
     return {"status": "started", "filename": filename, "duration": duration}
@@ -2458,6 +2549,19 @@ async def clip_status(filename: str):
     """Poll clip generation progress."""
     job = clip_jobs.get(filename)
     if job is None:
+        if filename not in _REQUESTED_CLIPS:
+            # This process never accepted that filename, so the encode cannot
+            # be running: it died with a previous process (a deploy) or was
+            # never requested at all. Answer instead of letting the client poll
+            # a job that no longer exists — an infinite 0% progress bar.
+            out = CLIPS_DIR / filename
+            if out.exists() and await asyncio.to_thread(_clip_is_playable, out):
+                return {"progress": 1.0, "done": True, "error": None, "eta_seconds": None}
+            return {
+                "progress": 0.0, "done": True, "eta_seconds": None,
+                "error": "That encode was interrupted (Scenester restarted). "
+                         "Request the clip again.",
+            }
         return {"progress": 0, "done": False, "error": None, "eta_seconds": None}
 
     eta = None
