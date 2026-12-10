@@ -170,6 +170,12 @@ the interesting part.
       live percentage, or say `queued` when they are behind the one running
       scan. This is what makes "start a scan, go browse, come back" honest:
       the work was always server-side, but nothing on screen said so.
+- [x] **Grid filter by beat index** (v1.5.0). All / With beats / No beats in the
+      library header, so the fifteen films you can edit by beat are a tap away
+      instead of a scroll through 2,106 posters. The set is the same
+      `/api/beats/jobs` payload that paints the card badges, so it costs no extra
+      request and cannot disagree with them; a scan finishing regroups the grid
+      live, but only when membership changed.
 - [x] **The numbers in `docs/ARCHITECTURE.md` and one README paragraph.** The
       story worth telling is "deterministic signal processing, no model, measured
       on two content types", which is a stronger claim than "I called an API".
