@@ -120,9 +120,30 @@ selection = {
   pinned end clears the end pin and says "end follows the playhead", instead of
   manufacturing a 1-second clip.
 
-Part 1 (shipped, v1.7.0) does the three cheapest items of this on the existing
-structure without the refactor: loop arm becomes visible and is cleared by
-selection changes, `Set Start` stops eating the OUT, and the summary says when
-the cut has taken over the export. Part 2 is the `applySelection` refactor, which
-is what makes the highlights derived and retires `_mobStartSet`/`_mobEndSet`/
-`_mobActivePreset` as separate owners.
+## What shipped
+
+**Part 1 (v1.7.0)** did the three cheapest items on the old structure: loop arm
+became visible and was cleared by selection changes, `Set Start` stopped eating
+the OUT, and the summary started saying when the cut had taken over.
+
+**Part 2 (v1.8.0)** is the refactor above. `applySelection()` owns values, pins,
+locked duration and loop arm; the six writers funnel through it; the old globals
+are mirrors written in one place; `_deriveLineSelection()` and
+`_deriveActiveBeat()` compute the highlights; captions arm from `source: "line"`
+and an inherited arm drops when the selection stops being one (a manual toggle
+sticks via `_captionsManual`).
+
+## What is deliberately still true
+
+Three things look like the incoherences above and are not:
+
+- **Browse mode still re-centres on the playhead.** With nothing pinned, the
+  window follows the playhead by design — that is what makes one tap enough. It
+  is no longer a silent drift: the summary shows the moving range and the pins
+  are visible as Set/Unset state. If it ever feels wrong, pin an edge.
+- **Adding to the tray still does not clear the range.** The cut outranks it and
+  the summary now says so, which is a better answer than deleting work the user
+  is midway through.
+- **`_mobActivePreset` and friends still exist.** They are mirrors, not owners.
+  Removing them entirely means renaming ~30 read sites; the value is in one
+  writer, not in the rename.

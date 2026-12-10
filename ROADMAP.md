@@ -203,18 +203,16 @@ because each one is a defect class rather than a feature.
       does not exist, and the editor explains a silent preview (AC-3/DTS/TrueHD
       cannot be decoded by a browser, and 42 of a 300-film sample here are in
       that state).
-- [ ] **Selection coherence part 2 — one owner for the selection.** Part 1
-      (v1.7.0) made loop visible and owned, stopped `Set Start` manufacturing a
-      pinned 1-second clip, and made the summary say when the cut has taken over
-      the export. What remains is the refactor: seven pieces of state with six
-      writers and no shared authority (`_sliderStart`/`_sliderEnd`,
-      `_mobStartSet`/`_mobEndSet`, `_mobActivePreset`, `_mobBrowse`, `_cutRanges`,
-      `_loopPlayback`, plus stored highlights). The design — one
-      `applySelection()` that re-derives every reader, an explicit RANGE-vs-CUT
-      mode, and highlights that are computed rather than stored — is written up
-      in `docs/SELECTION-STATE.md`, including the six incoherences it removes and
-      the two still live after part 1 (browse mode drifting a range as you play
-      it, and captions arming from a line tap and never disarming).
+- [x] **Selection coherence (v1.7.0 + v1.8.0).** Part 1 made loop visible and
+      owned, stopped `Set Start` manufacturing a pinned 1-second clip, and made
+      the summary say when the cut has taken over. Part 2 was the refactor:
+      `applySelection()` is now the only writer of the selected range, owning
+      values, pins, locked duration and loop arm, and re-deriving every reader on
+      the way out — summary tags, button label, which caption line is selected,
+      which beat row is active, whether captions are armed. The legacy globals
+      are mirrors maintained in one place, so no caller can desync the truth.
+      Analysis and the design rationale: `docs/SELECTION-STATE.md`; verified in a
+      real browser, not by reading (see the skill's probe recipe).
 - [ ] **A real queue instead of semaphores.** Two semaphores bound fan-out but
       not footprint. A supervised FIFO with a per-client quota, queue depth in
       `/healthz`, and a deadline on every subprocess would make the load

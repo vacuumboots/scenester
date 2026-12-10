@@ -1,5 +1,38 @@
 # Scenester Changelog
 
+## 2026-12-10 · v1.8.0: one owner for the selection
+
+Three ways to pick a clip (playhead marks, a beat tap, a line tap) and a fourth
+model that outranks them (the cut tray), described by seven variables with six
+writers and no shared authority. Two selections could look active at once, and
+a reader could observe a change halfway applied. `docs/SELECTION-STATE.md` is the
+analysis; this is the refactor it argues for.
+
+- **`applySelection()` is the only writer.** It owns the four facts (values,
+  pins, locked duration, loop arm), clamps once, and re-derives everything a
+  reader can see on the way out. The six writers — mark, nudge, duration preset,
+  unset, clear, and the playhead-follow ticks — all funnel through it.
+- **The old globals are mirrors.** `_sliderStart`/`_sliderEnd`,
+  `_mobStartSet`/`_mobEndSet`, `_mobActivePreset`, `_loopPlayback` and
+  `_mobBrowse` are written only by `_selMirror()`, so no caller can assign one and
+  leave the truth behind.
+- **Highlights are derived, not remembered.** The Lines panel span and the active
+  beat row are computed from the range, which kills the case where selecting by
+  beat left a line glowing and vice versa.
+- **Captions stop arming themselves forever.** A line tap still arms them, but an
+  arm that came from a line is dropped when the selection stops being one; a
+  toggle you pressed yourself sticks (`_captionsManual`).
+- **Follow ticks are not selections.** They keep the loop armed and carry no
+  source, so pressing play neither disarms nor re-attributes.
+- **The tray re-derives on change**, so the first range flips the summary to
+  "cut wins" immediately instead of on the next tick.
+
+Verified by driving the live app in headless Chrome: preset lock keeps a 10s
+window through a 6s nudge, `Set Start` past a pinned end drops the pin and says
+so, arming loop tags the summary and any new mark clears it, a line tap arms
+captions and a plain mark drops that arm while a manual toggle survives, and the
+tray flips the summary to `cut wins` and back.
+
 ## 2026-12-10 · v1.6.1: a restart stops the encode instead of abandoning it
 
 The roadmap item read "drain in-flight encodes, remove `.part` leftovers, exit
