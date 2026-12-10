@@ -1,5 +1,19 @@
 # Scenester Changelog
 
+## 2026-12-09 · v1.3.2: two posters across on a phone
+
+The library grid was two columns only below 480px, and `repeat(auto-fill,
+minmax(200px, 1fr))` is unforgiving just above that: a layout viewport of about
+485px (what a zoomed-out phone or an odd device reports) cannot fit two 200px
+posters plus the gap, so the grid silently collapsed to one giant poster per
+row. The column count is now explicit below 600px, which covers every phone
+width and the band that used to fall through.
+
+- Two columns at 360, 390, 412, 431, 485 and 500px; three at 768px; desktop
+  still fills as before.
+- Measured with a 412px iframe probe against the served CSS rather than by eye:
+  cards 173px wide at 412, 147px at 360.
+
 ## 2026-12-09 · v1.3.1: a scan you can walk away from
 
 Beat scans were always built on the server, but nothing said so: start one, go

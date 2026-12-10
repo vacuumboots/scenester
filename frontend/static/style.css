@@ -771,6 +771,18 @@ main {
   background: rgba(196,150,59,0.1);
 }
 
+/* Library grid: two across on anything phone-sized. This used to live inside
+   the 480px block only, which left a dead band just above it: a layout viewport
+   of ~485px (what a browser at 85% zoom on a 412px phone reports, and a couple
+   of odd devices) could not fit two 200px posters plus the gap, so auto-fill
+   dropped to a single column. Below 600px the column count is explicit. */
+@media (max-width: 600px) {
+  .grid {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+  }
+}
+
 @media (max-width: 480px) {
 
   /* Header */
@@ -793,11 +805,7 @@ main {
     min-width: auto;
   }
 
-  /* Library grid — two columns */
-  .grid {
-    grid-template-columns: repeat(2, 1fr);
-    gap: 10px;
-  }
+  /* Library cards — slightly tighter on phones */
   .card {
     border-radius: 8px;
   }
