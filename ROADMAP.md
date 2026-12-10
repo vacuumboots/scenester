@@ -4,11 +4,12 @@ Scenester is a tool I actually use to clip films out of my Plex library, not a
 demo built to look like one. This roadmap is ordered by what a stranger hits
 first: the repo, the README, the code, then the details.
 
-Last updated 2026-12-08. Current state: P0 and P1 are shipped (unprivileged
+Last updated 2026-12-10. Current state: P0 and P1 are shipped (unprivileged
 container, no published port, shared-secret API gate, pinned build inputs, a
 shipped compose file, a generated demo loop, a rebuilt README and a tagged
-release), and P3 has started: the social card is committed and the Scenester
-article is written and waiting on one scene before it goes live.
+release), and P3 is most of the way: the write-up is live, the social card is
+committed, and what is left is a social-preview upload and one
+`awesome-selfhosted` PR.
 
 v1.2.0 shipped multi-range cuts: `POST /api/clip` takes an ordered `ranges`
 list and stitches the pieces into one file, with a cut tray in the editor. That
@@ -225,15 +226,16 @@ because each one is a defect class rather than a feature.
 
 ## P3 — Distribution
 
-- [~] **Write it up on returnspace.net**. The article exists as a hidden draft
-      (`a1653e07d1a8c8562744`, 1,267 words, vale clean) covering the design
-      decisions and the measured numbers. Two things hold it back: the opening
-      is the generic version of the problem rather than one specific evening, and
-      the iGPU story is missing, which is the part actually worth reading. The
-      pure-green encodes came from a corrupt NV12 surface coming back from
-      `hwdownload` on Haswell, and the `format=yuv420p` fix that forces swscale
-      is a debugging story with a measurement at the end. Needs one section and
-      one scene, then it publishes.
+- [x] **Write it up on returnspace.net.** Live at
+      `returnspace.net/p/a1653e07d1a8c8562744/` (1,761 words, vale clean) and
+      linked from the `/work/` card. It carries the iGPU work — the 129-142s to
+      9.1-9.2s move, re-measured back to back on one film at one offset rather
+      than assembled from two sessions — and the pure-green failure, with the
+      colour probe in the post (R=0.0 G=225.7 B=0.0 against a libx264 reference
+      of 82.2/85.3/80.7) instead of an assertion that it looked green. Shipped
+      with one soft spot on purpose: the opening states the problem in general
+      instead of writing out one specific evening of it. That is an edit for
+      later, not a reason to hold a finished piece.
 - [ ] **An `awesome-selfhosted` PR and one r/selfhosted post.** Not for stars;
       for the fact that other people's setups will find the edges mine did not.
 - [x] **Per-screenshot descriptions.** All nine README images carry real alt
