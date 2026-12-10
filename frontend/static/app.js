@@ -1146,6 +1146,16 @@ function loadVideoPreview(mediaId) {
     if (dom.clipStatus) dom.clipStatus.textContent = "Video error: " + (codes[err ? err.code : 0] || "unknown");
   };
 
+  // Native play honours the same flag the Loop button sets, so "playing the
+  // range" has one meaning instead of two paths that disagree: pressing play on
+  // the video loops iff loop is armed, and the armed state is on screen.
+  vid.onplay = function() {
+    if (typeof _mobRender === "function") _mobRender();
+  };
+  vid.onpause = function() {
+    if (typeof _mobRender === "function") _mobRender();
+  };
+
   vid.ontimeupdate = function() {
     var ct = vid.currentTime;
     // Current "Frame at" readout (now shared desktop+mobile — lives in the
@@ -1182,6 +1192,22 @@ function seekVideoTo(t) {
   if (dom.previewVideo && dom.previewVideo.readyState >= 1) {
     dom.previewVideo.currentTime = t;
   }
+}
+
+/**
+ * Disarm loop when the range changes.
+ *
+ * `_loopPlayback` used to survive every selection path, so a beat tapped two
+ * minutes after you pressed Loop would loop the new range without being asked,
+ * and the button could not tell you either way. Loop now belongs to the
+ * selection: change the selection, lose the loop. Called from every writer of
+ * the range (mark, nudge, preset, beat, line, unset, clear), never from the
+ * browse recentring that fires on every timeupdate.
+ */
+function _disarmLoopOnSelectionChange() {
+  if (!_loopPlayback) return;
+  _loopPlayback = false;
+  if (typeof _mobRender === "function") _mobRender();
 }
 
 function playClip() {

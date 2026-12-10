@@ -186,6 +186,8 @@ function _mobOnPlayPause() {
  *  film-strip tap). Free mode marks start only (end rides the playhead);
  *  a preset pins start and auto-sets end = start + preset. */
 function mobMarkStartAt(t) {
+  var prevEnd = _sliderEnd;
+  var prevEndPinned = _mobEndSet;
   setSliderStart(t);
   _mobStartSet = true;
   if (_mobActivePreset > 0) {
@@ -193,13 +195,18 @@ function mobMarkStartAt(t) {
     _mobEndSet = true;
     _mobRefreshSnap("end");
   } else if (!(_mobEndSet && _sliderEnd > _sliderStart)) {
-    // Free mode: end rides the playhead — but only when it is not already
-    // pinned. Scrubbing forward to find an OUT and then going back to its head
-    // is the natural order, and this used to discard that explicit end and let
-    // the range grow to wherever the playhead went next.
     _mobEndSet = false;
+  } else if (prevEndPinned && t + 0.04 >= prevEnd) {
+    // The new start landed ON or PAST the pinned end. `setSliderStart` has
+    // already seeded end = start + 1 inside updateTimeDisplay, so leaving the
+    // pin set here presents a deliberate-looking 1-second clip nobody asked
+    // for. Drop the pin instead: the end rides the playhead again, which is
+    // what "start moved" should mean.
+    _mobEndSet = false;
+    if (_mobEls.status) _mobEls.status.textContent = "Start moved past the end — End follows the playhead";
   }
   _mobSyncBrowse();
+  if (typeof _disarmLoopOnSelectionChange === "function") _disarmLoopOnSelectionChange();
   _mobFlash(_mobEls.btnStart);
   if (_mobEls.status) _mobEls.status.textContent = "";
   _mobRefreshSnap("start");
@@ -226,6 +233,7 @@ function mobMarkEndAt(t) {
   // from a single tap, and froze the range because both flags then read pinned.
   _mobEndSet = true;
   _mobSyncBrowse();
+  if (typeof _disarmLoopOnSelectionChange === "function") _disarmLoopOnSelectionChange();
   if (vid) vid.pause();
   _mobFlash(_mobEls.btnEnd);
   if (_mobEls.status) _mobEls.status.textContent = "";
@@ -244,6 +252,7 @@ function mobMarkEnd() {
 /** Clear the start mark. The start edge rides the playhead again
  *  (end stays pinned if set); if nothing is pinned, back to browse mode. */
 function mobUnsetStart() {
+  if (typeof _disarmLoopOnSelectionChange === "function") _disarmLoopOnSelectionChange();
   _mobStartSet = false;
   _mobSyncBrowse();
   _mobOnTimeUpdate(); // immediately apply ride/browse to the current playhead
@@ -255,6 +264,7 @@ function mobUnsetStart() {
 /** Clear the end mark. The end edge rides the playhead again
  *  (start stays pinned if set); if nothing is pinned, back to browse mode. */
 function mobUnsetEnd() {
+  if (typeof _disarmLoopOnSelectionChange === "function") _disarmLoopOnSelectionChange();
   _mobEndSet = false;
   _mobSyncBrowse();
   _mobOnTimeUpdate();
@@ -342,6 +352,7 @@ function mobNudgeStart(delta) {
   }
   _mobStartSet = true;
   _mobSyncBrowse();
+  if (typeof _disarmLoopOnSelectionChange === "function") _disarmLoopOnSelectionChange();
   seekVideoTo(_sliderStart);
   _mobRefreshSnapDebounced("start");
   _mobRender();
@@ -365,6 +376,7 @@ function mobNudgeEnd(delta) {
   }
   _mobEndSet = true;
   _mobSyncBrowse();
+  if (typeof _disarmLoopOnSelectionChange === "function") _disarmLoopOnSelectionChange();
   seekVideoTo(_sliderEnd);
   _mobRefreshSnapDebounced("end");
   _mobRender();
@@ -373,6 +385,7 @@ function mobNudgeEnd(delta) {
 // ── Preset chips ───────────────────────────────────────────────────────
 
 function _mobClearSelection() {
+  if (typeof _disarmLoopOnSelectionChange === "function") _disarmLoopOnSelectionChange();
   _mobActivePreset = 0;
   _mobStartSet = false;
   _mobEndSet = false;
@@ -404,6 +417,7 @@ function mobPreset(duration) {
     _mobStartSet = true;
     _mobEndSet = true;
     _mobSyncBrowse();
+    if (typeof _disarmLoopOnSelectionChange === "function") _disarmLoopOnSelectionChange();
   }
   _mobRender();
 }
@@ -411,7 +425,7 @@ function mobPreset(duration) {
 // ── Actions ────────────────────────────────────────────────────────────
 
 function mobLoop() {
-  playClip(); // app.js reads the shared _sliderStart/_sliderEnd
+  playClip(); // app.js toggles the armed flag and starts/stops the range
   _mobRender();
 }
 
@@ -446,10 +460,14 @@ function _mobRender() {
   if (!_mobLast) {
     _mobLast = { start: "", end: "", dur: "", ovL: null, ovW: null,
                  dl: null, dlDisabled: null, preset: -1, loop: null,
-                 us: null, ue: null, rs: null };
+                 loopArmed: null, us: null, ue: null, rs: null };
   }
 
-  // Range summary: the resulting clip shown once both edges are set
+  // Range summary: the resulting clip shown once both edges are set.
+  // It also carries the two facts you could not read off the screen before:
+  // whether the cut has taken over the export, and whether loop is armed.
+  // Without the first, this line describes a range the button will not render.
+  var cutN = (typeof _cutRanges !== "undefined" && _cutRanges) ? _cutRanges.length : 0;
   if (_mobEls.rangeSummary) {
     var rs;
     if (unselected) {
@@ -457,6 +475,10 @@ function _mobRender() {
     } else {
       rs = fmtTime(_sliderStart) + " → " + fmtTime(_sliderEnd) + " · " + dur.toFixed(1) + "s";
     }
+    var tags = [];
+    if (cutN > 0) tags.push("cut wins");
+    if (_loopPlayback) tags.push("loop");
+    if (tags.length) rs = rs ? rs + " · " + tags.join(" · ") : tags.join(" · ");
     if (rs !== _mobLast.rs) {
       _mobEls.rangeSummary.textContent = rs;
       _mobLast.rs = rs;
@@ -495,7 +517,6 @@ function _mobRender() {
     // which used to pass a bare `dur <= 0` test and arm Download with a 40ms
     // clip. Anything under MIN_CLIP_SECONDS is not a clip.
     var minClip = (typeof MIN_CLIP_SECONDS === "number") ? MIN_CLIP_SECONDS : 0.5;
-    var cutN = (typeof _cutRanges !== "undefined" && _cutRanges) ? _cutRanges.length : 0;
     var dlDisabled;
     var dlLabel;
     if (cutN > 0) {
@@ -539,12 +560,19 @@ function _mobRender() {
     _mobLast.preset = _mobActivePreset;
   }
 
-  // Loop button label
+  // Loop button: shows whether loop is ARMED for this range, which is the
+  // question you could not answer before (the old label encoded play-state, so
+  // "🔁 Loop" meant armed-and-paused and also meant playing-without-loop).
   if (_mobEls.btnLoop && _mobEls.video) {
-    var loopLabel = (_loopPlayback && !_mobEls.video.paused) ? "⏸ Loop" : "🔁 Loop";
+    var loopLabel = (_loopPlayback && !_mobEls.video.paused) ? "⏸ Looping" : "🔁 Loop";
     if (loopLabel !== _mobLast.loop) {
       _mobEls.btnLoop.textContent = loopLabel;
       _mobLast.loop = loopLabel;
+    }
+    if (_loopPlayback !== _mobLast.loopArmed) {
+      _mobEls.btnLoop.classList.toggle("armed", _loopPlayback);
+      _mobEls.btnLoop.setAttribute("aria-pressed", _loopPlayback ? "true" : "false");
+      _mobLast.loopArmed = _loopPlayback;
     }
   }
 

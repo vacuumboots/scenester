@@ -1532,6 +1532,14 @@ main {
   background: #2c2c2c;
 }
 
+/* Armed for this range. The label alone was not enough: "🔁 Loop" was also
+   what the button said while a plain (non-looping) playback was running. */
+.mob-loop-btn.armed {
+  background: var(--gold);
+  color: #111;
+  border-color: var(--gold);
+}
+
 .mob-download-btn {
   min-height: 56px;
   padding: 0 6px;
