@@ -22,9 +22,10 @@ ffmpeg on the server, and uses an Intel iGPU if you have one.
 </p>
 
 <p align="center">
-  <img src="screenshots/library-desktop.jpg" alt="Scenester movie library on desktop, with the now-playing banner" width="62%">
+  <img src="screenshots/library-desktop.jpg" alt="Scenester movie library grid on desktop" width="62%">
   <br>
-  <sub>The library: every title on your Plex server, searchable and sortable. The banner shows what's playing right now.</sub>
+  <sub>The library grid, searchable and sortable. Shown with a demo library of public-domain
+  films: the real one is 2,106 titles, and their artwork is not mine to republish.</sub>
 </p>
 
 <p align="center">
@@ -36,17 +37,17 @@ ffmpeg on the server, and uses an Intel iGPU if you have one.
 <p align="center">
   <img src="screenshots/editor-desktop-multi-lines.jpg" alt="Selecting a run of dialogue lines marks the matching clip range" width="62%">
   <br>
-  <sub>Editing by dialogue. Select lines and the clip range follows. Six lines here make a 23.6s clip.</sub>
+  <sub>Editing by dialogue. Select lines and the clip range follows. Six lines here make a 117.1s clip.</sub>
 </p>
 
 <details>
 <summary>More screenshots: quote search, frame nudging, transcript search, mobile</summary>
 
 <p align="center">
-  <img src="screenshots/library-desktop-searchline-hell.jpg" alt="Searching every movie's dialogue by quote, 885 matches for &quot;what the hell&quot;" width="62%">
+  <img src="screenshots/library-desktop-quote-search.jpg" alt="Searching every movie's dialogue by quote" width="62%">
   <br>
-  <sub>Quote search, for when you remember the line and forgot the movie. 885 matches for
-  &quot;what the hell&quot;, each one a click from clipping.</sub>
+  <sub>Quote search, for when you remember the line and forgot the movie. Every hit is a click
+  from clipping; this query is from the 1928 film, so the result set is deliberately small.</sub>
 </p>
 
 <p align="center">
@@ -65,6 +66,12 @@ ffmpeg on the server, and uses an Intel iGPU if you have one.
 </p>
 
 </details>
+
+<p align="center">
+  <sub>Every screenshot here is from a public-domain film, and the grid is a demo library of
+  pre-1930 titles; <code>scripts/fetch_demo_posters.py</code> and
+  <code>scripts/shoot_screenshots.py</code> regenerate them.</sub>
+</p>
 
 ## What it does
 

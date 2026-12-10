@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Scenester — demo library</title>
+<link rel="stylesheet" href="../frontend/static/style.css">
+</head>
+<body>
+<!--
+  Screenshot scaffold, not shipped code. The README needs a grid of posters and
+  the real library is 2,106 commercial films, so this renders the app's own card
+  markup and stylesheet over a public-domain demo library (all pre-1930, hence
+  free to show). Posters came from scripts/fetch_demo_posters.py.
+-->
+<div class="app">
+  <header>
+    <div class="header-inner">
+      <h1><span class="logo-dot"></span>Scenester</h1>
+      <div class="search-row">
+        <div class="seg" id="search-mode">
+          <button type="button" class="seg-btn active">Titles</button>
+          <button type="button" class="seg-btn">Lines</button>
+        </div>
+        <input id="search" type="text" placeholder="Search library..." value="">
+        <select id="sort-by"><option>Sort: Title</option></select>
+      </div>
+    </div>
+  </header>
+  <main>
+    <div class="results-header">Library <span class="result-count" id="result-count">(12)</span></div>
+    <div class="grid" id="library-grid"></div>
+  </main>
+</div>
+<script>
+var FILMS = [
+  ["The Cabinet of Dr. Caligari", 1920, "1h 7m", "the-cabinet-of-dr-caligari"],
+  ["Nosferatu", 1922, "1h 34m", "nosferatu"],
+  ["Haxan", 1922, "1h 45m", "haxan"],
+  ["The Phantom Carriage", 1921, "1h 47m", "the-phantom-carriage"],
+  ["Sherlock Jr.", 1924, "46m", "sherlock-jr"],
+  ["He Who Gets Slapped", 1924, "1h 15m", "he-who-gets-slapped"],
+  ["Battleship Potemkin", 1925, "1h 12m", "battleship-potemkin"],
+  ["The Gold Rush", 1925, "1h 35m", "the-gold-rush"],
+  ["The General", 1926, "1h 19m", "the-general"],
+  ["3 Bad Men", 1926, "1h 32m", "3-bad-men"],
+  ["Four Sons", 1928, "1h 40m", "four-sons"],
+  ["The Passion of Joan of Arc", 1928, "1h 21m", "the-passion-of-joan-of-arc"],
+  ["Un Chien Andalou", 1929, "16m", "un-chien-andalou"],
+  ["Man with a Movie Camera", 1929, "1h 8m", "man-with-a-movie-camera"]
+];
+
+var grid = document.getElementById("library-grid");
+var html = "";
+for (var i = 0; i < FILMS.length; i++) {
+  var f = FILMS[i];
+  var poster = "demo-posters/" + f[3] + ".jpg";
+  html += '<div class="card"><div class="card-content">'
+    + '<img class="card-thumb" src="' + poster + '" alt="' + f[0] + '">'
+    + '<div class="card-info">'
+    + '<div class="card-name">' + f[0] + '</div>'
+    + '<div class="card-meta">movie &middot; ' + f[1] + ' &middot; ' + f[2] + '</div>'
+    + '</div></div></div>';
+}
+grid.innerHTML = html;
+</script>
+</body>
+</html>
