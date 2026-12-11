@@ -510,6 +510,41 @@ Verification, run rather than inferred, on `The Passion of Joan of Arc` (125 bea
   a tab switch still leaves the list node-identical with all 125 rows.
 - **Zero exceptions, zero console errors**, 173 tests passing.
 
+**Second pass from using it on the phone. Shipped.**
+
+Four changes, all from the owner's list rather than from the plan:
+
+- **The header is one line, in the shape of a post:** `100 Yen Love - 2014
+  (directed by Masaharu Take)`, with a 44px copy button that hands over exactly
+  that string. Typography is untouched. Runtime and type left the line: they are
+  on the library card, and with the credit they pushed the header onto two rows.
+  The director comes from Plex's `Director` tags, which `/api/library/{id}` did
+  not carry; the extraction is a pure `_directors(mc)` helper with four tests.
+- **The title yields to the credit.** Title plus director at 17/12px is wider
+  than a phone (298px of line after the chevron and the copy button), so one of
+  them truncates. `flex-shrink` on the title is 1 and on the credit 0.01, so the
+  credit keeps its width and the title ellipsises: the credit is the half you
+  cannot infer while editing, and the title is on the card you just came from.
+  Measured: `100 Yen Love` now fits whole at 390px (110 of 110px), while `The
+  Passion of Joan of Arc` with a 34-character credit still clips, which is what
+  one line at this width costs.
+- **The film strip sits in the pinned head, directly under the ribbon**, above
+  the tabs, so the two views of the whole film are together instead of one
+  riding there and its switch scrolling away in the panel.
+- **Set Start / Set End stick under the pinned head.** Scrolling into a long beat
+  list used to carry them off the top, so setting an edge meant scrolling back to
+  the panel's start every time. The sticky offset is the head's measured height,
+  set by a ResizeObserver rather than reconstructed in CSS, because the head
+  varies with the viewport and with the film strip: measured 275px closed and
+  352px open, with the pair landing flush under the card at both.
+
+Verified at 390x844: header 60px and one line, copy button 44px with its right
+edge on the 374px gutter, the copied string identical to the line,
+`--head-h` tracking the card (275 closed, 352 with the strip), the mark pair at
+the card's bottom edge at page scroll 420, 600 and 900, 125 beat rows and 194
+line rows still intact, tab switch still node-identical, zero exceptions, zero
+console errors, 177 tests passing.
+
 **Postscript: the thumbnails were starving the video.** On the real device the
 preview sat on "Loading preview..." and every tap in the app took two or three
 seconds. The cause was not phase 5's code: opening a film put about 70 cold
