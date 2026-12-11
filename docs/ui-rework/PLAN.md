@@ -366,16 +366,54 @@ Note on the review lane: `scenester-beta` has its own `/data`, so its beat
 indexes and thumbnail cache were copied across from the live app to make "With
 beats" and the poster dots mean something there.
 
-**Phase 3: editor layout and bottom bar**
-`index.html` `.detail-view`, `.player-card`, `.clip-editor`, `.mob-sheet`;
-`mobile.js` and `app.js` for the Beats/Lines tab switch.
+**Phase 3: editor layout and bottom bar. Shipped.**
 
-**Highest-risk phase.** The rule from `docs/SELECTION-STATE.md` holds: a tab is
-visibility only (`.hidden`), never a re-render, and `applySelection()` remains
-the single writer. A tab that re-renders would fight the 4 Hz follow tick.
+Shipped: the header is a 44px back chevron plus a two-line title and comma-separated
+meta; the ribbon (20px, selection as a dim band with a 3px floor, 2px accent
+playhead) rides inside the player, which pins on phones under the app header; Beats
+and Lines are tabs inside that pinned head, so the panel scrolls beneath a fixed
+instrument head; and a sticky bottom bar holds IN and OUT (which are now the mark
+buttons), the four nudges, the unpins, Loop and one 56px Export.
 
-Verification: the full selection probe over CDP, not by reading code. Tap a
-beat, tap a line, mark an edge, confirm both frame snaps refresh.
+Four things the build changed, all measured rather than argued:
+
+- **The design as drawn left the panel 45px.** At 390x844 the pinned player (281),
+  the bar (175) and the app header (57) added up to almost the whole screen. The
+  film-strip chip moved out of the pinned card into the scroll flow, the playhead
+  readout and its four skips share one 44px line, and the range summary is gone
+  because the bar states the same IN/OUT/duration. Panel space went 45px to 372px.
+- **Tabs had to live in the pinned head, not under the ribbon.** Below the ribbon
+  they scrolled away, so going from a beat back to the lines meant scrolling up
+  first. Inside the head they are always one tap away.
+- **Sticky insets resolve against the scrollport, not the viewport.** `top: 57px`
+  pinned the card 73px under the header because main's 16px padding stacked on
+  top of it. The editor takes the page edge to edge on phones and pins at 0.
+- **Three gutters became one.** main's padding plus the sheet's own put panel
+  content at 32px while the header, player and tabs sat at 16. Measured after:
+  header text, tabs, panel content, IN cell and the export button all at 16.
+
+Two deviations from the wireframe, both for the 44px rule:
+
+- **Duration presets stayed a chip** instead of moving into the bar. Six presets,
+  four nudges and two unpins cannot all be 44px across 358px, and the wireframe's
+  own row of nine targets was already below the floor.
+- **The unpins are text buttons in the bar** (`✕ In`, `✕ Out`, shown only for a
+  pinned edge) rather than a second tap on a pinned cell. A tap that sometimes
+  means "set" and sometimes means "unset" is the kind of state a thumb cannot
+  read at a glance.
+
+Verification, run rather than inferred: `scripts/probe-phase3.py` over CDP clicks the
+actual beat button, the actual line button and the OUT cell, and reports
+`pinned both / source beat / paused / export armed`, then a line tap with
+`source line` and captions armed, then an edge mark landing at 120.0s with its unpin
+appearing, both frame snaps refetched (`api/frame/7147?t=0.00` and `?t=147.98`), the
+tab switch leaving the beats list node-identical with all 125 rows intact, the bar
+flush at the viewport bottom (844 of 844), tabs at 44px, IN at 44px, export at 56px,
+ribbon at 20px, and **zero exceptions with zero console errors**. The library was
+re-probed after the layout changes (2,107 cards, 2 columns, both edges at 16).
+
+The ribbon shows selection and playhead only; beat ticks are phase 5 (`#mob-beats`
+rows and the ribbon's marks are one piece of work).
 
 **Phase 4: export sheet and caption preview. Shipped.**
 
