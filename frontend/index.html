@@ -12,7 +12,7 @@
   <link rel="apple-touch-icon" href="static/trans.png">
   <link rel="manifest" href="manifest.json">
   <title>Scenester</title>
-  <link rel="stylesheet" href="static/style.css?v=94">
+  <link rel="stylesheet" href="static/style.css?v=95">
 </head>
 <body>
 
@@ -62,26 +62,26 @@
   </div>
 </div>
 
-<header>
+<header id="app-header">
   <div class="header-inner">
-    <h1><img src="static/trans.png" alt="" class="header-logo"><span class="wordmark"><span class="brand-clip">Scene</span><span class="brand-arr">ster</span></span></h1>
-    <div class="search-row">
-      <div class="search-mode seg" id="search-mode">
-        <button type="button" class="search-mode-btn seg-btn active" data-mode="title" onclick="setSearchMode('title')">Titles</button>
-        <button type="button" class="search-mode-btn seg-btn" data-mode="quote" onclick="setSearchMode('quote')">Lines</button>
-      </div>
-      <input id="search" type="text" placeholder="Search library..." autocomplete="off">
-      <select id="sort-by">
-        <option value="title">Sort: Title</option>
-        <option value="year-desc">Sort: Year (new)</option>
-        <option value="year-asc">Sort: Year (old)</option>
-        <option value="duration-desc">Sort: Longest</option>
-        <option value="duration-asc">Sort: Shortest</option>
-        <option value="added-desc">Sort: Recently added</option>
-        <option value="random">Sort: Random</option>
-      </select>
+    <h1 class="wordmark">Scenester</h1>
+    <div class="search-wrap">
+      <input id="search" type="text" placeholder="Search titles" autocomplete="off"
+             aria-label="Search the library">
+      <button type="button" class="mode-btn" id="search-mode-btn" onclick="toggleSearchMode()"
+              aria-pressed="false" title="Search dialogue instead of titles">Dialogue</button>
     </div>
+    <button type="button" class="icon-btn" id="btn-filter" onclick="openLibrarySheet()"
+            aria-label="Sort and filter" aria-haspopup="dialog">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"
+           stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+        <path d="M4 7h9M17 7h3M4 17h3M11 17h9"/>
+        <circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>
+      </svg>
+    </button>
   </div>
+  <div class="chip-row" id="chip-row" hidden></div>
+</header>
   <div class="now-playing-banner" id="now-playing" style="display:none">
     <div class="np-content">
       <span class="np-label">Now Playing</span>
@@ -104,19 +104,16 @@
 
   <!-- Library grid (default view) -->
   <div id="library-view">
-    <div class="results-header">
-      Library
-      <span class="result-count" id="result-count"></span>
-      <div class="seg seg--beats" id="beat-filter" role="group" aria-label="Filter by beat index">
-        <button type="button" class="seg-btn active" data-beat="all" onclick="setBeatFilter('all')">All</button>
-        <button type="button" class="seg-btn" data-beat="ready" onclick="setBeatFilter('ready')">With beats</button>
-        <button type="button" class="seg-btn" data-beat="none" onclick="setBeatFilter('none')">No beats</button>
-      </div>
-      <a href="#clip-gallery" class="clip-shortcut" id="clip-shortcut-link" style="display:none">↓ Recent Clips</a>
+    <div class="continue" id="continue-row" hidden>
+      <div class="continue-label">Recently opened</div>
+      <div class="continue-list" id="continue-list"></div>
+    </div>
+    <div class="grid-meta">
+      <span id="result-count"></span>
+      <a href="#clip-gallery" class="clip-shortcut" id="clip-shortcut-link" style="display:none">Clips</a>
     </div>
     <div class="grid" id="library-grid"></div>
     <div class="empty-state" id="empty-state" style="display:none">
-      <div class="empty-icon">&#127916;</div>
       <div class="empty-text">Nothing here yet</div>
       <div class="empty-sub">Add media to your Plex library and it will show up here.</div>
     </div>
@@ -416,7 +413,42 @@
   <button class="cb-open" type="button" onclick="openBasketAsCut()">Open as cut</button>
 </div>
 
-<script src="static/app.js?v=91"></script>
+<!-- Sort and filter: one sheet behind the header button, because two dropdowns
+     competing with the search field is what made the header three rows tall. -->
+<div class="sheet-scrim" id="lib-sheet" hidden>
+  <div class="sheet-panel" role="dialog" aria-modal="true" aria-label="Sort and filter">
+    <div class="sheet-head">
+      <h2 class="sheet-title">Sort and filter</h2>
+      <button type="button" class="btn-done" onclick="closeLibrarySheet()">Done</button>
+    </div>
+    <div class="sheet-group">
+      <div class="sheet-label">Sort</div>
+      <div class="chip-set" id="sort-chips" role="group" aria-label="Sort order">
+        <button type="button" class="seg-btn" data-sort="title" onclick="setSort('title')">Title</button>
+        <button type="button" class="seg-btn" data-sort="year-desc" onclick="setSort('year-desc')">Newest</button>
+        <button type="button" class="seg-btn" data-sort="year-asc" onclick="setSort('year-asc')">Oldest</button>
+        <button type="button" class="seg-btn" data-sort="duration-desc" onclick="setSort('duration-desc')">Longest</button>
+        <button type="button" class="seg-btn" data-sort="duration-asc" onclick="setSort('duration-asc')">Shortest</button>
+        <button type="button" class="seg-btn" data-sort="added-desc" onclick="setSort('added-desc')">Added</button>
+        <button type="button" class="seg-btn" data-sort="random" onclick="setSort('random')">Random</button>
+      </div>
+    </div>
+    <div class="sheet-group">
+      <div class="sheet-label">Beat index</div>
+      <div class="chip-set" id="beat-filter" role="group" aria-label="Filter by beat index">
+        <button type="button" class="seg-btn" data-beat="all" onclick="setBeatFilter('all')">All</button>
+        <button type="button" class="seg-btn" data-beat="ready" onclick="setBeatFilter('ready')">With beats</button>
+        <button type="button" class="seg-btn" data-beat="none" onclick="setBeatFilter('none')">No beats</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Alphabet rail: only when the grid is sorted by title, so the letters always
+     mean what the order says. -->
+<nav class="az-rail" id="az-rail" aria-label="Jump to letter" hidden></nav>
+
+<script src="static/app.js?v=93"></script>
 <script src="static/mobile.js?v=87"></script>
 <script>
   if ("serviceWorker" in navigator) {

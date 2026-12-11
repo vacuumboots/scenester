@@ -535,6 +535,7 @@ async function loadLibrary() {
     const data = await resp.json();
     state.items = data.items || [];
     renderLibrary();
+    renderContinue();
     loadClipGallery();
     refreshBeatJobs();
   } catch (err) {
@@ -545,6 +546,13 @@ async function loadLibrary() {
         '<div class="empty-sub">Is Plex reachable?</div></div>';
     }
   }
+}
+
+// The count is the only label the grid needs now: the "Library" heading went
+// away with the beat filter, which is a chip row and a sheet.
+function _setCount(n) {
+  if (!dom.resultCount) return;
+  dom.resultCount.textContent = n.toLocaleString() + (n === 1 ? " film" : " films");
 }
 
 function renderLibrary(filterText) {
@@ -559,7 +567,7 @@ function renderLibrary(filterText) {
       })
     : sorted;
 
-  if (dom.resultCount) dom.resultCount.textContent = "(" + filtered.length + ")";
+  _setCount(filtered.length);
 
   // Beat filter runs after the text filter, so the count and the grid always
   // describe the same set. While _beatIndexed is still null the filter is
@@ -575,7 +583,7 @@ function renderLibrary(filterText) {
       var has = !!indexed[item.media_id];
       return _beatFilter === "ready" ? has : !has;
     });
-    if (dom.resultCount) dom.resultCount.textContent = "(" + filtered.length + ")";
+    _setCount(filtered.length);
   }
 
   if (filtered.length === 0) {
@@ -597,6 +605,8 @@ function renderLibrary(filterText) {
       if (title) title.textContent = "Nothing here yet";
       if (sub) sub.textContent = "Add media to your Plex library and it will show up here.";
     }
+    _renderChips();
+    _renderRail([]);
     return;
   }
 
@@ -604,33 +614,80 @@ function renderLibrary(filterText) {
   if (dom.libraryGrid) dom.libraryGrid.innerHTML = filtered.map(renderCard).join("");
   // Cards are rebuilt wholesale, so their beat marks have to be re-applied.
   paintBeatBadges();
+  _renderChips();
+  _renderRail(filtered);
+}
+
+// A title can arrive as "(1987) The Sleeping Flower - https://archive.org/…".
+// The year belongs in the meta line and the tail belongs on a dim line of its
+// own; left in the name it eats two lines of a two-line clamp. The full string
+// stays the search key (renderLibrary still matches item.title), so nothing
+// becomes unfindable by being tidied.
+function parseTitle(raw) {
+  var name = String(raw || "").trim();
+  var year = "";
+  var m = name.match(/^\((\d{4})\)\s*/);
+  if (m) {
+    year = m[1];
+    name = name.slice(m[0].length);
+  }
+  var tail = "";
+  var cut = name.indexOf(" - ");
+  if (cut > 0) {
+    tail = name.slice(cut + 3).trim();
+    name = name.slice(0, cut).trim();
+  }
+  return { name: name, year: year, tail: tail };
+}
+
+// "9 min" reads as a duration. "9m" next to a year reads as a typo.
+function cardDuration(ms) {
+  if (!ms) return "";
+  var min = Math.round(ms / 60000);
+  if (min >= 60) {
+    var h = Math.floor(min / 60);
+    var r = min % 60;
+    return r ? h + "h " + r + "m" : h + "h";
+  }
+  return min + " min";
 }
 
 function renderCard(item) {
-  var title = item.title || "Unknown";
-  var year = item.year ? " \u00b7 " + item.year : "";
-  var dur = item.duration ? " \u00b7 " + fmtDuration(item.duration) : "";
+  var parsed = parseTitle(item.title);
+  var title = parsed.name || "Untitled";
+  var meta = [];
+  var tail = "";
 
-  var subtitle = item.type === "episode"
-    ? (item.show_title || "") + " \u2014 S" + String(item.season).padStart(2,"0") + "E" + String(item.episode).padStart(2,"0")
-    : (item.type || "movie") + year + dur;
+  if (item.type === "episode") {
+    meta.push("S" + String(item.season || 0).padStart(2, "0") +
+              "E" + String(item.episode || 0).padStart(2, "0"));
+    if (item.show_title) title = item.show_title;
+  } else {
+    var year = parsed.year || item.year;
+    if (year) meta.push(String(year));
+    var dur = cardDuration(item.duration);
+    if (dur) meta.push(dur);
+    tail = parsed.tail;
+  }
 
   var mid = item.media_id;
-  var thumbSrc = item.thumb ? "api/thumb/" + mid : "";
+  // A letter bucket for the alphabet rail. Anything that is not A-Z collects
+  // under "#", so every card is reachable from some rail letter.
+  var initial = (title.charAt(0) || "#").toUpperCase();
+  if (!/[A-Z]/.test(initial)) initial = "#";
 
-  var thumbHtml = thumbSrc
-    ? '<img class="card-thumb" src="' + thumbSrc + '" alt="' + escAttr(title) + '" loading="lazy" onerror="this.style.display=\'none\'">'
-    : '<div class="card-thumb" style="display:flex;align-items:center;justify-content:center;color:var(--text-muted);font-size:32px;">&#127916;</div>';
+  var thumbHtml = item.thumb
+    ? '<img class="card-thumb" src="api/thumb/' + mid + '" alt="" loading="lazy"' +
+      ' decoding="async" onerror="this.style.display=\'none\'">'
+    : "";
 
   return (
-    '<div class="card" onclick="selectItem(' + mid + ')" data-id="' + mid + '">' +
-      '<div class="card-content">' +
-        thumbHtml +
-        '<div class="card-info">' +
-          '<div class="card-name">' + escHtml(title) + '</div>' +
-          '<div class="card-meta">' + escHtml(subtitle) + '</div>' +
-        '</div>' +
-      '</div>' +
+    '<div class="card" onclick="selectItem(' + mid + ')" data-id="' + mid + '"' +
+      ' data-letter="' + initial + '">' +
+      '<div class="card-poster">' + thumbHtml + '</div>' +
+      '<div class="card-name">' + escHtml(title) + '</div>' +
+      (tail ? '<div class="card-tail">' + escHtml(tail) + '</div>' : '') +
+      '<div class="card-meta">' + escHtml(meta.join(", ")) + '</div>' +
     '</div>'
   );
 }
@@ -772,6 +829,7 @@ async function selectItem(mediaId) {
     // don't yank them back into the detail view.
     if (_navCounter !== navAtStart) return;
     state.currentItem = item;
+    recordOpened(mediaId);
     showDetailView();
   } catch (err) {
     console.error("Failed to load item:", err);
@@ -2152,7 +2210,7 @@ function paintBeatBadges() {
       badge.title = job.queued ? "Waiting behind another scan" : "Indexing the film";
     } else {
       badge.className = "card-beats ready";
-      badge.textContent = "\uD83C\uDFAC";
+      badge.textContent = "";
       badge.title = "Beat index ready";
     }
   }
@@ -2463,22 +2521,185 @@ function setBeatFilter(mode) {
 function setSearchMode(mode) {
   if (mode !== "quote") mode = "title";
   _searchMode = mode;
-  var btns = document.querySelectorAll(".search-mode-btn");
-  for (var i = 0; i < btns.length; i++) {
-    btns[i].classList.toggle("active", btns[i].dataset.mode === mode);
-  }
-  var sort = document.getElementById("sort-by");
+  var btn = document.getElementById("search-mode-btn");
   var s = dom.search;
+  if (btn) {
+    btn.classList.toggle("on", mode === "quote");
+    btn.setAttribute("aria-pressed", mode === "quote" ? "true" : "false");
+  }
   if (mode === "quote") {
-    if (s) s.placeholder = "Search lines in every movie...";
-    if (sort) sort.style.display = "none";
+    if (s) s.placeholder = "Search dialogue";
     runQuoteSearch(s ? s.value : "");
   } else {
-    if (s) s.placeholder = "Search library...";
-    if (sort) sort.style.display = "";
+    if (s) s.placeholder = "Search titles";
     hideQuoteResults();
     renderLibrary(s ? s.value : "");
   }
+}
+
+function toggleSearchMode() {
+  setSearchMode(_searchMode === "quote" ? "title" : "quote");
+}
+
+// ── Sort sheet, filter chips, alphabet rail, recently opened ───────────
+// Sort used to be a <select> and the beat filter a three-button bar, both in
+// the header. They are one sheet now, and the only thing the header shows is
+// the search field plus a button that opens it.
+
+var SORT_LABELS = {
+  "title": "Title",
+  "year-desc": "Newest first",
+  "year-asc": "Oldest first",
+  "duration-desc": "Longest first",
+  "duration-asc": "Shortest first",
+  "added-desc": "Recently added",
+  "random": "Random",
+};
+
+function openLibrarySheet() {
+  var sheet = document.getElementById("lib-sheet");
+  if (!sheet) return;
+  _paintSortChips();
+  sheet.hidden = false;
+  document.body.classList.add("sheet-open");
+}
+
+function closeLibrarySheet(ev) {
+  var sheet = document.getElementById("lib-sheet");
+  if (!sheet) return;
+  // A tap on the scrim closes it; a tap inside the panel must not.
+  if (ev && ev.target !== sheet) return;
+  sheet.hidden = true;
+  document.body.classList.remove("sheet-open");
+}
+
+function setSort(key) {
+  currentSort = key;
+  _paintSortChips();
+  renderLibrary(getSearchText());
+}
+
+function _paintSortChips() {
+  var btns = document.querySelectorAll("#sort-chips .seg-btn");
+  for (var i = 0; i < btns.length; i++) {
+    var on = btns[i].dataset.sort === currentSort;
+    btns[i].classList.toggle("active", on);
+    btns[i].setAttribute("aria-pressed", on ? "true" : "false");
+  }
+}
+
+// The chip row is the only place an active filter is visible without opening
+// the sheet, so it has to be rebuilt from state on every render rather than
+// toggled by the handler that changed things.
+function _renderChips() {
+  var row = document.getElementById("chip-row");
+  if (!row) return;
+  var chips = [];
+  if (currentSort !== "title") {
+    chips.push({
+      label: SORT_LABELS[currentSort] || currentSort,
+      action: "setSort('title')",
+    });
+  }
+  if (_beatFilter === "ready" || _beatFilter === "none") {
+    chips.push({
+      label: _beatFilter === "ready" ? "With beats" : "No beats",
+      action: "setBeatFilter('all')",
+    });
+  }
+  if (!chips.length) {
+    row.hidden = true;
+    row.innerHTML = "";
+    return;
+  }
+  row.hidden = false;
+  row.innerHTML = chips.map(function (c) {
+    return '<button type="button" class="chip" onclick="' + c.action + '">' +
+      escHtml(c.label) +
+      '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor"' +
+      ' stroke-width="2.2" stroke-linecap="round" aria-hidden="true">' +
+      '<path d="M6 6l12 12M18 6L6 18"/></svg>' +
+      '</button>';
+  }).join("");
+}
+
+// Letters are read off the rendered cards, so the rail can never disagree with
+// the order on screen. Under 40 cards a rail costs more than it saves.
+function _renderRail(items) {
+  var rail = document.getElementById("az-rail");
+  if (!rail) return;
+  if (currentSort !== "title" || !items || items.length < 40 || !dom.libraryGrid) {
+    rail.hidden = true;
+    rail.innerHTML = "";
+    return;
+  }
+  var cards = dom.libraryGrid.querySelectorAll(".card[data-letter]");
+  var seen = {};
+  var letters = [];
+  for (var i = 0; i < cards.length; i++) {
+    var L = cards[i].getAttribute("data-letter");
+    if (!seen[L]) {
+      seen[L] = true;
+      letters.push(L);
+    }
+  }
+  rail.hidden = false;
+  rail.innerHTML = letters.map(function (L) {
+    return '<button type="button" class="az-letter" data-l="' + L + '"' +
+      ' aria-label="Jump to ' + L + '">' + L + '</button>';
+  }).join("");
+}
+
+function jumpToLetter(L) {
+  var card = dom.libraryGrid
+    ? dom.libraryGrid.querySelector('.card[data-letter="' + L + '"]')
+    : null;
+  if (card) card.scrollIntoView({ block: "start", behavior: "smooth" });
+}
+
+var _RECENT_KEY = "scenester.recent";
+
+function _readRecent() {
+  try {
+    var raw = window.localStorage.getItem(_RECENT_KEY);
+    var arr = raw ? JSON.parse(raw) : [];
+    return Array.isArray(arr) ? arr : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+// Three is the row's width, not a preference: a fourth would scroll.
+function recordOpened(mediaId) {
+  var list = _readRecent().filter(function (x) { return x !== mediaId; });
+  list.unshift(mediaId);
+  list = list.slice(0, 3);
+  try { window.localStorage.setItem(_RECENT_KEY, JSON.stringify(list)); } catch (e) {}
+  renderContinue();
+}
+
+function renderContinue() {
+  var row = document.getElementById("continue-row");
+  var list = document.getElementById("continue-list");
+  if (!row || !list) return;
+  var byId = {};
+  (state.items || []).forEach(function (it) { byId[it.media_id] = it; });
+  var items = _readRecent().map(function (id) { return byId[id]; }).filter(Boolean);
+  if (!items.length) {
+    row.hidden = true;
+    list.innerHTML = "";
+    return;
+  }
+  row.hidden = false;
+  list.innerHTML = items.map(function (it) {
+    var p = parseTitle(it.title);
+    return '<button type="button" class="continue-item" onclick="selectItem(' + it.media_id + ')">' +
+      '<span class="continue-poster">' +
+        (it.thumb ? '<img src="api/thumb/' + it.media_id + '" alt="" loading="lazy">' : '') +
+      '</span>' +
+      '<span class="continue-name">' + escHtml(p.name || it.title || "") + '</span>' +
+    '</button>';
+  }).join("");
 }
 
 function hideQuoteResults() {
@@ -2943,14 +3164,22 @@ function init() {
     }
   });
 
-  // Sort
-  var sortSelect = qs("#sort-by");
-  if (sortSelect) {
-    sortSelect.addEventListener("change", function() {
-      currentSort = sortSelect.value;
-      renderLibrary(dom.search ? dom.search.value : "");
+  // Sort and the beat filter share one sheet now; the header only opens it.
+  _paintSortChips();
+
+  // The rail's letters are rebuilt on every render, so one delegated listener
+  // beats re-binding 26 of them.
+  var rail = document.getElementById("az-rail");
+  if (rail) {
+    rail.addEventListener("click", function(e) {
+      var btn = e.target.closest(".az-letter");
+      if (btn) jumpToLetter(btn.getAttribute("data-l"));
     });
   }
+
+  document.addEventListener("keydown", function(e) {
+    if (e.key === "Escape") closeLibrarySheet();
+  });
 
   // Download clip is wired via onclick="mobDownload()" in HTML (mobDownload
   // calls downloadClip) — no addEventListener here or every click fires twice.
