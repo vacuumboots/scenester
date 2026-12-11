@@ -132,6 +132,10 @@ function renderCutTray() {
   var countEl = document.getElementById("cut-count");
   var totalEl = document.getElementById("cut-total");
   if (countEl) countEl.textContent = String(_cutRanges.length);
+  // "Cut · 1 ranges" was visible in a README screenshot, which is how a plural
+  // bug gets read by strangers. The bar's status line always said it right.
+  var countWord = document.getElementById("cut-count-word");
+  if (countWord) countWord.textContent = _cutRanges.length === 1 ? "range" : "ranges";
   if (totalEl) totalEl.textContent = cutTotalSeconds().toFixed(1) + "s";
   // The bar carries the count, so the tray itself can stay scrolled out of
   // sight; the chip is how you get back to it.

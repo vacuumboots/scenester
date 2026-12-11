@@ -1,5 +1,45 @@
 # Scenester Changelog
 
+## 2026-12-10 · v2.0.0: the interface, rebuilt for a phone
+
+The clipping engine is unchanged; everything you touch is. Five phases, each
+reviewed on a phone against the running app before the next one started, and the
+screenshots in this repo are all from this build.
+
+- **The library is posters, not rows.** One 57px header (wordmark, search, a
+  Titles/Dialogue toggle, one button that opens sort and filter), then a two-column
+  grid at phone width with two-line titles split into the name and the facts.
+- **Monochrome.** The per-film accent sampler is gone: one graphite palette, one
+  near-white accent used for the playhead, the range, the tab underline and the
+  primary button. Two typefaces, no monospace, tabular figures for every timecode.
+- **The editor is a player with a panel under it.** The video pins, the ribbon
+  underneath it shows the whole film (beat starts, the cut, the selection, the
+  playhead), the film strip sits directly below the ribbon when you ask for it,
+  and Beats/Lines are tabs in that pinned head instead of two accordions.
+- **The controls you use while scrolling stay put.** Set Start / Set End stick
+  under the pinned head, so setting an edge never means scrolling back to the top
+  of the panel; the range, its length, the nudges and Export live in a bar that
+  never moves.
+- **Beat rows read like dialogue rows:** a thumbnail, the line that opens the beat
+  as the text, its timecode and length underneath, and a 44px button that adds the
+  beat to the cut.
+- **One button per job, and the row says what it does.** The per-row `+` becomes
+  `1✕` once that range is in the cut: the number is its place in the tray, and the
+  cross removes it, so un-adding never means scrolling to the tray.
+- **The header is one line you can paste:** `100 Yen Love - 2014 (directed by
+  Masaharu Take)`, with a copy button. Plex's director tags are read for it.
+- **Caption presets replace eleven buttons:** "Bold outline" and "Box", each drawn
+  as the encoder produces it, with position, size and colour behind one disclosure,
+  and the look remembered between clips.
+
+Two bugs the rework found and fixed, both worse than the layout problems they hid
+behind: keys of the old palette bypassing the colour tokens (21 literals that
+grepped as nothing), and **a beat list that starved the video**. Every row's
+thumbnail is an ffmpeg seek on the spinners, so opening a film put about seventy
+of them in flight; the preview streams from the same disks and sat on "Loading
+preview..." while the rest of the app took seconds. Thumbnails now load within a
+screen of the list, four at a time.
+
 ## 2026-12-10 · v1.8.1: a beat tap now looks like a cut
 
 Tapping a beat set both edges but left the IN/OUT frame previews stale and kept

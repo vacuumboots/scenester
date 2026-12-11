@@ -206,7 +206,9 @@ def main():
         # 3. the beat index: open the panel, wait for the rows, then scroll to
         # them. Scrolling before the list expands lands on the collapsed shell
         # and the rows render below the fold, off camera.
-        c.js("document.getElementById('mob-beats').open = true")
+        # Tabs, not an accordion: the panel used to be a <details> and `.open`
+        # expanded it. Since the rework the panel only shows or hides.
+        c.js("setEditorTab('beats')")
         for _ in range(60):
             if (c.js("document.querySelectorAll('.mob-beat-btn').length") or 0) > 24:
                 break
@@ -225,9 +227,9 @@ def main():
         print("jumped to:", c.js("document.querySelector('#preview-video').currentTime"))
 
         # 4. select a run of dialogue and take it as a clip
-        scroll_to("#mob-lines", -70)
-        c.js("document.getElementById('mob-lines').open = true")
+        c.js("setEditorTab('lines')")
         time.sleep(0.55)
+        scroll_to("#mob-lines", -70)
         c.js("(() => { const b = document.querySelector('.mob-line-btn[data-idx=\"8\"]');"
              " if (b) b.click(); })()")
         frames(4)
@@ -238,10 +240,14 @@ def main():
         time.sleep(0.8)
         frames(6)
         print("cut:", c.js("document.getElementById('cut-count').innerText"))
-        scroll_to("#range-summary", -150)
+        # The tray is what the export will render, and the bar states the range;
+        # #range-summary is gone. Show the tray, then read the bar's numbers.
+        scroll_to("#cut-tray", -150)
         frames(10)
         print("range:", c.js(
-            "document.querySelector('#range-summary').innerText.replace(/\\s+/g,' ').trim()"))
+            "['IN ' + document.getElementById('mob-time-start').innerText,"
+            " 'OUT ' + document.getElementById('mob-time-end').innerText,"
+            " document.getElementById('mob-time-dur').innerText].join('  ')"))
 
         # 5. export it.
         c.js("document.querySelector('#mob-btn-download').click()")

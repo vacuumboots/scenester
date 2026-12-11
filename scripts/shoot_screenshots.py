@@ -91,6 +91,17 @@ def open_film(c):
     print("    opened:", title)
 
 
+
+def show_tab(c, tab):
+    """Switch the editor to a tab. The panels used to be <details> elements and
+    the script opened them with `.open = true`; since the rework there are tabs
+    and a panel only ever shows or hides, so the shot has to ask for the tab."""
+    c.js("setEditorTab(%r)" % tab)
+    _wait(c, "(() => { const p=document.querySelector('.tab-panel[data-tab=%r]');"
+             " return !!p && !p.hidden; })()" % tab, 10)
+    time.sleep(0.4)
+
+
 def seek(c, frac):
     c.js("(() => { const v=document.querySelector('#preview-video');"
          f" v.pause(); v.currentTime = v.duration * {frac}; }})()")
@@ -107,6 +118,24 @@ def scroll_to(c, sel, offset=-120):
     time.sleep(0.5)
 
 
+def mark_range(c, seconds=40):
+    """Mark a real range with the set pair, so the bar states numbers and the
+    export button is live. A screenshot of this editor showing 0:00 / 0:00 and a
+    disabled button reads like a mock rather than a tool."""
+    c.js("document.getElementById('mob-btn-start').click()")
+    time.sleep(0.5)
+    c.js("(() => { const v=document.querySelector('#preview-video');"
+         " v.pause(); v.currentTime = Math.min((v.duration || 600) - 60,"
+         " v.currentTime + %d); })()" % seconds)
+    _wait(c, "(() => { const v=document.querySelector('#preview-video');"
+             " return !!v && !v.seeking && v.readyState >= 2; })()", 30)
+    time.sleep(0.9)
+    c.js("document.getElementById('mob-btn-end').click()")
+    _wait(c, "(() => { const t=document.getElementById('mob-time-dur');"
+             " return !!t && t.textContent.indexOf('0.0s') === -1; })()", 15)
+    time.sleep(0.8)
+
+
 def shot_library_desktop(c):
     home(c)
     c.js("document.getElementById('main').scrollTop = 0")
@@ -116,6 +145,7 @@ def shot_library_desktop(c):
 def shot_editor_clean(c):
     open_film(c)
     seek(c, 0.44)
+    mark_range(c)
     c.js("document.getElementById('main').scrollTop = 0")
     time.sleep(0.6)
 
@@ -123,8 +153,7 @@ def shot_editor_clean(c):
 def shot_multi_lines(c):
     open_film(c)
     seek(c, 0.05)                      # the trial scene, where the dialogue runs
-    c.js("document.getElementById('mob-lines').open = true")
-    time.sleep(0.6)
+    show_tab(c, "lines")
     c.js("document.querySelector('.mob-line-btn[data-idx=\"8\"]').click()")
     time.sleep(0.3)
     c.js("""(() => { const b = document.querySelector('.mob-line-btn[data-idx="13"]');
@@ -133,26 +162,33 @@ def shot_multi_lines(c):
     # Commit the selection so the tray shows a real range and the IN/OUT frames
     # load; an uncommitted tray reads as an unfinished screenshot.
     c.js("document.getElementById('mob-lines-add').click()")
-    _wait(c, "(() => { const t=document.getElementById('range-summary');"
-             " return !!t && /[1-9]/.test(t.innerText); })()", 20)
+    # The tray count is the honest signal that the range committed: the old
+    # #range-summary is display:none now, because the fixed bar states the same
+    # numbers and two places saying it was the redundancy the rework removed.
+    _wait(c, "(() => { const n=document.getElementById('cut-count');"
+             " return !!n && n.textContent.trim() === '1'; })()", 20)
     time.sleep(1.8)
-    scroll_to(c, "#mob-lines", -60)
+    scroll_to(c, "#cut-tray", -60)
 
 
 def shot_finetune(c):
     open_film(c)
     seek(c, 0.44)
     c.js("document.querySelector('#btn-film-strip').click()")
-    _wait(c, "document.querySelectorAll('.strip-thumb img, .strip-thumb').length > 3", 40)
+    _wait(c, "document.querySelectorAll('.frame-thumb img, .frame-thumb').length > 3", 40)
     time.sleep(2.0)                     # let the thumbnails actually paint
-    scroll_to(c, "#range-summary", -80)
+    # The strip now lives in the pinned head, directly under the ribbon, so this
+    # shot is about the strip plus the ribbon above it. Scrolling to the Fine
+    # tune chip on desktop carries the strip off the top of the page and the
+    # image stops showing the thing it is named after.
+    c.js("document.getElementById('main').scrollTop = 0")
+    time.sleep(0.6)
 
 
 def shot_line_search(c):
     open_film(c)
     seek(c, 0.05)
-    c.js("document.getElementById('mob-lines').open = true")
-    time.sleep(0.4)
+    show_tab(c, "lines")
     c.js("""(() => { const s = document.getElementById('mob-lines-search');
       s.focus(); s.value = 'truth'; s.dispatchEvent(new Event('input', {bubbles:true})); })()""")
     time.sleep(0.8)
@@ -162,7 +198,8 @@ def shot_line_search(c):
 def shot_quote_search(c):
     c.send("Page.navigate", url=URL)
     _wait(c, "document.querySelectorAll('#library-grid .card').length > 3", 30)
-    c.js("document.querySelector('.search-mode-btn[data-mode=\"quote\"]').click()")
+    c.js("(() => { if (typeof _searchMode !== 'undefined'"
+         " && _searchMode !== 'quote') toggleSearchMode(); })()")
     time.sleep(0.4)
     c.js("""(() => { const s=document.querySelector('#search');
       s.value='astounding drama'; s.dispatchEvent(new Event('input', {bubbles:true})); })()""")
@@ -180,13 +217,18 @@ def shot_library_mobile(c):
 def shot_editor_mobile(c):
     open_film(c)
     seek(c, 0.44)
+    mark_range(c)
     c.js("document.getElementById('main').scrollTop = 0")
     time.sleep(0.6)
 
 
 REGISTRY = {
     "library-desktop": ((1440, 700, 2), shot_library_desktop),
-    "editor-desktop-clean": (DESKTOP, shot_editor_clean),
+    # 1070 rather than the full editor height: on desktop the bar sits at the
+    # bottom of a ~2,000px page, and a 1120 window cut the bar in half, which
+    # reads as a broken screenshot. This frame ends above it; the bar is in
+    # editor-desktop-multi-lines, which scrolls to it.
+    "editor-desktop-clean": ((1440, 1070, 2), shot_editor_clean),
     "editor-desktop-multi-lines": (DESKTOP, shot_multi_lines),
     "editor-desktop-finetune-filmstrip": (DESKTOP, shot_finetune),
     "editor-desktop-line-search": (DESKTOP, shot_line_search),
