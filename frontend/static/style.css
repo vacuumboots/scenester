@@ -765,34 +765,32 @@ main {
 }
 
 .frame-thumb:hover {
-  border-color: var(--gold-dim);
-  transform: translateY(-2px);
-  box-shadow: 0 4px 12px rgba(0,0,0,0.5);
+  border-color: var(--text-dim);
 }
 
+/* Three states, told apart by weight rather than by glow. --accent is the
+   playhead and the range edge; everything else is a dim border. */
 .frame-thumb.active {
-  border-color: var(--gold);
-  box-shadow: 0 0 10px rgba(196,150,59,0.4);
+  border-color: var(--accent);
 }
 
 .frame-thumb.in-range {
-  border-color: var(--gold);
-  box-shadow: 0 0 6px rgba(196,150,59,0.25);
+  border-color: var(--text-dim);
 }
 
-/* Current playhead position — white ring so it reads as "where the
-   playhead is now" vs gold = the selected clip range. */
+/* Current playhead position — bright ring with a dark halo, so it reads as
+   "where the playhead is" against the milder ring of the selected range. */
 .frame-thumb.current {
-  border-color: #fff;
-  box-shadow: 0 0 10px rgba(255,255,255,0.35);
+  border-color: var(--accent);
+  outline: 2px solid var(--ground);
 }
 
-/* Gold tint overlay on in-range frames */
+/* Tint overlay on frames inside the selected range */
 .frame-thumb.in-range::after {
   content: '';
   position: absolute;
   inset: 0;
-  background: rgba(196,150,59,0.12);
+  background: rgba(232,234,236,0.12);
   pointer-events: none;
 }
 
@@ -878,7 +876,7 @@ main {
 }
 
 .clip-shortcut:hover {
-  background: rgba(196,150,59,0.1);
+  background: rgba(232,234,236,0.1);
 }
 
 /* Library grid: two across on anything phone-sized. This used to live inside
@@ -1457,12 +1455,11 @@ main {
 
 .mob-sheet {
   background: var(--panel);
-  border-radius: 16px 16px 0 0;
+  border-radius: var(--radius) var(--radius) 0 0;
   margin-top: -8px;
   position: relative;
   z-index: 2;
   padding: 16px 16px 24px;
-  box-shadow: 0 -4px 24px rgba(0, 0, 0, 0.5);
   /* NOT a scroll container — main is the single page scroller.
      An overflow-y:auto sheet that fits its content (no internal overflow)
      plus overscroll-behavior:contain swallows touch pans on Android
