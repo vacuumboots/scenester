@@ -3222,6 +3222,10 @@ function init() {
     collapseRow.addEventListener("toggle", function(e) {
       var opened = e.target;
       if (!opened.matches("details") || !opened.open) return;
+      // Only the row's own panels are mutually exclusive. A <details> nested
+      // inside a panel (the caption Customize disclosure) bubbles its toggle
+      // here too, and treating it as a sibling closed the panel it lives in.
+      if (opened.parentElement !== collapseRow) return;
       var panels = collapseRow.querySelectorAll(":scope > details[open]");
       for (var i = 0; i < panels.length; i++) {
         if (panels[i] !== opened) panels[i].open = false;
