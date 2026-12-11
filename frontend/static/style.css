@@ -1969,14 +1969,16 @@ main {
 .mob-unset-buttons {
   display: flex;
   gap: 8px;
+  justify-content: center;
   margin: 0 0 4px;
 }
 
+/* Natural width, centred. Stretching meant a single pinned edge produced one
+   358px "Unset Start" bar, which read as a primary action rather than an undo. */
 .mob-unset-btn {
-  flex: 1 1 0;
-  min-width: 0;
+  flex: 0 0 auto;
   min-height: 44px;
-  padding: 0 10px;
+  padding: 0 18px;
   font-family: var(--font-sans);
   font-size: 13px;
   font-weight: 500;
