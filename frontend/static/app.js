@@ -118,6 +118,12 @@ function syncCutAddButton() {
   if (prevBtn) prevBtn.disabled = n === 0;
 }
 
+/** The cut chip in the bar: bring the tray into view without moving the range. */
+function focusCutTray() {
+  var tray = document.getElementById("cut-tray");
+  if (tray) tray.scrollIntoView({ block: "start", behavior: "smooth" });
+}
+
 function renderCutTray() {
   // Any change to the edit invalidates a running preview (the queue is stale).
   if (typeof _stopCutPreview === "function" && _cutPreview) _stopCutPreview();
@@ -126,6 +132,12 @@ function renderCutTray() {
   var totalEl = document.getElementById("cut-total");
   if (countEl) countEl.textContent = String(_cutRanges.length);
   if (totalEl) totalEl.textContent = cutTotalSeconds().toFixed(1) + "s";
+  // The bar carries the count, so the tray itself can stay scrolled out of
+  // sight; the chip is how you get back to it.
+  var _cutChip = document.getElementById("bar-cut");
+  if (_cutChip) _cutChip.hidden = _cutRanges.length === 0;
+  var _cutChipN = document.getElementById("bar-cut-n");
+  if (_cutChipN) _cutChipN.textContent = String(_cutRanges.length);
   if (list) {
     var html = "";
     for (var i = 0; i < _cutRanges.length; i++) {
@@ -850,14 +862,14 @@ function showDetailView() {
   _captionLines = [];
   _filteredIdx = [];
   var _staleLines = document.getElementById("mob-lines");
-  if (_staleLines) _staleLines.style.display = "none";
+  setPanelAvailable(_staleLines, false);
   // Same for the beat panel and its poll: a stale beat list is worse than an
   // empty one, because tapping it would mark a range on the wrong film.
   _beats = [];
   _beatsMediaId = null;
   stopBeatPolling();
   var _staleBeats = document.getElementById("mob-beats");
-  if (_staleBeats) _staleBeats.style.display = "none";
+  setPanelAvailable(_staleBeats, false);
   var _staleBeatList = document.getElementById("mob-beats-list");
   if (_staleBeatList) _staleBeatList.innerHTML = "";
   if (!item) return;
@@ -881,7 +893,7 @@ function showDetailView() {
   if (item.year) parts.push(String(item.year));
   parts.push(item.type || "movie");
   if (item.duration) parts.push(fmtDuration(item.duration));
-  if (dom.detailMeta) dom.detailMeta.textContent = parts.join(" \u00b7 ");
+  if (dom.detailMeta) dom.detailMeta.textContent = parts.join(", ");
 
   // Audio: the track the export will encode, and whether the preview will be
   // silent. Before loadVideoPreview, so the notice is on screen as the player
@@ -1874,6 +1886,58 @@ var _lineSelectionAnchor = -1;
 var _selectedLineStart = -1;
 var _selectedLineEnd = -1;
 
+// ── Editor tabs ────────────────────────────────────────────────────────
+// A tab switch moves visibility and nothing else. Both panels are rendered in
+// the item-load path, so switching tabs can never re-render a row; the follow
+// tick runs at 4 Hz and a per-switch render would hand it fresh nodes to fight.
+var _editorTab = "beats";
+
+function setEditorTab(tab) {
+  var panels = document.querySelectorAll(".tab-panel");
+  var available = false;
+  var i;
+  for (i = 0; i < panels.length; i++) {
+    if (panels[i].dataset.tab === tab && !panels[i].classList.contains("tab-off")) {
+      available = true;
+    }
+  }
+  if (!available) return;   // an unavailable panel cannot be chosen
+  _editorTab = tab;
+  for (i = 0; i < panels.length; i++) {
+    var on = panels[i].dataset.tab === tab;
+    panels[i].hidden = !on;
+    panels[i].classList.toggle("is-active", on);
+  }
+  var btns = document.querySelectorAll(".editor-tab");
+  for (i = 0; i < btns.length; i++) {
+    var sel = btns[i].dataset.tab === tab;
+    btns[i].classList.toggle("active", sel);
+    btns[i].setAttribute("aria-selected", sel ? "true" : "false");
+    btns[i].tabIndex = sel ? 0 : -1;
+  }
+}
+
+// Availability is a different fact from visibility. A film with no subtitles has
+// no Lines panel, so the tab disappears entirely rather than opening on nothing;
+// a film with no beat index keeps its tab, because that panel offers the build.
+function setPanelAvailable(panel, on) {
+  if (!panel) return;
+  panel.classList.toggle("tab-off", !on);
+  var btn = document.querySelector('.editor-tab[data-tab="' + panel.dataset.tab + '"]');
+  if (btn) {
+    btn.hidden = !on;
+    btn.disabled = !on;
+  }
+  if (!on && _editorTab === panel.dataset.tab) {
+    var other = document.querySelector(".tab-panel:not(.tab-off)");
+    if (other) setEditorTab(other.dataset.tab);
+  }
+  // A panel that just became available may be the one the user is on: the
+  // markup ships both panels hidden, so the current tab has to be re-applied
+  // once its content exists or the editor shows nothing at all.
+  if (on && _editorTab === panel.dataset.tab) setEditorTab(panel.dataset.tab);
+}
+
 /** Fetch parsed subtitle lines once per media load; render the Lines panel. */
 function loadCaptionLines(mediaId) {
   var panel = document.getElementById("mob-lines");
@@ -1892,7 +1956,7 @@ function loadCaptionLines(mediaId) {
   if (empty) empty.style.display = "none";
   if (!panel || !list) return;
   if (!(state.currentItem && state.currentItem.subtitle_path)) {
-    panel.style.display = "none";
+    setPanelAvailable(panel, false);
     list.innerHTML = "";
     __pendingQuote = null;
     return;
@@ -1905,14 +1969,14 @@ function loadCaptionLines(mediaId) {
           (state.currentItem.media_id || state.currentItem.id) !== mediaId) return;
       _captionLines = data.lines || [];
       if (!_captionLines.length) {
-        panel.style.display = "none";
+        setPanelAvailable(panel, false);
         list.innerHTML = "";
         __pendingQuote = null;
         return;
       }
       for (var i = 0; i < _captionLines.length; i++) _filteredIdx.push(i);
       _renderLineList();
-      panel.style.display = "";
+      setPanelAvailable(panel, true);
       // A quote-search tap hands us the exact line to mark once loaded.
       if (__pendingQuote && __pendingQuote.media_id === mediaId) {
         var pq = __pendingQuote;
@@ -1933,7 +1997,7 @@ function loadCaptionLines(mediaId) {
       }
     })
     .catch(function() {
-      panel.style.display = "none";
+      setPanelAvailable(panel, false);
       list.innerHTML = "";
       __pendingQuote = null;
     });
@@ -2025,8 +2089,7 @@ function selectCaptionLine(idx, event) {
                    preset: 0, source: "line" });
   seekVideoTo(sel.start);
   if (typeof _mobSyncSnaps === "function") _mobSyncSnaps();
-  var panel = document.getElementById("mob-lines");
-  if (panel && !panel.open) panel.open = true;
+  setEditorTab("lines");
   _setActiveLine(idx, true);
 }
 
@@ -2296,7 +2359,7 @@ function fetchBeats(mediaId) {
     .then(function(data) {
       // Ignore a slow answer for a film the user has already left.
       if (!data || _beatsMediaId !== mediaId) return;
-      if (panel) panel.style.display = "";
+      setPanelAvailable(panel, true);
       if (data.status === "ready") {
         _beats = data.beats || [];
         _beatShowBuild(false);
@@ -2326,7 +2389,7 @@ function fetchBeats(mediaId) {
     })
     .catch(function() {
       // Nothing useful to say and nothing lost: the rest of the editor works.
-      if (panel) panel.style.display = "none";
+      setPanelAvailable(panel, false);
     });
 }
 

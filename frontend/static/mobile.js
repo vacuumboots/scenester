@@ -39,6 +39,7 @@ function _mobCacheDom() {
   _mobEls.timeEnd = document.getElementById("mob-time-end");
   _mobEls.timeDur = document.getElementById("mob-time-dur");
   _mobEls.overviewFill = document.getElementById("mob-overview-fill");
+  _mobEls.overviewHead = document.getElementById("mob-overview-head");
   _mobEls.btnDownload = document.getElementById("mob-btn-download");
   _mobEls.btnLoop = document.getElementById("mob-btn-loop");
   _mobEls.btnStart = document.getElementById("mob-btn-start");
@@ -485,6 +486,13 @@ function _mobRender() {
     if (ovL !== _mobLast.ovL) { _mobEls.overviewFill.style.left = ovL; _mobLast.ovL = ovL; }
     if (ovW !== _mobLast.ovW) { _mobEls.overviewFill.style.width = ovW; _mobLast.ovW = ovW; }
   }
+  // The playhead is its own mark, so the ribbon answers "where am I" and "what
+  // have I got" without pretending they are the same thing.
+  if (_mobEls.overviewHead && md > 0 && _mobEls.video) {
+    var phPct = Math.max(0, Math.min(100, (_mobEls.video.currentTime / md) * 100));
+    var phStr = phPct + "%";
+    if (phStr !== _mobLast.ph) { _mobEls.overviewHead.style.left = phStr; _mobLast.ph = phStr; }
+  }
 
   if (_mobEls.btnDownload) {
     // Same floor as the backend: marking one edge leaves a 0.04s seed range,
@@ -538,7 +546,7 @@ function _mobRender() {
   // question you could not answer before (the old label encoded play-state, so
   // "🔁 Loop" meant armed-and-paused and also meant playing-without-loop).
   if (_mobEls.btnLoop && _mobEls.video) {
-    var loopLabel = (_loopPlayback && !_mobEls.video.paused) ? "⏸ Looping" : "🔁 Loop";
+    var loopLabel = (_loopPlayback && !_mobEls.video.paused) ? "Looping" : "Loop";
     if (loopLabel !== _mobLast.loop) {
       _mobEls.btnLoop.textContent = loopLabel;
       _mobLast.loop = loopLabel;

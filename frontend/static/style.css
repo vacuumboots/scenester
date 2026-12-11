@@ -952,28 +952,38 @@ main {
   transition: color 0.15s;
 }
 
+/* Header: a 44px chevron, then the title and its meta stacked. The title used to
+   be gold; the accent does not touch type in this design. */
 .detail-header {
   display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 4px 10px;
-  margin-bottom: 12px;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: nowrap;
+  min-height: 48px;
+  padding: 4px 16px 6px;
+  margin-bottom: 0;
 }
 
 .detail-title {
   font-family: var(--font-serif);
-  font-size: 24px;
+  font-size: 17px;
   font-weight: 600;
-  color: var(--gold);
-  line-height: 1.25;
+  letter-spacing: -0.01em;
+  color: var(--text);
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-/* Meta sits inline after the title (" · 2026 · movie · 2h 15m") */
 .detail-meta {
-  font-family: var(--font-mono);
-  font-size: 13px;
+  font-family: var(--font-sans);
+  font-size: 12px;
   color: var(--text-dim);
   margin-top: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* ── Player ────────────────────────────────────────────────────────── */
@@ -3092,4 +3102,284 @@ main {
 .mob-beat-row.in-cut .mob-beat-add {
   color: var(--gold);
   font-weight: 700;
+}
+
+/* ── Editor chrome: ribbon, tabs, bottom bar ─────────────────────────
+   Phase 3 of the ui-rework. The editor used to be a stack of five accordions
+   with the range numbers in the middle of the scroll and the export button
+   above the panels it configures. Now the ribbon rides with the player, the
+   content is two tabs, and everything the thumb acts on sits in a bar that
+   does not scroll. */
+
+/* Ribbon: the whole film in 20px. The selection is a dim band, not an accent
+   fill, because a near-white strip across the screen is a floodlight; the
+   accent is kept for the 2px playhead and nothing else. */
+.player-card .mob-overview {
+  position: relative;
+  width: 100%;
+  height: 20px;
+  margin: 0;
+  background: var(--raised);
+  border: 0;
+  border-top: 1px solid var(--line-soft);
+  border-radius: 0;
+  overflow: hidden;
+}
+
+.player-card .mob-overview-fill {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 0;
+  width: 0;
+  background: var(--line);
+  border-radius: 1px;
+}
+
+.mob-overview-head {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--accent);
+  pointer-events: none;
+}
+
+/* Tabs: the panel is content, so it gets the space the accordion summaries
+   were using. Active tab is an accent underline under weight, never a fill. */
+.editor-tabs {
+  display: flex;
+  gap: 4px;
+  margin: 14px 0 0;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.editor-tab {
+  flex: 1;
+  min-height: 44px;
+  padding: 0 12px;
+  font-family: var(--font-sans);
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text-dim);
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.editor-tab[hidden] {
+  display: none;
+}
+
+.editor-tab.active {
+  color: var(--text);
+  font-weight: 600;
+  border-bottom-color: var(--accent);
+}
+
+.tab-panel {
+  padding: 12px 0 4px;
+}
+
+.tab-panel[hidden],
+.tab-panel.tab-off {
+  display: none;
+}
+
+/* Bottom bar. Sticky, not fixed: it belongs to the editor, so leaving the
+   editor takes it away, and it never covers the library. */
+.editor-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 14px -16px -24px;
+  padding: 8px 16px 10px;
+  background: var(--raised);
+  border-top: 1px solid var(--line);
+}
+
+.bar-times {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.bar-time {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 44px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 1px;
+  padding: 3px 10px;
+  background: var(--raised-2);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.bar-time:active {
+  border-color: var(--line);
+}
+
+.bar-time-label {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--text-dim);
+}
+
+.bar-time-value {
+  font-size: 16px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  line-height: 1.1;
+}
+
+.bar-time.pinned {
+  border-color: var(--line);
+}
+
+.bar-time.pinned .bar-time-label {
+  color: var(--text);
+}
+
+.bar-dur {
+  flex: 0 0 auto;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-dim);
+}
+
+.bar-cut {
+  flex: 0 0 auto;
+  min-height: 44px;
+  padding: 0 12px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  background: var(--raised-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.bar-cut b {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.bar-trim {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.bar-nudge {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 4px;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  background: var(--raised-2);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.bar-nudge:active {
+  border-color: var(--line);
+}
+
+.editor-bar .mob-unset-btn {
+  flex: 0 0 auto;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 10px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-dim);
+  background: none;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-sm);
+}
+
+.editor-bar .mob-loop-btn {
+  flex: 0 0 auto;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 12px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-dim);
+  background: var(--raised-2);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-sm);
+}
+
+.editor-bar .mob-loop-btn.armed {
+  color: var(--text);
+  border-color: var(--accent);
+}
+
+.editor-bar .mob-download-btn,
+.bar-export {
+  width: 100%;
+  min-height: 56px;
+  font-family: var(--font-sans);
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--accent-ink);
+  background: var(--accent);
+  border: 0;
+  border-radius: var(--radius);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.bar-export:disabled {
+  color: var(--text-dim);
+  background: var(--raised-2);
+  cursor: default;
+}
+
+.bar-export:active:not(:disabled) {
+  background: var(--accent-hover);
+}
+
+/* Phone only: the player stays put while the panel scrolls under it, which is
+   the whole point of pinning it. Desktop already shows both at once. */
+@media (max-width: 768px) {
+  .player-card {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background: var(--ground);
+  }
+}
+
+/* Desktop keeps its attached deck, so the bar's negative margins follow the
+   deck's own side padding and its flush bottom. */
+@media (min-width: 769px) {
+  .editor-bar {
+    margin: 14px calc(-1 * clamp(18px, 2vw, 34px)) -20px;
+  }
 }

@@ -13,7 +13,7 @@
   <link rel="apple-touch-icon" href="static/trans.png">
   <link rel="manifest" href="manifest.json">
   <title>Scenester</title>
-  <link rel="stylesheet" href="static/style.css?v=102">
+  <link rel="stylesheet" href="static/style.css?v=103">
 </head>
 <body>
 
@@ -132,10 +132,18 @@
   <!-- Detail view (hidden until item selected) -->
   <div id="detail-view" style="display:none">
 
-    <!-- Editor header: title + meta on one row (Scenester logo = back to library) -->
+    <!-- Editor header: back, title, meta. The title block is two lines and the
+         chevron is its own 44px target, so back never depends on hitting a
+         glyph in a heading. -->
     <div class="detail-header">
-      <h2 class="detail-title" id="detail-title"></h2>
-      <div class="detail-meta" id="detail-meta"></div>
+      <button class="detail-back" id="detail-back" type="button" onclick="goHome()"
+              aria-label="Back to library">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+      </button>
+      <div class="detail-head-text">
+        <h2 class="detail-title" id="detail-title"></h2>
+        <div class="detail-meta" id="detail-meta"></div>
+      </div>
     </div>
 
     <!-- Error banner -->
@@ -175,6 +183,14 @@
         </div>
       </div>
 
+      <!-- Ribbon: the whole film at 20px, selection filled, playhead marked.
+           Display only; it rides with the player so the overview is always
+           visible while the trim panel scrolls. -->
+      <div class="mob-overview" id="mob-overview">
+        <div class="mob-overview-fill" id="mob-overview-fill"></div>
+        <div class="mob-overview-head" id="mob-overview-head"></div>
+      </div>
+
       <!-- Thumbnail timeline — opt-in navigator, attached to the player -->
       <div class="frame-strip" id="frame-strip" style="display:none">
         <div class="frame-strip-inner" id="frame-strip-inner"></div>
@@ -192,33 +208,21 @@
 <div class="clip-editor">
   <div class="mob-sheet">
 
-    <!-- PLAYHEAD: readout + fine navigation + range overview -->
+    <!-- PLAYHEAD: where the cursor is, plus coarse jumps. The range numbers and
+         the mark controls live in the fixed bar below, so nothing the thumb
+         needs scrolls away with the panel. -->
     <section class="edit-group edit-position">
       <div class="mob-playhead">
         <span class="mob-playhead-label">Frame at</span>
         <span class="mob-playhead-value" id="frame-time-value">0:00</span>
       </div>
-      <div class="mob-readout">
-        <button class="mob-skip-btn" onclick="mobSkip(-30)" title="Back 30s">⏮</button>
-        <button class="mob-skip-btn" onclick="mobSkip(-10)" title="Back 10s">⏪</button>
-        <span id="mob-time-start">0:00</span>
-        <span class="mob-dur" id="mob-time-dur">0.0s</span>
-        <span id="mob-time-end">0:00</span>
-        <button class="mob-skip-btn" onclick="mobSkip(10)" title="Forward 10s">⏩</button>
-        <button class="mob-skip-btn" onclick="mobSkip(30)" title="Forward 30s">⏭</button>
-      </div>
-      <div class="mob-overview" id="mob-overview">
-        <div class="mob-overview-fill" id="mob-overview-fill"></div>
+      <div class="mob-skip">
+        <button class="mob-skip-btn" onclick="mobSkip(-30)" title="Back 30s" aria-label="Back 30 seconds">⏮</button>
+        <button class="mob-skip-btn" onclick="mobSkip(-10)" title="Back 10s" aria-label="Back 10 seconds">⏪</button>
+        <button class="mob-skip-btn" onclick="mobSkip(10)" title="Forward 10s" aria-label="Forward 10 seconds">⏩</button>
+        <button class="mob-skip-btn" onclick="mobSkip(30)" title="Forward 30s" aria-label="Forward 30 seconds">⏭</button>
       </div>
     </section>
-
-    <!-- MARK ROW: loop · set start · set end · download -->
-    <div class="mob-mark-buttons">
-      <button class="mob-loop-btn" id="mob-btn-loop" onclick="mobLoop()">🔁 Loop</button>
-      <button class="mob-mark-btn" id="mob-btn-start" onclick="mobMarkStart()">▶ Set Start</button>
-      <button class="mob-mark-btn mob-mark-btn-end" id="mob-btn-end" onclick="mobMarkEnd()">■ Set End</button>
-      <button class="mob-download-btn" id="mob-btn-download" onclick="mobDownload()" disabled>⚠ Set a clip range</button>
-    </div>
 
     <!-- Resulting range, shown once both edges are set -->
     <div class="range-summary" id="range-summary"></div>
@@ -246,15 +250,52 @@
       </div>
     </div>
 
-    <!-- Unset — appears contextually when an edge is pinned -->
-    <div class="mob-unset-buttons">
-      <button class="mob-unset-btn" id="mob-btn-unset-start" onclick="mobUnsetStart()" style="display:none">✕ Unset Start</button>
-      <button class="mob-unset-btn" id="mob-btn-unset-end" onclick="mobUnsetEnd()" style="display:none">✕ Unset End</button>
+    <!-- Unset — appears contextually when an edge is pinned (in the bottom bar) -->
+
+    <!-- Tabs, not accordions. Beats and Lines are what you read while
+         trimming, so they get the space; the settings that used to sit above
+         them in the same stack are chips at the bottom. A tab switch is
+         visibility only: it never re-renders a row, because the follow tick
+         runs at 4 Hz and a re-render per tick fights the playhead.
+    -->
+    <div class="editor-tabs" role="tablist" aria-label="Trim panel">
+      <button class="editor-tab active" id="tab-beats" type="button" role="tab"
+              data-tab="beats" aria-selected="true" aria-controls="mob-beats"
+              onclick="setEditorTab('beats')">Beats</button>
+      <button class="editor-tab" id="tab-lines" type="button" role="tab"
+              data-tab="lines" aria-selected="false" aria-controls="mob-lines"
+              onclick="setEditorTab('lines')">Lines</button>
     </div>
 
-    <!-- COLLAPSED ROW: fine tune · duration · export options · lines -->
-    <div class="collapse-row">
+    <div class="tab-panel" id="mob-beats" role="tabpanel" data-tab="beats" aria-labelledby="tab-beats" hidden>
+      <div class="mob-beats-head">
+        <div class="seg mob-beats-presets" role="group" aria-label="Beat granularity">
+          <button type="button" class="seg-btn mob-beats-preset" data-preset="fewer" onclick="setBeatPreset('fewer')">Fewer</button>
+          <button type="button" class="seg-btn mob-beats-preset active" data-preset="default" onclick="setBeatPreset('default')">Default</button>
+          <button type="button" class="seg-btn mob-beats-preset" data-preset="more" onclick="setBeatPreset('more')">More</button>
+        </div>
+        <span class="mob-beats-count" id="mob-beats-count"></span>
+      </div>
+      <div class="mob-beats-state" id="mob-beats-state"></div>
+      <button class="mob-beats-build" type="button" id="mob-beats-build" style="display:none" onclick="buildBeats()">Build beat index</button>
+      <div class="mob-beats-list" id="mob-beats-list"></div>
+    </div>
 
+    <div class="tab-panel" id="mob-lines" role="tabpanel" data-tab="lines" aria-labelledby="tab-lines" hidden>
+      <div class="mob-lines-search-row">
+        <input type="search" id="mob-lines-search" placeholder="Search lines..." autocomplete="off" oninput="mobFilterLines(this.value)">
+        <span class="mob-lines-count" id="mob-lines-count"></span>
+      </div>
+      <div class="mob-lines-list" id="mob-lines-list"></div>
+      <div class="mob-lines-empty" id="mob-lines-empty" style="display:none">No matching lines</div>
+      <div class="mob-lines-actions" id="mob-lines-actions" style="display:none">
+        <button class="mob-lines-add" type="button" id="mob-lines-add" onclick="addSelectionToCut()">Add selected lines to cut</button>
+      </div>
+    </div>
+
+    <!-- Settings that are not content: still disclosures, now compact chips
+         under the panel instead of a stack above it. -->
+    <div class="collapse-row">
       <!-- Fine tune: frame-precise nudge rows -->
       <details class="fine-tune" id="fine-tune">
         <summary>✂ Fine tune</summary>
@@ -304,7 +345,6 @@
           </div>
         </div>
       </details>
-
       <!-- Export options. Two presets and a Customize disclosure: four
            segmented rows of eleven buttons made every export a decision, and
            the previous choice was forgotten the moment the sheet closed. -->
@@ -371,38 +411,6 @@
           </div>
         </div>
       </details>
-
-      <!-- Caption lines: click one line; Shift-click another to select a range -->
-      <details class="mob-lines" id="mob-lines" style="display:none">
-        <summary>💬 Lines</summary>
-        <div class="collapse-body">
-          <div class="mob-lines-search-row">
-            <input type="search" id="mob-lines-search" placeholder="Search lines..." autocomplete="off" oninput="mobFilterLines(this.value)">
-            <span class="mob-lines-count" id="mob-lines-count"></span>
-          </div>
-          <div class="mob-lines-list" id="mob-lines-list"></div>
-          <div class="mob-lines-empty" id="mob-lines-empty" style="display:none">No matching lines</div>
-          <div class="mob-lines-actions" id="mob-lines-actions" style="display:none">
-            <button class="mob-lines-add" type="button" id="mob-lines-add" onclick="addSelectionToCut()">Add selected lines to cut</button>
-          </div>
-        </div>
-      </details>
-
-      <!-- Beats: tap one to seek there and mark it; + appends it to the cut -->
-      <details class="mob-beats" id="mob-beats" style="display:none">
-        <summary>🎬 Beats <span class="mob-beats-count" id="mob-beats-count"></span></summary>
-        <div class="collapse-body">
-          <div class="seg mob-beats-presets" role="group" aria-label="Beat granularity">
-            <button type="button" class="seg-btn mob-beats-preset" data-preset="fewer" onclick="setBeatPreset('fewer')">Fewer</button>
-            <button type="button" class="seg-btn mob-beats-preset active" data-preset="default" onclick="setBeatPreset('default')">Default</button>
-            <button type="button" class="seg-btn mob-beats-preset" data-preset="more" onclick="setBeatPreset('more')">More</button>
-          </div>
-          <div class="mob-beats-state" id="mob-beats-state"></div>
-          <button class="mob-beats-build" type="button" id="mob-beats-build" style="display:none" onclick="buildBeats()">Build beat index</button>
-          <div class="mob-beats-list" id="mob-beats-list"></div>
-        </div>
-      </details>
-
     </div>
 
     <!-- Progress + status (IDs stable — downloadClip mirroring relies on them) -->
@@ -411,6 +419,39 @@
       <div class="progress-text" id="mob-clip-progress-text">Encoding...</div>
     </div>
     <div class="clip-status-mob" id="mob-clip-status"></div>
+
+    <!-- Bottom bar: the state surface. The range, the four nudges, the unpins and
+         the primary action live in one place that does not scroll, so trimming
+         never means chasing a control that moved. IN and OUT are the mark buttons
+         now: tapping one pins that edge at the playhead. -->
+    <div class="editor-bar" id="editor-bar">
+      <div class="bar-times">
+        <button class="bar-time" id="mob-btn-start" type="button"
+                onclick="mobMarkStart()" aria-label="Set in point at the playhead">
+          <span class="bar-time-label">IN</span>
+          <span class="bar-time-value" id="mob-time-start">0:00</span>
+        </button>
+        <button class="bar-time" id="mob-btn-end" type="button"
+                onclick="mobMarkEnd()" aria-label="Set out point at the playhead">
+          <span class="bar-time-label">OUT</span>
+          <span class="bar-time-value" id="mob-time-end">0:00</span>
+        </button>
+        <span class="bar-dur" id="mob-time-dur">0.0s</span>
+        <button class="bar-cut" id="bar-cut" type="button" onclick="focusCutTray()" hidden>
+          Cut <b id="bar-cut-n">0</b>
+        </button>
+      </div>
+      <div class="bar-trim">
+        <button class="bar-nudge" type="button" onclick="mobNudgeStart(-0.04)" aria-label="In point back one frame">−1f</button>
+        <button class="bar-nudge" type="button" onclick="mobNudgeStart(-1)" aria-label="In point back one second">−1s</button>
+        <button class="bar-nudge" type="button" onclick="mobNudgeEnd(1)" aria-label="Out point forward one second">+1s</button>
+        <button class="bar-nudge" type="button" onclick="mobNudgeEnd(0.04)" aria-label="Out point forward one frame">+1f</button>
+        <button class="mob-unset-btn" id="mob-btn-unset-start" onclick="mobUnsetStart()" style="display:none">✕ In</button>
+        <button class="mob-unset-btn" id="mob-btn-unset-end" onclick="mobUnsetEnd()" style="display:none">✕ Out</button>
+        <button class="mob-loop-btn" id="mob-btn-loop" type="button" onclick="mobLoop()">Loop</button>
+      </div>
+      <button class="bar-export" id="mob-btn-download" type="button" onclick="mobDownload()" disabled>Set a clip range</button>
+    </div>
 
   </div>
 </div>
@@ -456,8 +497,8 @@
   </div>
 </div>
 
-<script src="static/app.js?v=98"></script>
-<script src="static/mobile.js?v=88"></script>
+<script src="static/app.js?v=99"></script>
+<script src="static/mobile.js?v=89"></script>
 <script>
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("sw.js");
