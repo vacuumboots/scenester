@@ -2446,6 +2446,56 @@ function _beatShowBuild(show) {
 }
 
 
+/* ── Beat thumbnails, metered ──────────────────────────────────────────────
+   A beat row's thumbnail is a cold ffmpeg seek (about 1.3s on the spinners
+   here) and a 125-beat film means 125 of them. Handing every row a src made the
+   editor open with ~70 seeks in flight, which starved the preview's own file
+   reads and the library listing: the video sat on "Loading preview..." and every
+   other tap took seconds. `loading="lazy"` alone does not help because it still
+   loads a screen-and-a-bit ahead. So: an observer assigns src only within 240px
+   of the viewport, and a small queue keeps three in flight. */
+var _thumbQueue = [];
+var _thumbActive = 0;
+var _THUMB_MAX = 3;
+var _thumbObserver = null;
+
+function _thumbPump() {
+  while (_thumbActive < _THUMB_MAX && _thumbQueue.length) {
+    var im = _thumbQueue.shift();
+    if (!im || !im.dataset || !im.dataset.src) continue;
+    var src = im.dataset.src;
+    im.removeAttribute("data-src");
+    _thumbActive++;
+    im.onload = im.onerror = function() {
+      _thumbActive--;
+      this.onload = this.onerror = null;
+      _thumbPump();
+    };
+    im.src = src;
+  }
+}
+
+function _watchBeatThumbs() {
+  var imgs = document.querySelectorAll(".mob-beat-thumb[data-src]");
+  if (!imgs.length) return;
+  if (!("IntersectionObserver" in window)) {
+    for (var i = 0; i < imgs.length; i++) _thumbQueue.push(imgs[i]);
+    _thumbPump();
+    return;
+  }
+  if (!_thumbObserver) {
+    _thumbObserver = new IntersectionObserver(function(entries) {
+      for (var j = 0; j < entries.length; j++) {
+        if (!entries[j].isIntersecting) continue;
+        _thumbObserver.unobserve(entries[j].target);
+        _thumbQueue.push(entries[j].target);
+      }
+      _thumbPump();
+    }, { rootMargin: "240px 0px" });
+  }
+  for (var k = 0; k < imgs.length; k++) _thumbObserver.observe(imgs[k]);
+}
+
 /** Which tray position covers this span? 0 when nothing does. */
 function _cutOrderFor(start, end) {
   for (var i = 0; i < _cutRanges.length; i++) {
@@ -2505,6 +2555,9 @@ function _renderBeats(data) {
     ? n + " beats · median " + Math.round(data.median || 0) + "s · tap one to jump and mark it"
     : "No beats at this granularity. Try More.");
   list.innerHTML = "";
+  // Old rows are gone, so their observer entries are dead weight.
+  if (_thumbObserver) _thumbObserver.disconnect();
+  _thumbQueue.length = 0;
   for (var i = 0; i < _beats.length; i++) {
     (function(idx) {
       var b = _beats[idx];
@@ -2524,7 +2577,9 @@ function _renderBeats(data) {
       img.className = "mob-beat-thumb";
       img.loading = "lazy";
       img.alt = "";
-      img.src = "api/frame/" + _beatsMediaId + "?t=" + (b.thumb || b.start);
+      // src arrives when the row nears the viewport (see _watchBeatThumbs).
+      img.dataset.src = "api/frame/" + _beatsMediaId + "?t=" + (b.thumb || b.start);
+      img.decoding = "async";
       btn.appendChild(img);
 
       // Two lines, same shape as a dialogue row: the thing you read first, then
@@ -2572,6 +2627,7 @@ function _renderBeats(data) {
   }
   markBeatsInCut();
   paintOverviewTicks();
+  _watchBeatThumbs();
 }
 
 /** Tap: seek to the beat and mark both edges, so "+ Add current range" and the
