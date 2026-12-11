@@ -3048,106 +3048,120 @@ main {
   gap: 2px;
 }
 
+/* Same shape as a dialogue row: thumbnail, one line you read, one line of
+   numbers. The quote is what makes one beat feel like a scene and another like
+   a transition, so it carries the text colour and the timecode stays dim. */
 .mob-beat-btn {
   flex: 1;
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 10px;
-  min-height: 72px;
+  gap: 12px;
+  min-height: 76px;
   padding: 6px 8px;
   text-align: left;
   border: 1px solid transparent;
-  border-radius: 10px;
+  border-radius: var(--radius);
   background: transparent;
   color: var(--text);
-  font-size: 13px;
-  font-family: inherit;
+  font-family: var(--font-sans);
   cursor: pointer;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
 
 .mob-beat-btn:hover {
-  background: rgba(232, 234, 236, 0.08);
+  background: var(--raised);
 }
 
 .mob-beat-btn:active {
-  background: rgba(232, 234, 236, 0.15);
+  background: var(--raised-2);
 }
 
+/* Selected by derivation (_deriveActiveBeat), never by a tap handler, so the
+   edge is an accent line rather than a filled surface that another selection
+   path would have to remember to clear. */
 .mob-beat-btn.active {
-  background: rgba(232, 234, 236, 0.10);
-  box-shadow: inset 0 0 0 1px rgba(232, 234, 236, 0.42);
+  background: var(--raised-2);
+  border-color: var(--accent);
 }
 
 .mob-beat-thumb {
-  flex: 0 0 96px;
-  width: 96px;
+  flex: 0 0 112px;
+  width: 112px;
   aspect-ratio: 16 / 9;
   object-fit: cover;
-  border-radius: 6px;
-  background: #111;
+  border-radius: var(--radius-sm);
+  background: var(--ground);
 }
 
-.mob-beat-meta {
-  flex: 0 0 auto;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.mob-beat-tc {
-  font-family: var(--font-mono);
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
-  color: var(--text);
-}
-
-.mob-beat-dur {
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-  color: var(--text-dim);
-}
-
-.mob-beat-line {
+.mob-beat-body {
   flex: 1;
   min-width: 0;
-  font-size: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.mob-beat-quote {
+  font-size: 13px;
   line-height: 1.35;
-  color: var(--text-dim);
+  color: var(--text);
   display: -webkit-box;
-  -webkit-line-clamp: 3;
+  -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
 
+.mob-beat-quote.is-empty {
+  color: var(--text-dim);
+}
+
+/* Two numbers, separated by the layout gap rather than a middle dot. */
+.mob-beat-meta {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.mob-beat-tc,
+.mob-beat-dur {
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
 .mob-beat-add {
-  flex: 0 0 48px;
-  min-height: 48px;
+  flex: 0 0 44px;
+  min-height: 44px;
   align-self: center;
   padding: 0;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--text-muted);
-  font-size: 18px;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-dim);
+  font-family: var(--font-sans);
+  font-size: 17px;
   line-height: 1;
+  font-variant-numeric: tabular-nums;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
 
 .mob-beat-add:active {
-  background: rgba(232, 234, 236, 0.18);
+  color: var(--text);
+  border-color: var(--line);
 }
 
 .mob-beat-row.in-cut .mob-beat-btn {
-  background: rgba(232, 234, 236, 0.10);
+  background: var(--raised);
 }
 
+/* The number in the tray, so the row and the tray say the same thing. */
 .mob-beat-row.in-cut .mob-beat-add {
-  color: var(--gold);
-  font-weight: 700;
+  color: var(--text);
+  border-color: var(--line);
+  font-weight: 600;
 }
 
 /* ── Editor chrome: ribbon, tabs, bottom bar ─────────────────────────
@@ -3184,6 +3198,33 @@ main {
   min-width: 3px;
   background: var(--line);
   border-radius: 1px;
+}
+
+/* Ribbon layers: beat starts as hairlines, the cut as a 3px bottom rule. Both
+   are paint only, so neither needs a target. At 125 beats on a feature the
+   ticks sit about 3px apart and read as texture, which is what an overview is
+   for: the rows are the navigation, and nothing here is tappable. */
+.mob-ov-ticks {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.mob-ov-tick {
+  position: absolute;
+  top: 7px;
+  bottom: 7px;
+  width: 1px;
+  background: var(--line-soft);
+}
+
+.player-card .mob-ov-seg {
+  position: absolute;
+  bottom: 0;
+  height: 3px;
+  min-width: 2px;
+  background: var(--accent);
 }
 
 .mob-overview-head {

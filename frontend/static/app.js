@@ -156,6 +156,7 @@ function renderCutTray() {
   // Removing a range in the tray must untick its lines in the panel.
   if (typeof markLinesInCut === "function") markLinesInCut();
   if (typeof markBeatsInCut === "function") markBeatsInCut();
+  if (typeof paintOverviewTicks === "function") paintOverviewTicks();
   // The tray IS the export when it is non-empty, so the summary tag and the
   // button label have to re-derive the moment it changes.
   if (typeof _mobRender === "function") _mobRender();
@@ -2211,7 +2212,7 @@ function markLinesInCut() {
     }
     if (on) { rows[i].classList.add("in-cut"); } else { rows[i].classList.remove("in-cut"); }
     var add = rows[i].querySelector(".mob-line-add");
-    if (add) add.textContent = on ? "✓" : "+";
+    if (add) add.textContent = on ? String(_cutOrderFor(line.start, line.end)) : "+";
   }
 }
 
@@ -2444,6 +2445,48 @@ function _beatShowBuild(show) {
   if (el) el.style.display = show ? "" : "none";
 }
 
+
+/** Which tray position covers this span? 0 when nothing does. */
+function _cutOrderFor(start, end) {
+  for (var i = 0; i < _cutRanges.length; i++) {
+    var r = _cutRanges[i];
+    if (start < r.end - 0.01 && end > r.start + 0.01) return i + 1;
+  }
+  return 0;
+}
+
+/** Ribbon: beat starts as hairlines, the cut as a bottom rule. Overview only,
+ *  never a control, so nothing here needs a 44px target. Redrawn from state on
+ *  every beat load and every tray change rather than incrementally, because two
+ *  writers keeping one paint in step is how a ribbon starts lying. */
+function paintOverviewTicks() {
+  var md = (typeof state !== "undefined" && state.mediaDuration) || 0;
+  if (!(md > 0)) return;
+  var beats = document.getElementById("mob-ov-beats");
+  if (beats) {
+    var html = "";
+    if (_beats && _beats.length) {
+      for (var i = 0; i < _beats.length; i++) {
+        var pct = (_beats[i].start / md) * 100;
+        if (pct < 0 || pct > 100) continue;
+        html += '<span class="mob-ov-tick" style="left:' + pct.toFixed(3) + '%"></span>';
+      }
+    }
+    beats.innerHTML = html;
+  }
+  var cut = document.getElementById("mob-ov-cut");
+  if (cut) {
+    var seg = "";
+    for (var j = 0; j < _cutRanges.length; j++) {
+      var r = _cutRanges[j];
+      var left = (r.start / md) * 100;
+      var width = ((r.end - r.start) / md) * 100;
+      seg += '<span class="mob-ov-seg" style="left:' + left.toFixed(3) +
+             '%;width:' + Math.max(width, 0.25).toFixed(3) + '%"></span>';
+    }
+    cut.innerHTML = seg;
+  }
+}
 /** Beat length as a label: seconds under a minute, m:ss above it. */
 function _beatDur(seconds) {
   var n = Math.round(seconds);
@@ -2483,6 +2526,18 @@ function _renderBeats(data) {
       img.src = "api/frame/" + _beatsMediaId + "?t=" + (b.thumb || b.start);
       btn.appendChild(img);
 
+      // Two lines, same shape as a dialogue row: the thing you read first, then
+      // the numbers that say where and how long. The quote carries the weight
+      // because it is what makes one beat feel like a scene and another like a
+      // transition; a timecode never did that.
+      var body = document.createElement("span");
+      body.className = "mob-beat-body";
+
+      var quote = document.createElement("span");
+      quote.className = b.line ? "mob-beat-quote" : "mob-beat-quote is-empty";
+      quote.textContent = b.line ? "\u201C" + b.line + "\u201D" : "No dialogue in this beat";
+      body.appendChild(quote);
+
       var meta = document.createElement("span");
       meta.className = "mob-beat-meta";
       var tc = document.createElement("span");
@@ -2493,14 +2548,9 @@ function _renderBeats(data) {
       dur.textContent = _beatDur(b.end - b.start);
       meta.appendChild(tc);
       meta.appendChild(dur);
-      btn.appendChild(meta);
+      body.appendChild(meta);
 
-      if (b.line) {
-        var line = document.createElement("span");
-        line.className = "mob-beat-line";
-        line.textContent = "“" + b.line + "”";
-        btn.appendChild(line);
-      }
+      btn.appendChild(body);
       btn.addEventListener("click", function() { tapBeat(idx); });
 
       var add = document.createElement("button");
@@ -2520,6 +2570,7 @@ function _renderBeats(data) {
     })(i);
   }
   markBeatsInCut();
+  paintOverviewTicks();
 }
 
 /** Tap: seek to the beat and mark both edges, so "+ Add current range" and the
@@ -2579,7 +2630,9 @@ function markBeatsInCut() {
     }
     rows[i].classList.toggle("in-cut", on);
     var add = rows[i].querySelector(".mob-beat-add");
-    if (add) add.textContent = on ? "✓" : "+";
+    // The tray position, not a tick: "which range is this?" is the question a
+    // second tap actually asks, and the tray answers it by position.
+    if (add) add.textContent = on ? String(_cutOrderFor(b.start, b.end)) : "+";
   }
 }
 

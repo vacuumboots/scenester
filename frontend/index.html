@@ -13,7 +13,7 @@
   <link rel="apple-touch-icon" href="static/trans.png">
   <link rel="manifest" href="manifest.json">
   <title>Scenester</title>
-  <link rel="stylesheet" href="static/style.css?v=110">
+  <link rel="stylesheet" href="static/style.css?v=111">
 </head>
 <body>
 
@@ -186,7 +186,12 @@
       <!-- Ribbon: the whole film at 20px, selection filled, playhead marked.
            Display only; it rides with the player so the overview is always
            visible while the trim panel scrolls. -->
+      <!-- The whole film in 20px: beat starts as hairlines, the cut as a
+           bottom rule, the selection as a dim band, the playhead as the one
+           accent-coloured mark. Overview only; the rows are the navigation. -->
       <div class="mob-overview" id="mob-overview">
+        <div class="mob-ov-ticks" id="mob-ov-beats"></div>
+        <div class="mob-ov-ticks" id="mob-ov-cut"></div>
         <div class="mob-overview-fill" id="mob-overview-fill"></div>
         <div class="mob-overview-head" id="mob-overview-head"></div>
       </div>
@@ -512,8 +517,8 @@
   </div>
 </div>
 
-<script src="static/app.js?v=99"></script>
-<script src="static/mobile.js?v=89"></script>
+<script src="static/app.js?v=100"></script>
+<script src="static/mobile.js?v=90"></script>
 <script>
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("sw.js");
