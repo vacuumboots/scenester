@@ -3390,14 +3390,6 @@ main {
   }
 }
 
-/* A sticky bar sticks to the scroll viewport, and main's own 16px bottom padding
-   put that edge 16px above the screen, leaving the bar floating. The editor owns
-   the bottom of the page while it is open. */
-@media (max-width: 768px) {
-  main:has(#detail-view[style*="block"]) {
-    padding-bottom: 0;
-  }
-}
 
 /* ── Editor chrome budget (measured, not guessed) ─────────────────────
    At 390x844 the pinned player (281), the bar (175) and the app header (57)
@@ -3429,7 +3421,20 @@ main {
 }
 
 @media (max-width: 768px) {
+  /* Sticky insets resolve against the scrollport, and main's 16px padding was
+     pushing the pinned player down by that much (measured: top:57 pinned the
+     card 73px under the header). The editor takes the page edge to edge
+     instead, so top:0 is exactly the header's bottom edge. */
+  main:has(#detail-view[style*="block"]) {
+    padding-top: 0;
+    padding-bottom: 0;
+  }
+
   .player-card {
-    top: 57px; /* header height: 56 + its 1px border */
+    top: 0;
+  }
+
+  .detail-header {
+    padding-top: 10px;
   }
 }
