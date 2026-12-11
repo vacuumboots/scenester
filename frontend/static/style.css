@@ -3011,11 +3011,17 @@ main {
 }
 
 .mob-line-row.in-cut .mob-line-btn {
-  background: rgba(232, 234, 236, 0.10);
+  background: var(--raised);
 }
 
-.mob-line-row.in-cut .mob-line-add {
-  color: var(--gold);
+/* In the cut, the row's button is a toggle showing the tray position, so it
+   reads as pressed: a filled chip rather than a plus that happened to change
+   colour. Tapping it removes that range. */
+.mob-line-row.in-cut .mob-line-add,
+.mob-beat-row.in-cut .mob-beat-add {
+  color: var(--text);
+  background: var(--raised-2);
+  border: 1px solid var(--line);
   font-weight: 700;
 }
 
@@ -3240,13 +3246,6 @@ main {
 
 .mob-beat-row.in-cut .mob-beat-btn {
   background: var(--raised);
-}
-
-/* The number in the tray, so the row and the tray say the same thing. */
-.mob-beat-row.in-cut .mob-beat-add {
-  color: var(--text);
-  border-color: var(--line);
-  font-weight: 600;
 }
 
 /* ── Editor chrome: ribbon, tabs, bottom bar ─────────────────────────

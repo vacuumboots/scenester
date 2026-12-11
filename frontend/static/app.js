@@ -2045,7 +2045,9 @@ function _renderLineList() {
       add.textContent = "+";
       add.addEventListener("click", function(e) {
         if (e) { e.stopPropagation(); e.preventDefault(); }
-        addLineToCut(fullIdx);
+        var line = _captionLines[fullIdx];
+        if (!line) return;
+        toggleRangeInCut(line.start, line.end, function() { addLineToCut(fullIdx); });
       });
 
       row.appendChild(btn);
@@ -2154,6 +2156,26 @@ function _renderLinesAction() {
 }
 
 /** Add one line to the cut, merging it into any range it touches. */
+/** The per-row "+" is a toggle once the row is in the cut. The number it shows is
+ *  the range it removes, so deselecting never means scrolling down to the tray to
+ *  find that range's cross. A range that merged several lines reports the same
+ *  number on each covered row, and removing any of them removes the whole range:
+ *  the number you see is the thing that goes. */
+function toggleRangeInCut(start, end, add) {
+  var order = _cutOrderFor(start, end);
+  if (order > 0) {
+    removeCutRange(order - 1);
+    if (dom && dom.clipStatus) {
+      dom.clipStatus.textContent = _cutRanges.length
+        ? "Cut: " + _cutRanges.length + " range" + (_cutRanges.length === 1 ? "" : "s")
+          + " · " + cutTotalSeconds().toFixed(1) + "s"
+        : "Cut cleared";
+    }
+    return;
+  }
+  if (add) add();
+}
+
 function addLineToCut(idx) {
   var line = _captionLines[idx];
   if (!line) return;
@@ -2221,7 +2243,14 @@ function markLinesInCut() {
     }
     if (on) { rows[i].classList.add("in-cut"); } else { rows[i].classList.remove("in-cut"); }
     var add = rows[i].querySelector(".mob-line-add");
-    if (add) add.textContent = on ? String(_cutOrderFor(line.start, line.end)) : "+";
+    if (add) {
+      var order = on ? _cutOrderFor(line.start, line.end) : 0;
+      add.textContent = on ? String(order) : "+";
+      add.setAttribute("aria-pressed", on ? "true" : "false");
+      add.setAttribute("aria-label", on
+        ? "Remove range " + order + " from the cut"
+        : "Add this line to the cut");
+    }
   }
 }
 
@@ -2716,7 +2745,9 @@ function _renderBeats(data) {
       add.textContent = "+";
       add.addEventListener("click", function(e) {
         if (e) { e.stopPropagation(); e.preventDefault(); }
-        addBeatToCut(idx);
+        var b = _beats[idx];
+        if (!b) return;
+        toggleRangeInCut(b.start, b.end, function() { addBeatToCut(idx); });
       });
 
       row.appendChild(btn);
@@ -2787,8 +2818,16 @@ function markBeatsInCut() {
     rows[i].classList.toggle("in-cut", on);
     var add = rows[i].querySelector(".mob-beat-add");
     // The tray position, not a tick: "which range is this?" is the question a
-    // second tap actually asks, and the tray answers it by position.
-    if (add) add.textContent = on ? String(_cutOrderFor(b.start, b.end)) : "+";
+    // second tap actually asks, and the tray answers it by position. The number
+    // is also the button's label, because tapping it removes that range.
+    if (add) {
+      var order = on ? _cutOrderFor(b.start, b.end) : 0;
+      add.textContent = on ? String(order) : "+";
+      add.setAttribute("aria-pressed", on ? "true" : "false");
+      add.setAttribute("aria-label", on
+        ? "Remove range " + order + " from the cut"
+        : "Add this beat to the cut");
+    }
   }
 }
 
