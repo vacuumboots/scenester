@@ -18,10 +18,12 @@ different, or where the brief's own instruction collides with the existing code:
 |---|---|---|---|
 | 1 | Accent: "one dominant saturated colour per film, taken from its poster" | **Dropped, on the owner's call (2026-12-10). The chrome carries one value, not one hue per film.** | This removes four other decisions at once: no sampler, no accent cache, no added field on `/api/library`, and no muddy-sample fallback. A poster is now the only colour on screen. Section 4 covers what replaced it, including the trap it exposed. |
 | 2 | "Timeline bar with beat tick marks, earlier clips as marks, selection filled" plus "any bar is overview only" (skill) | Ribbon is **display and tap-to-seek**, with a 44 px tall invisible hit area around a 20 px visible band | Raw beats are about 240 cuts per 10 min; ticks that dense are not tappable. Seeks land on the nearest beat rather than the exact pixel, so a mis-tap never demands precise motor control. |
-| 3 | Three caption presets: Plain, Bold outline, Box | **This needs one backend change.** `caption_style` gains `plain` (see section 9) | The backend `Literal` is `outline|box`, and the value is concatenated into the output filename. "Plain" cannot be expressed by the existing two, so either the preview lies or the enum grows. Flagging rather than smuggling it in. |
+| 3 | Three caption presets: Plain, Bold outline, Box | **Two: Bold outline and Box. Plain dropped** (owner, 2026-12-10; section 9) | The backend `Literal` is `outline|box` and the value is concatenated into the output filename, so a preset with no value behind it renders something the preview did not show. Dropping the preset is cheaper than lying about it. |
 | 4 | "lazy-load posters over a dominant-colour placeholder" | Placeholder is `raised-2` on first visit; once a poster decodes, its accent is cached in `localStorage` and used as the placeholder next time | A dominant colour is not known before the image loads. Reading it server-side is decision 1 again. This costs nothing and converges to the intended look after one visit. |
 | 5 | Screenshots "at 360, 390, 412, 768 and 1280 widths with the existing screenshot script" | The existing script shoots named states at one size. Add `scripts/shoot_widths.py` (same CDP driver) that sweeps the five widths | Cheaper than bending `shoot_screenshots.py`, which also produces the committed README imagery and has to stay stable. |
 | 6 | "Replace the three-way All / With beats / No beats bar with filter chips" | Chips, but `_beatFilter` stays a state machine with the **same three values** (`all|ready|none`) | The values are load-bearing: `localStorage` key `scenester.beatFilter`, and `=== "ready"` positive tests that exist to survive `undefined` on first paint. A new filter (say "Cut before") would be a fourth value, not a replacement. |
+| 7 | Grid: "three columns on phones, 2:3 posters" | **Two columns.** Owner's call, 2026-12-10. | Three 114 px posters per row shrinks the title to about nine characters a line. Two at 174 px keeps a title legible, which is the point of the grid. |
+| 8 | "An A to Z rail on the right edge when sorted by title" | **Dropped.** | Twenty-six letters in ~340 px is a 10 px target that has to be dragged to hit. Precision drags and tiny targets are the two things this app's owner cannot use, so the rail is decoration with an interaction cost. Title sort plus a search field one tap away does the same job with zero precision. If it ever comes back it needs 44 px targets, which means about a third of the screen. |
 
 Everything else in the brief is taken as written.
 
@@ -151,40 +153,43 @@ in both the spaced and unspaced forms, because `rgba(196, 150, 59,` and
 
 ## 5. Wireframes: library at 390 px
 
-Content width 358 (16 px gutters). Three poster columns: `(358 - 2*8) / 3 = 114`,
-posters 114×171 at 2:3.
+Content width 358 (16 px gutters). Two poster columns: `(358 - 10) / 2 = 174`,
+posters 174×261 at 2:3.
 
 ```
-+----------------------------------------------+
-| Scenester      +------------------+  +----+  |  56 px, scrolls away down,
-|  Bricolage     | Search titles  ~ |  | [] |  |  returns going up.
-|  15 px         +------------------+  +----+  |  wordmark is one colour.
-+----------------------------------------------+
-| [beats] [1980s x] [cut before] [long]        |  chip row, sideways scroll,
-|                                              |  only when a filter is on.
-+----------------------------------------------+
-| Recently opened                              |  --t-micro, dim
-| +------+ +------+ +------+                   |
-| |      | |      | |      |                   |  114x171, no border,
-| +------+ +------+ +------+                   |  no shadow, 2 px radius.
-|                                              |
-| 2,106 films                                  |
-+----------------------------------------------+
-| +------+ +------+ +------+              |    |
-| | ::   | |      | |  >   |              |    |  ::  beats indexed badge
-| |      | |      | |      |              |    |  >   scanning, pulsing %
-| |######| |      | |      |              |    |  ### cut here before
-| +------+ +------+ +------+              |    |  |   A-Z rail, right edge,
-| Joan of  Mother   La Flor               |    |      only when sorted by title
-| 1928,    2009,    2018,                 |    |
-| 1h 50m   2h 11m   14h 03m               |    |
-| +------+ +------+ +------+              |    |
-| |      | |      | |      |              |    |
-| +------+ +------+ +------+              |    |
-| Axolotl  Bottle   Mother                |    |
-| 2021,    1996,    2009,                 |    |
-| 1h 22m   1h 38m   2h 11m                |    |
-+----------------------------------------------+
++--------------------------------------------+
+| Scenester  +--------------------+  +----+  |  57 px: one row, and the only
+|            | Search titles   ~  |  | [] |  |  header there is. Wordmark is
+|            +--------------------+  +----+  |  15 px, one colour.
++--------------------------------------------+
+| [Newest first x]  [With beats x]           |  chip row: only while a filter
++--------------------------------------------+  is on, so it costs nothing.
+| Recently opened                            |
+| +--------+ +--------+                      |
+| |        | |        |                      |  174x261, no card fill, no
+| +--------+ +--------+                      |  border, no shadow, 2 px radius
+|  Mother     La Flor                        |
+|                                            |
+| 2,106 films                                |
++--------------------------------------------+
+| +--------+ +--------+                      |
+| | (o)    | |  37%   |                      |  (o)  beat index ready
+| |        | |        |                      |  37%  scanning, pulsing
+| +--------+ +--------+                      |
+| Joan of    The Sleeping                    |
+| Arc        Flower                          |
+| 1928,      1987,                           |
+| 1h 50m     2h 07m                          |
+| +--------+ +--------+                      |
+| |        | |        |                      |
+| +--------+ +--------+                      |
+| Axolotl    Bottle                          |
+| Wooper      Rocket                         |
+| Loopers    1996,                           |
+| Lair       1h 38m                          |
+| 2021,                                      |
+| 1h 22m                                     |
++--------------------------------------------+
 ```
 
 Title handling: `(1987)` is parsed out of the string and rendered as the first
@@ -327,17 +332,39 @@ selected state to `--accent`, hover to `--line`), never by one blanket replace.
 Verification: the tokens resolve at all five widths, and no `var()` silently
 falls back to an undefined custom property.
 
-**Phase 2: library header and grid**
-`index.html` header block, `.results-header`, `.grid`; `app.js` `renderLibrary`,
-`setSearchMode`, `setBeatFilter`, a new `parseTitle`, the sort and filter sheet,
-the A-Z rail, the continue row, `content-visibility`.
+**Phase 2: library header and grid. Shipped.**
 
-Risk: `renderLibrary` rebuilds all 2,106 cards on every keystroke.
-`content-visibility` plus a decorative `min-height` is the mitigation, not a
-virtualiser rewrite.
+Shipped: one 57 px header row (wordmark, search with the mode switch inside the
+field, one button), a sort and filter sheet holding the seven orders and the
+three beat states, a chip row that shows only active filters, a two-column grid
+of posters with no card chrome, `parseTitle` moving the year into the meta line
+and a real ` - tail` onto its own dim line, a recently-opened row of three, and
+`content-visibility` plus a fixed intrinsic size on 2,106 cards.
 
-Verification: 2,106 cards still paint, the filter state survives a reload, and
-the `localStorage` key still reads `scenester.beatFilter`.
+Three things this phase exposed, all fixed:
+
+- **`[hidden]` loses to author `display`.** `display: flex` on the chip row and
+  the sheet scrim beat the UA stylesheet's `[hidden]` rule, so the chip row
+  occupied 9 px of header and the scrim stayed painted over the app after the
+  sheet closed. One `[hidden] { display: none !important }` covers the class.
+- **`repeat(2, 1fr)` will not shrink below min-content.** A card holds a nowrap
+  tail line, so each column rendered 405 px inside a 390 px viewport and the
+  second poster sat off screen. `minmax(0, 1fr)` is the fix.
+- **The header and the grid were 4 px apart.** `main` used `100% - 32px` wide
+  with 20 px padding (content at 36 px) and 12 px on phones, while the header
+  used its own number. Both are 16 px now, so the wordmark's left edge sits on
+  the first poster's left edge.
+
+Verification, run rather than inferred: the container suite is 173 passing;
+`scripts/probe-phase2.py` over CDP reports 2,106 cards in 2 equal columns, a
+57 px header, wordmark and grid both at x=16, no `<select>` and no mode bar left
+in the header, "With beats" returning the 19 films the beta lane has indexed with
+`localStorage["scenester.beatFilter"]` still the key, the sheet opening and
+closing, and **zero exceptions**.
+
+Note on the review lane: `scenester-beta` has its own `/data`, so its beat
+indexes and thumbnail cache were copied across from the live app to make "With
+beats" and the poster dots mean something there.
 
 **Phase 3: editor layout and bottom bar**
 `index.html` `.detail-view`, `.player-card`, `.clip-editor`, `.mob-sheet`;
@@ -377,28 +404,20 @@ stutter.
 
 ---
 
-## 9. One open question: needs a yes or no
+## 9. Caption presets: resolved
 
-`caption_style` is `Literal["outline", "box"]` and the value is concatenated
-into the output filename. The brief's three presets are Plain, Bold outline and
-Box. Mapping:
+**Decided 2026-12-10: Plain is dropped.** Phase 4 ships two presets, **Bold
+outline** (the existing `outline`) and **Box** (the existing `box`). No backend
+change, no new enum value, no new segment in the clip cache key.
 
-- **Box** to `box` (existing, `BorderStyle=3`)
-- **Bold outline** to `outline` (existing), with the outline width bumped
-- **Plain** has **no existing value**. It needs `BorderStyle=1` with
-  `Outline=0, Shadow=0`.
-
-Two ways to get there:
-
-1. **Add `plain` to the enum**, plus `-plain` in `_clip_variant`, an ASS branch
-   and one test. Honest: what the preview shows is what burns. Touches the
-   backend.
-2. **Ship two presets** (Bold outline, Box) and drop Plain. No backend change.
-
-The brief says keep APIs unchanged unless an item says otherwise, and this item
-implicitly does. I recommend **(1)**, one small backend change, because a "Plain"
-preset that silently renders an outline is a lie in the UI. It is the owner's
-call and small enough to be worth stopping for.
+The reason Plain was on the table is worth keeping, because it is the same
+question any future preset raises: `caption_style` is
+`Literal["outline", "box"]` and the value is concatenated into the output
+filename, so a preset with no backend value behind it would render something
+other than what the preview shows. Dropping it costs a preset and buys honesty.
+If a Plain burn is ever wanted, it is `BorderStyle=1` with `Outline=0, Shadow=0`
+plus a `-plain` segment in `_clip_variant()`; that is a small, well-understood
+change, not a redesign.
 
 ---
 
