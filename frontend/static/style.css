@@ -831,43 +831,12 @@ main {
   font-weight: 600;
 }
 
-/* ── Alphabet rail ────────────────────────────────────────────────── */
-
-/* The rail hugs the right edge, so the grid gives up that strip while it is
-   showing. Without this the letters paint on top of the second column. */
-body.rail-on main {
-  padding-right: 34px;
-}
-
-.az-rail {
-  position: fixed;
-  right: 2px;
-  top: 50%;
-  transform: translateY(-50%);
-  z-index: 90;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  padding: 6px 0;
-}
-
-.az-letter {
-  width: 20px;
-  padding: 1px 0;
-  font-family: var(--font-sans);
-  font-size: 10px;
-  font-weight: 600;
-  line-height: 1.35;
-  color: var(--text-dim);
-  background: none;
-  border: 0;
-  text-align: center;
-  cursor: pointer;
-}
-
-.az-letter:active {
-  color: var(--accent);
-}
+/* ── Alphabet rail: removed ─────────────────────────────────────────
+   It was in the brief and it does not survive this app's constraint. Twenty-six
+   letters in ~340px is a 10px target you have to drag to be accurate, and the
+   owner has limited fine motor control: precision drags and tiny targets are
+   the two things the UI is supposed to avoid. Sort by title plus a search field
+   always one tap away covers the same job with zero precision. */
 
 /* Beat-index state, pinned to the thumbnail corner: a mark once a film is
    indexed, a live percentage (or "queued") while a server-side scan runs. The

@@ -606,7 +606,6 @@ function renderLibrary(filterText) {
       if (sub) sub.textContent = "Add media to your Plex library and it will show up here.";
     }
     _renderChips();
-    _renderRail([]);
     return;
   }
 
@@ -615,7 +614,6 @@ function renderLibrary(filterText) {
   // Cards are rebuilt wholesale, so their beat marks have to be re-applied.
   paintBeatBadges();
   _renderChips();
-  _renderRail(filtered);
 }
 
 // A title can arrive as "(1987) The Sleeping Flower - https://archive.org/…".
@@ -674,10 +672,6 @@ function renderCard(item) {
   }
 
   var mid = item.media_id;
-  // A letter bucket for the alphabet rail. Anything that is not A-Z collects
-  // under "#", so every card is reachable from some rail letter.
-  var initial = (title.charAt(0) || "#").toUpperCase();
-  if (!/[A-Z]/.test(initial)) initial = "#";
 
   var thumbHtml = item.thumb
     ? '<img class="card-thumb" src="api/thumb/' + mid + '" alt="" loading="lazy"' +
@@ -685,8 +679,7 @@ function renderCard(item) {
     : "";
 
   return (
-    '<div class="card" onclick="selectItem(' + mid + ')" data-id="' + mid + '"' +
-      ' data-letter="' + initial + '">' +
+    '<div class="card" onclick="selectItem(' + mid + ')" data-id="' + mid + '">' +
       '<div class="card-poster">' + thumbHtml + '</div>' +
       '<div class="card-name">' + escHtml(title) + '</div>' +
       (tail ? '<div class="card-tail">' + escHtml(tail) + '</div>' : '') +
@@ -2626,47 +2619,6 @@ function _renderChips() {
   }).join("");
 }
 
-// Letters are read off the rendered cards, so the rail can never disagree with
-// the order on screen. Under 40 cards a rail costs more than it saves, and on a
-// wide screen the grid already shows everything at once.
-function _renderRail(items) {
-  var rail = document.getElementById("az-rail");
-  if (!rail) return;
-  var wanted = currentSort === "title" && items && items.length >= 40 &&
-               window.innerWidth <= 900 && !!dom.libraryGrid;
-  if (!wanted) {
-    rail.hidden = true;
-    rail.innerHTML = "";
-    document.body.classList.remove("rail-on");
-    return;
-  }
-  var cards = dom.libraryGrid.querySelectorAll(".card[data-letter]");
-  var seen = {};
-  var letters = [];
-  for (var i = 0; i < cards.length; i++) {
-    var L = cards[i].getAttribute("data-letter");
-    if (!seen[L]) {
-      seen[L] = true;
-      letters.push(L);
-    }
-  }
-  rail.hidden = false;
-  // The rail hugs the right edge, so the grid has to give up that strip or the
-  // letters paint on top of the second column of posters.
-  document.body.classList.add("rail-on");
-  rail.innerHTML = letters.map(function (L) {
-    return '<button type="button" class="az-letter" data-l="' + L + '"' +
-      ' aria-label="Jump to ' + L + '">' + L + '</button>';
-  }).join("");
-}
-
-function jumpToLetter(L) {
-  var card = dom.libraryGrid
-    ? dom.libraryGrid.querySelector('.card[data-letter="' + L + '"]')
-    : null;
-  if (card) card.scrollIntoView({ block: "start", behavior: "smooth" });
-}
-
 var _RECENT_KEY = "scenester.recent";
 
 function _readRecent() {
@@ -3176,16 +3128,6 @@ function init() {
 
   // Sort and the beat filter share one sheet now; the header only opens it.
   _paintSortChips();
-
-  // The rail's letters are rebuilt on every render, so one delegated listener
-  // beats re-binding 26 of them.
-  var rail = document.getElementById("az-rail");
-  if (rail) {
-    rail.addEventListener("click", function(e) {
-      var btn = e.target.closest(".az-letter");
-      if (btn) jumpToLetter(btn.getAttribute("data-l"));
-    });
-  }
 
   document.addEventListener("keydown", function(e) {
     if (e.key === "Escape") closeLibrarySheet();
