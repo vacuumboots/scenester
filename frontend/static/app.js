@@ -2487,11 +2487,12 @@ function paintOverviewTicks() {
     cut.innerHTML = seg;
   }
 }
-/** Beat length as a label: seconds under a minute, m:ss above it. */
+/** Beat length with its unit, never a bare m:ss. Beside a timecode, "2:28" is
+ *  ambiguous about whether it is the end or the length; "2m 28s" is not. */
 function _beatDur(seconds) {
   var n = Math.round(seconds);
   if (n < 60) return n + "s";
-  return Math.floor(n / 60) + ":" + String(n % 60).padStart(2, "0");
+  return Math.floor(n / 60) + "m " + (n % 60) + "s";
 }
 
 function _renderBeats(data) {
@@ -2535,7 +2536,7 @@ function _renderBeats(data) {
 
       var quote = document.createElement("span");
       quote.className = b.line ? "mob-beat-quote" : "mob-beat-quote is-empty";
-      quote.textContent = b.line ? "\u201C" + b.line + "\u201D" : "No dialogue in this beat";
+      quote.textContent = b.line ? "\u201C" + b.line + "\u201D" : "No dialogue";
       body.appendChild(quote);
 
       var meta = document.createElement("span");
