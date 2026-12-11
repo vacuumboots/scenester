@@ -40,6 +40,7 @@
   --raised:   #232528;   /* 12.7:1 against --text */
   --raised-2: #2B2E31;
   --line:     #6A6E73;   /* 3.3:1 on ground, 3.0:1 on raised */
+  --line-soft: #34383C;  /* dividers and card edges: decorative, so no 3:1 */
   --text:     #E8EAEC;   /* 14.1:1 on ground */
   --text-dim: #9BA1A6;   /* 6.5:1 on ground, 5.2:1 on raised-2 */
 
@@ -62,7 +63,7 @@
      each call site gets re-assigned by meaning as its component is rebuilt. */
   --bg:           var(--ground);
   --panel:        var(--raised);
-  --border:       var(--line);
+  --border:       var(--line-soft);
   --border-hover: var(--text-dim);
   --gold:         var(--accent);
   --gold-dim:     var(--text-dim);
@@ -225,8 +226,8 @@ body {
   font-size: 15px;
   color: var(--text);
   background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: 8px;
+  border: 1px solid var(--line);   /* a field's edge must be perceivable */
+  border-radius: var(--radius);
 }
 
 .gate-input:focus {
@@ -363,7 +364,7 @@ header h1 {
   width: 100%;
   padding: 9px 14px;
   background: var(--bg);
-  border: 1px solid var(--border);
+  border: 1px solid var(--line);
   border-radius: var(--radius-sm);
   color: var(--text);
   font-size: 14px;
@@ -372,17 +373,17 @@ header h1 {
 }
 
 .search-row input:focus {
-  border-color: var(--gold-dim);
+  border-color: var(--accent);
 }
 
 .search-row input::placeholder {
-  color: var(--text-muted);
+  color: var(--text-dim);
 }
 
 .search-row select {
   padding: 9px 12px;
   background: var(--bg);
-  border: 1px solid var(--border);
+  border: 1px solid var(--line);
   border-radius: var(--radius-sm);
   color: var(--text);
   font-size: 12px;
@@ -395,7 +396,7 @@ header h1 {
 }
 
 .search-row select:focus {
-  border-color: var(--gold-dim);
+  border-color: var(--accent);
 }
 
 .search-row select option {
@@ -1309,9 +1310,12 @@ main {
   align-items: center;
   gap: 2px;
   padding: 3px;
-  background: #1e1e1e;
-  border: 1px solid #3a3a3a;
-  border-radius: 9px;
+  background: var(--raised);
+  /* No visible track edge: a bordered track inside a bordered header is the
+     nested-box look the brief is trying to get rid of. The selected segment
+     carries the only edge. */
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
 }
 
 .seg-btn {
@@ -1319,7 +1323,7 @@ main {
   padding: 0 14px;
   font-size: 13px;
   border: none;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text-dim);
   cursor: pointer;
@@ -1948,9 +1952,9 @@ main {
   padding: 0 12px;
   font-size: 14px;
   color: var(--text);
-  background: #1e1e1e;
-  border: 1px solid #3a3a3a;
-  border-radius: 8px;
+  background: var(--ground);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
   outline: none;
   -webkit-tap-highlight-color: transparent;
 }
