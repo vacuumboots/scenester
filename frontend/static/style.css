@@ -3383,3 +3383,12 @@ main {
     margin: 14px calc(-1 * clamp(18px, 2vw, 34px)) -20px;
   }
 }
+
+/* A sticky bar sticks to the scroll viewport, and main's own 16px bottom padding
+   put that edge 16px above the screen, leaving the bar floating. The editor owns
+   the bottom of the page while it is open. */
+@media (max-width: 768px) {
+  main:has(#detail-view[style*="block"]) {
+    padding-bottom: 0;
+  }
+}
