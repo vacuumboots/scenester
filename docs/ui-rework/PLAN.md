@@ -375,6 +375,12 @@ and Lines are tabs inside that pinned head, so the panel scrolls beneath a fixed
 instrument head; and a sticky bottom bar holds IN and OUT (which are now the mark
 buttons), the four nudges, the unpins, Loop and one 56px Export.
 
+Above those, on the owner's call: **the centred Set Start / Set End pair is
+back**, 56px each, with Unset Start / Unset End as small centred pills
+underneath and shown only for an edge that is actually pinned. The bar's IN and
+OUT went the other way and are now readouts, so there is exactly one control
+that sets, one that unsets, and one that states the range.
+
 Four things the build changed, all measured rather than argued:
 
 - **The design as drawn left the panel 45px.** At 390x844 the pinned player (281),
@@ -391,6 +397,12 @@ Four things the build changed, all measured rather than argued:
 - **Three gutters became one.** main's padding plus the sheet's own put panel
   content at 32px while the header, player and tabs sat at 16. Measured after:
   header text, tabs, panel content, IN cell and the export button all at 16.
+
+A third deviation, on request: the wireframe had IN and OUT as the mark buttons,
+which removed a pair the owner actually used. Reverted, and placement was the
+whole problem the first time: above the list the pair sat under the frame snaps
+and the cut tray, so pinning an edge pushed it below the fixed bar. Order is now
+playhead, set/unset, the panel, then snaps and tray.
 
 Two deviations from the wireframe, both for the 44px rule:
 
