@@ -2053,12 +2053,15 @@ main {
   justify-content: flex-start;
 }
 
+/* Wraps rather than truncates. A summary that reads "Captions, bottom, ..." is
+   exactly as uninformative as the sheet it replaced, so this row is allowed two
+   lines instead of an ellipsis. */
 .opt-summary {
   font-weight: 500;
   color: var(--text-dim);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  line-height: 1.35;
+  white-space: normal;
+  padding: 2px 0;
 }
 
 #mob-options[open] > summary .opt-summary {
