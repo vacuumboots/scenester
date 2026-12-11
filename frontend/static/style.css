@@ -1713,11 +1713,11 @@ main {
 .mob-playhead {
   display: flex;
   align-items: baseline;
-  justify-content: center;
+  justify-content: flex-start;
   gap: 8px;
   font-size: 12px;
   color: var(--text-dim);
-  padding-bottom: 4px;
+  padding-bottom: 0;
 }
 
 .mob-playhead-label {
@@ -1725,10 +1725,11 @@ main {
 }
 
 .mob-playhead-value {
-  font-family: var(--font-mono);
-  color: var(--gold);
+  font-family: var(--font-sans);
+  color: var(--text);
   font-weight: 600;
-  font-size: 17px;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
 }
 
 /* ── Readout row: skip buttons flank start / dur / end ──────────────── */
@@ -1753,14 +1754,19 @@ main {
 .mob-skip-btn {
   min-width: 44px;
   min-height: 44px;
-  background: #222;
-  color: var(--gold);
-  border: 1px solid var(--border);
-  border-radius: 8px;
+  background: var(--raised-2);
+  color: var(--text-dim);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-sm);
   font-size: 15px;
   line-height: 1;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
+}
+
+.mob-skip-btn:active {
+  color: var(--text);
+  border-color: var(--line);
 }
 
 .mob-skip-btn:active {
@@ -3390,5 +3396,40 @@ main {
 @media (max-width: 768px) {
   main:has(#detail-view[style*="block"]) {
     padding-bottom: 0;
+  }
+}
+
+/* ── Editor chrome budget (measured, not guessed) ─────────────────────
+   At 390x844 the pinned player (281), the bar (175) and the app header (57)
+   left the tab panel 45px of visible space, which defeats the point of the
+   tabs. Three changes buy it back: the film-strip chip scrolls instead of
+   riding in the pinned card, the playhead readout and its skips share one 44px
+   line, and the range summary is gone because the bar states the same numbers.
+
+   The player also has to pin BELOW the app header rather than at 0, or the
+   header covers the top of the picture. */
+.edit-position {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.mob-skip {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+}
+
+/* Redundant with the bar's IN/OUT/duration; kept in the DOM because the
+   selection writer targets it, hidden because two places saying the same
+   numbers is the redundancy this redesign exists to remove. */
+#range-summary {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  .player-card {
+    top: 57px; /* header height: 56 + its 1px border */
   }
 }
