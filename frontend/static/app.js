@@ -2456,7 +2456,7 @@ function _beatShowBuild(show) {
    of the viewport, and a small queue keeps three in flight. */
 var _thumbQueue = [];
 var _thumbActive = 0;
-var _THUMB_MAX = 3;
+var _THUMB_MAX = 4;  // the server extracts 2 at a time, so this is queue depth, not load
 var _thumbObserver = null;
 
 function _thumbPump() {
@@ -2491,7 +2491,7 @@ function _watchBeatThumbs() {
         _thumbQueue.push(entries[j].target);
       }
       _thumbPump();
-    }, { rootMargin: "240px 0px" });
+    }, { rootMargin: "160px 0px" });
   }
   for (var k = 0; k < imgs.length; k++) _thumbObserver.observe(imgs[k]);
 }
