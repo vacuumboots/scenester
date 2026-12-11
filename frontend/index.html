@@ -13,7 +13,7 @@
   <link rel="apple-touch-icon" href="static/trans.png">
   <link rel="manifest" href="manifest.json">
   <title>Scenester</title>
-  <link rel="stylesheet" href="static/style.css?v=108">
+  <link rel="stylesheet" href="static/style.css?v=109">
 </head>
 <body>
 
@@ -264,7 +264,21 @@
       </div>
     </div>
 
-    <!-- Unset — appears contextually when an edge is pinned (in the bottom bar) -->
+    <!-- Mark row: the explicit centred pair, which is the gesture this owner
+         reaches for. Unset sits under it and appears only for an edge that is
+         actually pinned, so an unpinned edge never offers to undo nothing. -->
+    <div class="mark-row">
+      <button class="mark-btn" id="mob-btn-start" type="button" onclick="mobMarkStart()"
+              aria-label="Set in point at the playhead">Set Start</button>
+      <button class="mark-btn" id="mob-btn-end" type="button" onclick="mobMarkEnd()"
+              aria-label="Set out point at the playhead">Set End</button>
+    </div>
+    <div class="mob-unset-buttons" id="mob-unset-row" hidden>
+      <button class="mob-unset-btn" id="mob-btn-unset-start" type="button"
+              onclick="mobUnsetStart()" style="display:none">Unset Start</button>
+      <button class="mob-unset-btn" id="mob-btn-unset-end" type="button"
+              onclick="mobUnsetEnd()" style="display:none">Unset End</button>
+    </div>
 
     <!-- Panels, one visible at a time. A tab switch is visibility only: it never
          re-renders a row, because the follow tick runs at 4 Hz and a render per
@@ -429,16 +443,14 @@
          now: tapping one pins that edge at the playhead. -->
     <div class="editor-bar" id="editor-bar">
       <div class="bar-times">
-        <button class="bar-time" id="mob-btn-start" type="button"
-                onclick="mobMarkStart()" aria-label="Set in point at the playhead">
+        <div class="bar-time">
           <span class="bar-time-label">IN</span>
           <span class="bar-time-value" id="mob-time-start">0:00</span>
-        </button>
-        <button class="bar-time" id="mob-btn-end" type="button"
-                onclick="mobMarkEnd()" aria-label="Set out point at the playhead">
+        </div>
+        <div class="bar-time">
           <span class="bar-time-label">OUT</span>
           <span class="bar-time-value" id="mob-time-end">0:00</span>
-        </button>
+        </div>
         <span class="bar-dur" id="mob-time-dur">0.0s</span>
         <button class="bar-cut" id="bar-cut" type="button" onclick="focusCutTray()" hidden>
           Cut <b id="bar-cut-n">0</b>
@@ -449,8 +461,6 @@
         <button class="bar-nudge" type="button" onclick="mobNudgeStart(-1)" aria-label="In point back one second">−1s</button>
         <button class="bar-nudge" type="button" onclick="mobNudgeEnd(1)" aria-label="Out point forward one second">+1s</button>
         <button class="bar-nudge" type="button" onclick="mobNudgeEnd(0.04)" aria-label="Out point forward one frame">+1f</button>
-        <button class="mob-unset-btn" id="mob-btn-unset-start" onclick="mobUnsetStart()" style="display:none">✕ In</button>
-        <button class="mob-unset-btn" id="mob-btn-unset-end" onclick="mobUnsetEnd()" style="display:none">✕ Out</button>
         <button class="mob-loop-btn" id="mob-btn-loop" type="button" onclick="mobLoop()">Loop</button>
       </div>
       <button class="bar-export" id="mob-btn-download" type="button" onclick="mobDownload()" disabled>Set a clip range</button>

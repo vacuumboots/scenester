@@ -567,6 +567,13 @@ function _mobRender() {
     var ue = _mobEndSet ? "" : "none";
     if (ue !== _mobLast.ue) { _mobEls.btnUnsetEnd.style.display = ue; _mobLast.ue = ue; }
   }
+  // The row goes away entirely when neither edge is pinned, so a fresh range
+  // does not leave an empty strip under the set pair.
+  var unsetRow = document.getElementById("mob-unset-row");
+  if (unsetRow) {
+    var rowShown = !!(_mobStartSet || _mobEndSet);
+    if (rowShown === unsetRow.hidden) unsetRow.hidden = !rowShown;
+  }
 
   // v=67: fine-tune is a collapsed chip in the collapse row — no auto-open
   // (the old mobile bottom-sheet default fought the collapsed design).

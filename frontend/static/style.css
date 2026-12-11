@@ -1879,8 +1879,8 @@ main {
 }
 
 @keyframes mob-mark-flash {
-  0%   { background: #242013; border-color: var(--gold); color: var(--gold); }
-  100% { background: #1e1e1e; }
+  0%   { background: var(--raised-2); border-color: var(--accent); color: var(--text); }
+  100% { background: var(--raised-2); border-color: var(--line-soft); }
 }
 
 /* ── Range summary: the resulting clip once both edges are set ──────── */
@@ -1968,25 +1968,63 @@ main {
 
 .mob-unset-buttons {
   display: flex;
-  gap: 10px;
-  margin: 8px 0 0;
+  gap: 8px;
+  margin: 0 0 4px;
 }
 
 .mob-unset-btn {
-  flex: 1;
+  flex: 1 1 0;
+  min-width: 0;
   min-height: 44px;
+  padding: 0 10px;
+  font-family: var(--font-sans);
   font-size: 13px;
-  background: #1a1a1a;
+  font-weight: 500;
+  background: none;
   color: var(--text-dim);
-  border: 1px solid #3a3a3a;
-  border-radius: 10px;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-sm);
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
 
 .mob-unset-btn:active {
-  background: #2a2a2a;
   color: var(--text);
+  border-color: var(--line);
+}
+
+/* Set pair: centred, equal, 56px. This is the control the owner actually
+   reaches for, so it gets real height rather than living in a chip row. */
+.mark-row {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  margin: 0 0 4px;
+}
+
+.mark-btn {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 56px;
+  padding: 0 12px;
+  font-family: var(--font-sans);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+  background: var(--raised-2);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mark-btn:active {
+  border-color: var(--line);
+}
+
+.mark-btn.just-marked {
+  border-color: var(--accent);
+  animation: mob-mark-flash 0.6s ease;
 }
 
 /* ── Duration presets: one segmented control ─────────────────────────── */
@@ -3235,13 +3273,10 @@ main {
   background: var(--raised-2);
   border: 1px solid var(--line-soft);
   border-radius: var(--radius-sm);
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
 }
 
-.bar-time:active {
-  border-color: var(--line);
-}
+/* A readout, not a control: the set/unset pair lives in the panel, so these
+   cells have nothing to press. */
 
 .bar-time-label {
   font-size: 10px;
@@ -3317,19 +3352,6 @@ main {
 
 .bar-nudge:active {
   border-color: var(--line);
-}
-
-.editor-bar .mob-unset-btn {
-  flex: 0 0 auto;
-  min-height: 44px;
-  margin: 0;
-  padding: 0 10px;
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--text-dim);
-  background: none;
-  border: 1px solid var(--line-soft);
-  border-radius: var(--radius-sm);
 }
 
 .editor-bar .mob-loop-btn {
