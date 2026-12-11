@@ -510,6 +510,31 @@ Verification, run rather than inferred, on `The Passion of Joan of Arc` (125 bea
   a tab switch still leaves the list node-identical with all 125 rows.
 - **Zero exceptions, zero console errors**, 173 tests passing.
 
+**The row button is a toggle. Shipped.**
+
+The per-row `+` adds a line or a beat to the cut and then shows that range's
+position in the tray. Tapping it again did nothing, so un-adding meant scrolling
+down to the tray to find the matching cross. It removes the range it names now,
+in both row types, because a beat row and a line row that disagree about which
+range they belong to would be the same bug in two places.
+
+Two decisions worth recording:
+
+- **The chip carries the tray's cross, not just the number.** A number in a
+  filled box reads as "selected", which is half the story; a toggle has to say
+  "removable" before it is tried. It reads `1✕`, and the cross is the same glyph
+  the tray's remove button uses.
+- **A merged range goes whole.** When several lines merge into one range, every
+  covered row shows that range's number, and removing any of them removes the
+  whole range. The number you see is the thing that goes, which is the only rule
+  that keeps the row and the tray saying the same sentence.
+
+Verified at 390x844 on The Passion of Joan of Arc: `+` then `1✕` on the first tap
+(range 122.1-125.2), back to `+` with the tray empty on the second, `aria-pressed`
+and the label ("Remove range 1 from the cut") tracking both states, two rows in
+one merged range both reading `1` and clearing together, the same toggle on a beat
+row, the bar's cut chip appearing and hiding with the count, and zero exceptions.
+
 **Second pass from using it on the phone. Shipped.**
 
 Four changes, all from the owner's list rather than from the plan:
