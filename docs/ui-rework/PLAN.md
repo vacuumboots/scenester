@@ -16,7 +16,7 @@ different, or where the brief's own instruction collides with the existing code:
 
 | # | Brief says | What I propose | Why |
 |---|---|---|---|
-| 1 | Accent "server-side once, cached beside the thumbnail, or a 24×24 canvas sample" | **Client-side 24×24 canvas sample, per film, when the editor opens** | The accent is used only in the editor (selection range, playhead, primary button). The library is neutral by design. A server pass would compute 2,106 values nobody renders, and would have to add a field to `/api/library`, while the brief's own rule is to keep APIs unchanged. One poster is already in the DOM when the editor opens, so this is free and instant. |
+| 1 | Accent: "one dominant saturated colour per film, taken from its poster" | **Dropped, on the owner's call (2026-12-10). The chrome carries one value, not one hue per film.** | This removes four other decisions at once: no sampler, no accent cache, no added field on `/api/library`, and no muddy-sample fallback. A poster is now the only colour on screen. Section 4 covers what replaced it, including the trap it exposed. |
 | 2 | "Timeline bar with beat tick marks, earlier clips as marks, selection filled" plus "any bar is overview only" (skill) | Ribbon is **display and tap-to-seek**, with a 44 px tall invisible hit area around a 20 px visible band | Raw beats are about 240 cuts per 10 min; ticks that dense are not tappable. Seeks land on the nearest beat rather than the exact pixel, so a mis-tap never demands precise motor control. |
 | 3 | Three caption presets: Plain, Bold outline, Box | **This needs one backend change.** `caption_style` gains `plain` (see section 9) | The backend `Literal` is `outline|box`, and the value is concatenated into the output filename. "Plain" cannot be expressed by the existing two, so either the preview lies or the enum grows. Flagging rather than smuggling it in. |
 | 4 | "lazy-load posters over a dominant-colour placeholder" | Placeholder is `raised-2` on first visit; once a poster decodes, its accent is cached in `localStorage` and used as the placeholder next time | A dominant colour is not known before the image loads. Reading it server-side is decision 1 again. This costs nothing and converges to the intended look after one visit. |
@@ -56,16 +56,18 @@ Measured pairs:
 Functional only, used almost never: `--error #F0656A`, `--warn #F5A524` (8.4:1).
 `--warn` is the existing amber, so warn states keep their colour.
 
-**Inputs are `ground`-filled with a `--line` border, even inside a `raised`
-sheet.** That is why there is no second border token: a `--line` border against
-`ground` is 3.3:1, while the same border against `raised-2` would be 2.2:1 and
-fail 1.4.11. Visually an input reads as a hole cut into the sheet, which is the
-right metaphor for a field anyway.
+**Two border tokens, because there are two jobs.** A field's edge has to be
+perceivable, so `--line` sits at 3.3:1 on ground and 3.0:1 on raised, clearing
+the 3:1 of 1.4.11. A hairline that only suggests structure does not need that,
+so `--line-soft #34383C` takes the card and divider edges and stays decorative.
+Aliasing both onto one value made all 17 card edges as loud as an input edge,
+which is the opposite of a quiet chrome. Inputs are `ground`-filled even inside a
+`raised` sheet, so a field reads as a hole cut into it.
 
-`--line` at 3.3:1 replaces roughly sixty 1 px hairlines that currently sit at
-about 1.1:1. That is the largest visible change in phase 1 and it is deliberate:
-the brief's complaint is nested bordered boxes, so the borders that remain have
-to be real.
+`--line-soft` replaces a scatter of near-invisible hairlines and a set of
+near-black colour literals that sat below the ground. That is the largest visible
+change in phase 1: the brief's complaint is nested bordered boxes, so there are
+fewer edges and each one has a stated job.
 
 ---
 
@@ -107,37 +109,43 @@ which removes the "EDITOR / OPTIONS / FORMAT" look the brief flags.
 
 ---
 
-## 4. The accent rule
+## 4. The accent: one value, no hue
 
-Sampled from the poster's `<img>` at 24×24 on the editor's first paint. Convert
-sRGB to OKLCH, then clamp:
+Dropped the per-film sample on 2026-12-10. The chrome holds no colour of its own,
+so the only hue on screen comes from the footage.
 
-- **Chroma** into `[0.09, 0.14]`. Keeps a muddy sepia from going grey and a neon
-  poster from vibrating.
-- **Lightness** into `[0.68, 0.78]`. That band is where `--ink #101113` on top
-  measures 6:1 or better, so the primary button stays readable for any film.
-- **Hue** untouched. That is the whole point: the film supplies the colour.
+Two tokens, both fixed:
 
-**Muddy-sample fallback:** if the sampled chroma is below `0.04` (a black and
-white film, a white title card, a grey poster), the hue is meaningless, and
-clamping chroma up would invent one. Measured: pure white samples to `#CEB573`,
-an invented gold. So below 0.04 the accent is `--warm #F0EADC`, warm white, with
-ink text at 15.8:1.
+| Token | Hex | Job |
+|---|---|---|
+| `--accent` | `#E8EAEC` | marks, and the primary action |
+| `--accent-hover` | `#D4D6D9` | pressed and hover on a primary fill |
+| `--accent-ink` | `#101113` | text or glyphs on `--accent` (15.8:1) |
 
-Worked samples from real poster colours:
+It appears in four places and nowhere else: the playhead, the filled selection
+range on the ribbon, the active tab underline, and the primary button fill.
 
-| Sampled | Clamped | Ink text | As a fill on ground |
-|---|---|---|---|
-| `#C0392B` | `#E17363` | 6.2:1 | 5.6:1 |
-| `#2E86AB` | `#4FA3CA` | 6.7:1 | 6.0:1 |
-| `#E8B33A` | `#E2AF3B` | 9.4:1 | 8.5:1 |
-| `#8E44AD` | `#B87CD4` | 6.2:1 | 5.6:1 |
-| `#FFFFFF` | fallback `#F0EADC` | 15.8:1 | |
+**A near-white fill is a floodlight, not a selection.** The first build used
+`--accent` as the background of a selected segment and produced a white slab
+across the whole control, louder than the gold it replaced. So there are two
+mechanisms:
 
-The accent appears in exactly four places: the filled selection range on the
-ribbon, the playhead, the primary button fill, and the active tab underline.
-Nowhere else. The library has no accent at all, only state badges, which are
-`--text` on `--raised-2` with a pulsing opacity while scanning.
+- **Marks** are thin and small, and take `--accent` directly: playhead, range
+  band, tab underline, primary button.
+- **Selected surfaces** take `--raised-2` with a 1 px `--line` ring, and the
+  label weight carries the signal. That is the rule for segments, chips and the
+  audio track picker.
+
+The library carries no accent at all. Its state cues are `--text` on
+`--raised-2`, with a pulsing opacity while a scan runs.
+
+One more consequence worth recording, because it is easy to reintroduce: the old
+sheet had **21 `rgba(196, 150, 59, α)` literals** that bypassed the colour
+tokens entirely, plus single-use hexes for the button hover and the PIN link.
+Every one of those would have kept a gold tint against a graphite palette. A
+token pass is not a find-and-replace of `var(--gold)`; grep the literals too,
+in both the spaced and unspaced forms, because `rgba(196, 150, 59,` and
+`rgba(196,150,59,` are different strings and only one of them is easy to spot.
 
 ---
 
@@ -197,7 +205,7 @@ and ribbon run edge to edge, text gets 16 px inner padding.
 ```
 +----------------------------------------------+
 | <  Joan of Arc                               |  48 px, tap = back.
-|    1928, 1h 50m, French                      |  accent underline = film colour
+|    1928, 1h 50m, French                      |  accent underline: the tab state
 +----------------------------------------------+
 | +------------------------------------------+ |
 | |                                          | |  player, 16:9, full-bleed.
@@ -250,8 +258,8 @@ fourth selection model.
 
 | Look | Status | What I did |
 |---|---|---|
-| Cream plus terracotta | **avoided** | No cream. The ground is cool graphite, and the only warm value is the fallback accent, used for one film's chrome. |
-| Near-black plus one bright accent | **partly adjacent, deliberately** | Graphite is not near-black, and there is no fixed accent at all. The accent is per film and derived from its own artwork, so the chrome has no signature colour. The old gold is gone. |
+| Cream plus terracotta | **avoided** | No cream, and no warm surface anywhere. The palette is cool graphite with one near-white accent; `--warn` amber is the only warm value in the system and it appears only on a caution. |
+| Near-black plus one bright accent | **avoided, and watched** | Graphite sits two steps above near-black, and the one bright value is near-white rather than a hue, so there is no signature accent to become the app's identity. The old gold is gone. The failure mode to watch is that "graphite plus white" becomes its own cliché, which is why the accent is confined to four marks and never fills a large surface. |
 | Uniform rounded cards with identical shadows | **avoided** | The library has no card border, no shadow, 2 px radius. The only elevated surfaces are the bottom bar and sheets, and neither has a shadow; both have a hard 1 px `--line` edge. |
 | Tracked all-caps labels | **avoided** | Sentence case everywhere, no `letter-spacing` except `-0.01em` on Bricolage titles. |
 | Middle-dot metadata strings | **avoided** | Meta reads `1987, 9 min` with commas, split across two lines. |
@@ -271,9 +279,35 @@ so it can be judged on a phone. Cache-busters are bumped every phase
 (`style.css?v=`, `app.js?v=` and `mobile.js?v=` in `index.html`, all three, or a
 phone gets half the change).
 
-**Phase 1: tokens and fonts**
-`style.css` `:root`, `@font-face`, `frontend/static/fonts/`, `sw.js` precache,
-`index.html` `?v=`, `theme-color`.
+**Phase 1: tokens and fonts. Shipped.**
+
+Shipped: the named tokens with their measured contrast, `Bricolage Grotesque` and
+`Instrument Sans` as variable woff2 plus both OFL licences, tabular figures on
+every readout that ticks, the 29 legacy colour names aliased onto the new tokens,
+and the manifest and `theme-color` moved off the old navy. A service worker
+precache carries the two font files so a first paint never races the download.
+
+Four things the pass exposed, all fixed in the same phase:
+
+- `woff2` was served as `application/octet-stream`, because the slim image ships
+  no `/etc/mime.types`. Chrome sniffs it; Safari does not, and a phone is where
+  this is used. `mimetypes.add_type` before the static mount.
+- The wordmark inherited the UI face, so Bricolage was downloaded and never seen.
+- **21** `rgba(196, 150, 59, α)` literals and two single-use hexes bypassed the
+  token layer entirely (section 4).
+- One `--border` alias made all 17 card edges as loud as an input edge, so the
+  border split into `--line` and `--line-soft` (section 2).
+
+Verification, actually run rather than inferred: `scripts/check_tokens.py`
+reports 27 of 29 defined properties used and every `var()` resolving; the five
+widths were captured with `scripts/shoot_widths.py` on the live beta lane and
+each shows 2,106 cards, `ground` computed as `rgb(27, 28, 30)` and both faces
+loaded; the container suite is 173 passing.
+
+Still carrying literals, for later phases: 72 hex values outside `:root` and the
+component rules that own them. Phases 2 to 5 clean them per component. Pure black
+mats inside a media frame are exempt on purpose: a poster matte should be black,
+not graphite.
 
 Approach: introduce the new tokens and *alias the old variable names to them*
 (`--gold` to `--accent`, `--bg` to `--ground`, `--panel` to `--raised`,
