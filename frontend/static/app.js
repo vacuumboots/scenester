@@ -719,6 +719,7 @@ function escAttr(str) {
 // ── Navigation ─────────────────────────────────────────────────────────
 
 var _histBackPending = false;
+var _galleryScroll = 0;
 
 // One in-app history.back(), never two. A phone tap that lands twice while the
 // popstate is still in flight used to pop twice: the second pop threw away the
@@ -756,6 +757,9 @@ function goHome() {
        every time. */
     if (dom.detailView) dom.detailView.style.display = "none";
     if (dom.libraryView) dom.libraryView.style.display = "block";
+    // Back where they were, not at the top of the grid.
+    var mainBack = document.getElementById("main");
+    if (mainBack) mainBack.scrollTop = _galleryScroll;
     if (dom.framePreview) dom.framePreview.style.display = "none";
     state.currentItem = null;
     document.body.classList.remove("editing");
@@ -931,6 +935,12 @@ function showDetailView() {
   if (_staleBeatList) _staleBeatList.innerHTML = "";
   if (!item) return;
 
+  // Remember where the gallery was. Swapping views clamps #main's scrollTop to
+  // the shorter detail view, so without this the way back always lands at the
+  // top of a 2,107-poster grid: indistinguishable from a page reload.
+  var _mainForScroll = document.getElementById("main");
+  if (_mainForScroll) _galleryScroll = _mainForScroll.scrollTop;
+
   if (dom.libraryView) dom.libraryView.style.display = "none";
   if (dom.detailView) dom.detailView.style.display = "block";
   // The gallery's header (search, filter) has nothing to do here, and on a phone
@@ -1028,7 +1038,7 @@ function goBack() {
   if (dom.detailView) dom.detailView.style.display = "none";
   if (dom.libraryView) dom.libraryView.style.display = "block";
   var mainEl = document.getElementById("main");
-  if (mainEl) mainEl.scrollTop = 0;
+  if (mainEl) mainEl.scrollTop = _galleryScroll;
   if (dom.framePreview) dom.framePreview.style.display = "none";
   state.currentItem = null;
   document.body.classList.remove("editing");
