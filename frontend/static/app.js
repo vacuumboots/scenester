@@ -718,19 +718,70 @@ function escAttr(str) {
 
 // ── Navigation ─────────────────────────────────────────────────────────
 
+var _histBackPending = false;
+
+// One in-app history.back(), never two. A phone tap that lands twice while the
+// popstate is still in flight used to pop twice: the second pop threw away the
+// entry the first had just restored, so "home" re-rendered the grid on a page
+// that was never left, which reads as a refresh.
+function _inAppBack(ms) {
+  if (_histBackPending) return true;
+  _histBackPending = true;
+  try {
+    history.back();
+    setTimeout(function () { _histBackPending = false; }, ms || 800);
+    return true;
+  } catch (e) {
+    _histBackPending = false;
+    return false;
+  }
+}
+
 function goHome() {
   _navCounter++;
+  var inDetail = !!(dom.detailView && dom.detailView.style.display !== "none");
+
   // On a pushed detail entry, route through history so the browser
   // back-stack stays consistent (popstate handler does the view switch).
-  if (window.history && history.state && history.state.view === "detail") {
-    try { history.back(); return; } catch (e) {}
+  if (inDetail && window.history && history.state && history.state.view === "detail") {
+    if (_inAppBack()) return;
   }
+
+  if (inDetail) {
+    /* Leaving a film for the gallery. The grid underneath is still the grid the
+       user left, at the offset they left it in, and its search and filter are
+       still theirs: this path only swaps views. Rebuilding the grid, clearing
+       the search and forcing the scroll back to the top is what made "home"
+       look like a page reload, and it lost the place in a 2,107-poster library
+       every time. */
+    if (dom.detailView) dom.detailView.style.display = "none";
+    if (dom.libraryView) dom.libraryView.style.display = "block";
+    if (dom.framePreview) dom.framePreview.style.display = "none";
+    state.currentItem = null;
+    document.body.classList.remove("editing");
+    cancelClipPolling();
+    refreshBeatJobs();
+    if (dom.previewVideo) {
+      dom.previewVideo.pause();
+      dom.previewVideo.src = "";
+    }
+    _videoReady = false;
+    _videoFailed = false;
+    if (dom.previewError) dom.previewError.style.display = "none";
+    if (dom.previewLoading) dom.previewLoading.style.display = "none";
+    if (typeof destroyMobileDetail === "function") destroyMobileDetail();
+    return;
+  }
+
+  // Already at home: the wordmark's remaining job is to reset, so this path
+  // keeps the old behaviour of clearing the search and the filter.
   if (dom.detailView) dom.detailView.style.display = "none";
   if (dom.libraryView) dom.libraryView.style.display = "block";
   var mainEl = document.getElementById("main");
   if (mainEl) mainEl.scrollTop = 0;
   if (dom.framePreview) dom.framePreview.style.display = "none";
   state.currentItem = null;
+  document.body.classList.remove("editing");
   if (dom.search) dom.search.value = "";
   // Leaving the detail view: stop any clip status polling.
   cancelClipPolling();
@@ -882,6 +933,9 @@ function showDetailView() {
 
   if (dom.libraryView) dom.libraryView.style.display = "none";
   if (dom.detailView) dom.detailView.style.display = "block";
+  // The gallery's header (search, filter) has nothing to do here, and on a phone
+  // its 57px come straight out of the player.
+  document.body.classList.add("editing");
 
   // Landing position: the library grid is huge (100k+ px), so swapping
   // views clamps the old scrollTop to the much shorter detail view —
@@ -969,7 +1023,7 @@ function goBack() {
   // On a pushed detail entry, route through history so the browser
   // back-stack stays consistent (popstate handler does the view switch).
   if (window.history && history.state && history.state.view === "detail") {
-    try { history.back(); return; } catch (e) {}
+    if (_inAppBack()) return;
   }
   if (dom.detailView) dom.detailView.style.display = "none";
   if (dom.libraryView) dom.libraryView.style.display = "block";
@@ -977,6 +1031,7 @@ function goBack() {
   if (mainEl) mainEl.scrollTop = 0;
   if (dom.framePreview) dom.framePreview.style.display = "none";
   state.currentItem = null;
+  document.body.classList.remove("editing");
   cancelClipPolling();
   // Clean up video preview
   if (dom.previewVideo) {
@@ -3484,16 +3539,26 @@ function init() {
     } catch (e) { /* history API unavailable — fall back to no-op */ }
   }
   window.addEventListener("popstate", function(e) {
+    // The pop we asked for has landed; the next one is a fresh action.
+    _histBackPending = false;
     var st = e.state;
     if (st && st.view === "detail") {
       // Forward/restore into detail: only if we still have an item.
       if (state.currentItem) showDetailView();
       return;
     }
-    // Back to home: switch in-app, never leave the site.
-    goHome();
-    // Absorb the back gesture: push a fresh home entry so the NEXT back
-    // also lands in-app instead of popping into the previous website.
+    var wasInDetail = !!(dom.detailView && dom.detailView.style.display !== "none");
+    if (wasInDetail) {
+      // Backing out of a film: swap views only. The gallery is untouched.
+      goHome();
+    } else if (!(st && st.view === "home")) {
+      // A foreign entry (whatever page came before the app): land on a clean home.
+      goHome();
+    }
+    // Whatever we just popped, the user stays in the app: a further back press
+    // must not walk out of the site. Stepping between two of our own home
+    // entries deliberately does NOT re-render anything, because that is what a
+    // refresh looks like.
     try { history.pushState({ view: "home" }, ""); } catch (err) {}
   });
 

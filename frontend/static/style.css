@@ -327,6 +327,14 @@ header {
   flex-shrink: 0;
 }
 
+/* In a film, the app header is dead weight: the editor carries its own header
+   with the back chevron, and this one's only jobs are search and the filter
+   sheet, neither of which applies while editing. On a phone it costs 57px of an
+   844px screen, directly above a video that wants every pixel. */
+body.editing #app-header {
+  display: none;
+}
+
 .header-inner {
   display: flex;
   align-items: center;

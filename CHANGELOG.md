@@ -1,5 +1,23 @@
 # Scenester Changelog
 
+## 2026-12-10 · v2.1.0: the gallery header gets out of the way, and home means home
+
+Two things found by using it on a phone.
+
+- **Home no longer looks like a refresh.** Leaving a film for the gallery swapped
+  views and then re-rendered all 2,107 cards, cleared the search and forced the
+  scroll back to the top, so coming out of a film looked like a page reload and lost
+  your place in the library. Returning from a film now only swaps views: the grid
+  you left, at the offset you left it in, with your search and filter intact. The
+  wordmark still resets, because that is what it is for.
+- **A tap that lands twice no longer pops twice.** The in-app back ran
+  `history.back()` per tap; a second tap while the popstate was in flight threw away
+  the entry the first had restored and re-rendered a page that had never been left.
+  One in-app back is in flight at a time.
+- **No app header while editing.** The gallery's search and filter row has nothing
+  to do inside a film, and on a 390x844 phone it was 57px directly above the player.
+  The editor's own header carries the back chevron, the title and the copy button.
+
 ## 2026-12-10 · v2.0.0: the interface, rebuilt for a phone
 
 The clipping engine is unchanged; everything you touch is. Five phases, each
