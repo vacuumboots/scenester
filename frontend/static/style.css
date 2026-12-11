@@ -3138,6 +3138,10 @@ main {
   bottom: 4px;
   left: 0;
   width: 0;
+  /* A real selection on a feature film is a few percent wide, which at this
+     scale is a hairline: a 3px floor keeps "there is a range" perceptible
+     without lying about its length. */
+  min-width: 3px;
   background: var(--line);
   border-radius: 1px;
 }
@@ -3425,9 +3429,11 @@ main {
      pushing the pinned player down by that much (measured: top:57 pinned the
      card 73px under the header). The editor takes the page edge to edge
      instead, so top:0 is exactly the header's bottom edge. */
+  /* One gutter everywhere. main's padding plus the sheet's own padding put the
+     panel content 32px in while the header, the player and the tabs sat at 16,
+     which read as a staircase. The editor pads itself. */
   main:has(#detail-view[style*="block"]) {
-    padding-top: 0;
-    padding-bottom: 0;
+    padding: 0;
   }
 
   .player-card {
@@ -3445,7 +3451,7 @@ main {
    16px text inset themselves. */
 .player-card .editor-tabs {
   margin: 0;
-  padding: 0 8px;
+  padding: 0 16px;
   background: var(--raised);
   border-top: 1px solid var(--line-soft);
   border-bottom: 1px solid var(--line-soft);
