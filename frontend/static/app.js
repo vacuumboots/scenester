@@ -1683,39 +1683,111 @@ function toggleCaptions() {
   // line selection gets dropped when the selection changes.
   _captionsManual = true;
   updateToggleButtons();
+  _saveExportOpts();
 }
 
 function toggleVertical() {
   _verticalEnabled = !_verticalEnabled;
   updateToggleButtons();
+  _saveExportOpts();
 }
 
 function setCaptionColour(c) {
   _captionColor = (c === "yellow") ? "yellow" : "white";
   updateToggleButtons();
+  _saveExportOpts();
 }
 
 function setCaptionPosition(pos) {
   if (["top", "middle", "lower", "bottom"].indexOf(pos) === -1) pos = "bottom";
   _captionPosition = pos;
   updateToggleButtons();
+  _saveExportOpts();
 }
 
 function setCaptionSize(size) {
   if (["small", "medium", "large"].indexOf(size) === -1) size = "medium";
   _captionSize = size;
   updateToggleButtons();
+  _saveExportOpts();
 }
 
 function setCaptionStyle(style) {
   _captionStyle = (style === "box") ? "box" : "outline";
   updateToggleButtons();
+  _saveExportOpts();
 }
 
 function setFormat(fmt) {
   if (fmt !== "gif") fmt = "mp4";
   _clipFormat = fmt;
   updateToggleButtons();
+  _saveExportOpts();
+}
+
+// ── Export options: remembered, and summarised in one line ─────────────
+// The sheet is collapsed almost all the time, so the summary in its <summary>
+// is the only place the current state is visible without opening it. It is
+// derived from the same globals the encode reads, so it cannot drift.
+var _EXPORT_OPTS_KEY = "scenester.exportOpts";
+
+function _saveExportOpts() {
+  try {
+    window.localStorage.setItem(_EXPORT_OPTS_KEY, JSON.stringify({
+      captions: _captionsEnabled,
+      vertical: _verticalEnabled,
+      color: _captionColor,
+      position: _captionPosition,
+      size: _captionSize,
+      style: _captionStyle,
+      format: _clipFormat,
+    }));
+  } catch (e) { /* private mode: no memory, no failure */ }
+}
+
+// Validated value by value. Stored state can outlive a build, and a preset this
+// version cannot encode must not become the default just because it was once
+// written to storage.
+function restoreExportOpts() {
+  var o;
+  try {
+    o = JSON.parse(window.localStorage.getItem(_EXPORT_OPTS_KEY) || "null");
+  } catch (e) {
+    return;
+  }
+  if (!o || typeof o !== "object") return;
+  if (typeof o.captions === "boolean") _captionsEnabled = o.captions;
+  if (typeof o.vertical === "boolean") _verticalEnabled = o.vertical;
+  if (o.color === "yellow" || o.color === "white") _captionColor = o.color;
+  if (["top", "middle", "lower", "bottom"].indexOf(o.position) !== -1) _captionPosition = o.position;
+  if (["small", "medium", "large"].indexOf(o.size) !== -1) _captionSize = o.size;
+  if (o.style === "box" || o.style === "outline") _captionStyle = o.style;
+  if (o.format === "gif" || o.format === "mp4") _clipFormat = o.format;
+}
+
+var _CAP_POSITION_LABELS = {
+  top: "top", middle: "middle", lower: "lower", bottom: "bottom",
+};
+
+function _exportSummary() {
+  var parts = [];
+  if (_captionsEnabled) {
+    parts.push("Captions");
+    parts.push(_CAP_POSITION_LABELS[_captionPosition] || "bottom");
+    parts.push(_captionSize);
+    if (_captionColor === "yellow") parts.push("yellow");
+    if (_captionStyle === "box") parts.push("box");
+  } else {
+    parts.push("No captions");
+  }
+  parts.push(_verticalEnabled ? "9:16" : "16:9");
+  parts.push(_clipFormat === "gif" ? "GIF" : "MP4");
+  return parts.join(", ");
+}
+
+function paintExportSummary() {
+  var el = document.getElementById("opt-summary-line");
+  if (el) el.textContent = _exportSummary();
 }
 
 function updateToggleButtons() {
@@ -1731,6 +1803,7 @@ function updateToggleButtons() {
   }
   // Sync caption look rows (logic lives in mobile.js)
   if (typeof _mobRenderCaptionOpts === "function") _mobRenderCaptionOpts();
+  paintExportSummary();
   renderCaptionPreview();
   updateDownloadButton();
 }
@@ -3210,6 +3283,11 @@ function init() {
 
   // Load library
   restoreBeatFilter();
+  // Export choices outlive the session. A phone clipping run repeats the same
+  // position, size and format; re-picking them for every clip was the cost of
+  // forgetting, and forgetting was the old behaviour.
+  restoreExportOpts();
+  updateToggleButtons();
   loadLibrary();
   startSessionPolling();
 }

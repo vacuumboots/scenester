@@ -496,22 +496,22 @@ function _mobRender() {
     if (cutN > 0) {
       // A populated cut is exportable on its own, whatever the current marks.
       dlDisabled = false;
-      dlLabel = "⬇ Make cut (" + cutN + ")";
+      dlLabel = "Make cut (" + cutN + ")";
       var cparts = [];
       if (_captionsEnabled) cparts.push("captions");
       if (_verticalEnabled) cparts.push("vertical");
-      if (cparts.length) dlLabel = "⬇ Make cut (" + cutN + " · " + cparts.join(" + ") + ")";
+      if (cparts.length) dlLabel = "Make cut (" + cutN + ", " + cparts.join(" + ") + ")";
     } else if (dur < minClip || !_mobStartSet || !_mobEndSet) {
       dlDisabled = true;
-      dlLabel = "⚠ Set a clip range";
+      dlLabel = "Set a clip range";
     } else {
       dlDisabled = false;
-      dlLabel = "⬇ Set Clip";
+      dlLabel = "Set clip";
       var parts = [];
       if (_captionsEnabled) parts.push("captions");
       if (_verticalEnabled) parts.push("vertical");
       if (_clipFormat === "gif") parts.push("gif");
-      if (parts.length) dlLabel = "⬇ Set Clip (" + parts.join(" + ") + ")";
+      if (parts.length) dlLabel = "Set clip (" + parts.join(" + ") + ")";
     }
     if (dlDisabled !== _mobLast.dlDisabled) {
       _mobEls.btnDownload.disabled = dlDisabled;

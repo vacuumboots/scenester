@@ -2005,14 +2005,14 @@ main {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  min-height: 40px;
+  min-height: 44px;
   padding: 8px 10px;
   font-size: 13px;
   font-weight: 600;
   color: var(--text-dim);
-  background: #1a1a1a;
-  border: 1px solid #3a3a3a;
-  border-radius: 10px;
+  background: var(--raised-2);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-sm);
   cursor: pointer;
   list-style: none;
   -webkit-tap-highlight-color: transparent;
@@ -2024,21 +2024,45 @@ main {
   display: none;
 }
 
+/* CSS caret instead of the "▾" glyph, so it matches the Customize disclosure
+   and does not depend on a font having the character. */
 .collapse-row summary::after {
-  content: '▾';
+  content: "";
   margin-left: auto;
-  color: var(--text-muted);
+  width: 7px;
+  height: 7px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg) translateY(-2px);
   transition: transform 0.15s;
 }
 
 .collapse-row details[open] summary::after {
-  transform: rotate(180deg);
+  transform: rotate(225deg) translateY(-2px);
 }
 
 .collapse-row summary:hover,
 .collapse-row details[open] summary {
-  color: var(--gold);
-  border-color: var(--gold-dim);
+  color: var(--text);
+  border-color: var(--line);
+}
+
+/* The export summary is a sentence, not a label, so it reads from the left with
+   the caret at the far right. */
+#mob-options > summary {
+  justify-content: flex-start;
+}
+
+.opt-summary {
+  font-weight: 500;
+  color: var(--text-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#mob-options[open] > summary .opt-summary {
+  color: var(--text);
 }
 
 .collapse-body {
@@ -2203,7 +2227,7 @@ main {
 .mob-option input[type="checkbox"] {
   width: 18px;
   height: 18px;
-  accent-color: var(--gold);
+  accent-color: var(--accent);
 }
 
 /* ── Caption presets (position / size / colour / style) ─────────────────
@@ -2214,6 +2238,105 @@ main {
   flex-direction: column;
   gap: 8px;
   padding: 4px 14px 10px;
+}
+
+/* Two presets, then everything else behind one disclosure. Eleven buttons at
+   once made the common case (the same look as last time) the slowest one. */
+.cap-presets {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.cap-preset {
+  min-height: 76px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px 8px;
+  font-family: var(--font-sans);
+  color: var(--text-dim);
+  background: var(--ground);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.cap-preset.active {
+  color: var(--text);
+  background: var(--raised-2);
+  border-color: var(--line);
+}
+
+/* The two treatments the encoder can produce, drawn the way the live preview
+   draws them, so the tile is a sample rather than an icon. */
+.cap-preset-sample {
+  font-weight: 800;
+  font-size: 22px;
+  line-height: 1;
+  letter-spacing: 0.01em;
+  color: #fff;
+  padding: 3px 8px;
+  border-radius: 2px;
+}
+
+.cap-sample-outline {
+  text-shadow: 0 0 2px #000, 2px 2px 0 #000, -2px 2px 0 #000,
+               2px -2px 0 #000, -2px -2px 0 #000;
+}
+
+.cap-sample-box {
+  background: rgba(0, 0, 0, 0.62);
+}
+
+.cap-preset-name {
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.cap-customize {
+  border-top: 1px solid var(--line-soft);
+  margin-top: 10px;
+  padding-top: 4px;
+}
+
+.cap-customize > summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-dim);
+  cursor: pointer;
+  list-style: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.cap-customize > summary::-webkit-details-marker {
+  display: none;
+}
+
+.cap-customize > summary::after {
+  content: "";
+  margin-left: auto;
+  width: 7px;
+  height: 7px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg) translateY(-2px);
+  transition: transform 0.15s;
+}
+
+.cap-customize[open] > summary::after {
+  transform: rotate(225deg) translateY(-2px);
+}
+
+.cap-customize[open] > summary {
+  color: var(--text);
 }
 
 .cap-row {
