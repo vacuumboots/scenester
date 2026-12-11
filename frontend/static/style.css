@@ -3438,3 +3438,19 @@ main {
     padding-top: 10px;
   }
 }
+
+/* Tabs now sit inside the pinned player, under the ribbon, so the panel scrolls
+   beneath a fixed instrument head. The bar's own gutters are the negative-margin
+   trick in reverse: the card is full-bleed on phones, so the tabs keep their
+   16px text inset themselves. */
+.player-card .editor-tabs {
+  margin: 0;
+  padding: 0 8px;
+  background: var(--raised);
+  border-top: 1px solid var(--line-soft);
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.player-card .editor-tab {
+  min-height: 46px;
+}

@@ -13,7 +13,7 @@
   <link rel="apple-touch-icon" href="static/trans.png">
   <link rel="manifest" href="manifest.json">
   <title>Scenester</title>
-  <link rel="stylesheet" href="static/style.css?v=106">
+  <link rel="stylesheet" href="static/style.css?v=107">
 </head>
 <body>
 
@@ -191,6 +191,17 @@
         <div class="mob-overview-head" id="mob-overview-head"></div>
       </div>
 
+      <!-- Tabs live in the pinned head too: the panel scrolls under them, so
+           switching between Beats and Lines never means scrolling back up. -->
+      <div class="editor-tabs" role="tablist" aria-label="Trim panel">
+        <button class="editor-tab active" id="tab-beats" type="button" role="tab"
+                data-tab="beats" aria-selected="true" aria-controls="mob-beats"
+                onclick="setEditorTab('beats')">Beats</button>
+        <button class="editor-tab" id="tab-lines" type="button" role="tab"
+                data-tab="lines" aria-selected="false" aria-controls="mob-lines"
+                onclick="setEditorTab('lines')">Lines</button>
+      </div>
+
       <!-- Thumbnail timeline — opt-in navigator, attached to the player -->
       <div class="frame-strip" id="frame-strip" style="display:none">
         <div class="frame-strip-inner" id="frame-strip-inner"></div>
@@ -255,20 +266,9 @@
 
     <!-- Unset — appears contextually when an edge is pinned (in the bottom bar) -->
 
-    <!-- Tabs, not accordions. Beats and Lines are what you read while
-         trimming, so they get the space; the settings that used to sit above
-         them in the same stack are chips at the bottom. A tab switch is
-         visibility only: it never re-renders a row, because the follow tick
-         runs at 4 Hz and a re-render per tick fights the playhead.
-    -->
-    <div class="editor-tabs" role="tablist" aria-label="Trim panel">
-      <button class="editor-tab active" id="tab-beats" type="button" role="tab"
-              data-tab="beats" aria-selected="true" aria-controls="mob-beats"
-              onclick="setEditorTab('beats')">Beats</button>
-      <button class="editor-tab" id="tab-lines" type="button" role="tab"
-              data-tab="lines" aria-selected="false" aria-controls="mob-lines"
-              onclick="setEditorTab('lines')">Lines</button>
-    </div>
+    <!-- Panels, one visible at a time. A tab switch is visibility only: it never
+         re-renders a row, because the follow tick runs at 4 Hz and a render per
+         tick would hand it fresh nodes to fight. -->
 
     <div class="tab-panel" id="mob-beats" role="tabpanel" data-tab="beats" aria-labelledby="tab-beats" hidden>
       <div class="mob-beats-head">
