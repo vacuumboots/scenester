@@ -469,18 +469,51 @@ The burn path was not touched: both presets map onto the `outline` and `box`
 values that already ship, so no new cache-key segment and no encode-path change.
 No encode was run for this phase for that reason.
 
-**Phase 5: beats rows and ribbon**
-Beat rows in the shape of the existing `.mob-line-row` (larger thumb, quote as
-primary text, `62s` length, 44 px `+` showing its order number), and the ribbon
-component.
+**Phase 5: beats rows and ribbon. Shipped.**
 
-Risk: the highlight under the playhead must stay *derived* (`_deriveActiveBeat`),
-never written by a handler, and scroll-to-playhead must not run on the follow
-tick that already fires four times a second.
+Shipped: beat rows in the dialogue-row shape (112 px thumbnail, the beat's first
+line as primary text, timecode and length as one dim line, 44 px add button on
+the right), an honest empty state for the 37 beats in a silent film that have no
+dialogue, and the ribbon as three paint-only layers under the selection band and
+the playhead: a hairline at every beat start, a 3 px accent rule for each range
+in the cut, and the existing dim band for the selection.
 
-Verification: the ribbon renders beat ticks, clip marks and the selection fill
-for a film with an index; tap-to-seek lands on a beat; scrolling follows without
-stutter.
+Two things the build changed, both from looking at it rather than arguing:
+
+- **The length needed a unit.** `2:28` beside `2:27` is ambiguous about whether
+  it is the second edge or the duration, and the old formatter only printed an
+  `s` under a minute, so the ambiguity appeared exactly on the rows a reader
+  could not decode from context. It reads `1m 23s` now, and the pair is
+  unambiguous at a glance.
+- **The in-cut marker is the tray position, not a tick.** A second tap on a row
+  already in the cut is asking "which range is this?", so the button shows `1`,
+  `2`, and the tray answers in the same vocabulary. Both row types changed, so a
+  dialogue row and a beat row cannot disagree about which range they belong to.
+
+Deliberate, and worth stating because the phase description mentioned it: **there
+is no scroll-to-playhead.** The follow tick fires four times a second while an
+edge rides the playhead, and a scroll that runs on it would fight the thumb's own
+scrolling and stutter the list. The navigation is the row tap, which seeks and
+pins; the ribbon and the derived highlight say where the range is.
+
+Verification, run rather than inferred, on `The Passion of Joan of Arc` (125 beats,
+194 lines):
+
+- 125 beat rows at 77 px with a 112 px thumbnail and a 44 px add button; the
+  first six rows read `"THE PASSION OF JOAN OF ARC" / 0:00 / 2m 28s`,
+  `"Reading it, we discover Joan as she really was" / 2:27 / 1m 23s`,
+  `No dialogue / 3:51 / 35s`, and none of them clip at two lines.
+- 125 ribbon ticks for 125 beats, zero cut segments on a clean item; after adding
+  the third beat to the tray, one segment at `left:4.724%; width:0.725%` and the
+  row's button reading `1`.
+- A beat tap still pins both edges, `source: beat`, both frame snaps refetch, and
+  a tab switch still leaves the list node-identical with all 125 rows.
+- **Zero exceptions, zero console errors**, 173 tests passing.
+
+An honest note on density: 125 beats across 390 px is a tick every 3.1 px, which
+is why the ticks are a 1 px hairline at `--line-soft` and read as texture rather
+than as marks. Nothing on the ribbon is tappable, so nothing there needs a 44 px
+target; the rows are the navigation, as the beat-index work established.
 
 ---
 
