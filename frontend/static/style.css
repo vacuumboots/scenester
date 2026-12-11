@@ -833,6 +833,12 @@ main {
 
 /* ── Alphabet rail ────────────────────────────────────────────────── */
 
+/* The rail hugs the right edge, so the grid gives up that strip while it is
+   showing. Without this the letters paint on top of the second column. */
+body.rail-on main {
+  padding-right: 34px;
+}
+
 .az-rail {
   position: fixed;
   right: 2px;

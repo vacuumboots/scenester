@@ -637,6 +637,9 @@ function parseTitle(raw) {
     tail = name.slice(cut + 3).trim();
     name = name.slice(0, cut).trim();
   }
+  // A tail that is a URL is provenance, not a subtitle: 80 cards here carry
+  // " - https://archive.org/details/…" and printing it is noise in the grid.
+  if (/^(https?:\/\/|www\.)/i.test(tail)) tail = "";
   return { name: name, year: year, tail: tail };
 }
 
@@ -2624,13 +2627,17 @@ function _renderChips() {
 }
 
 // Letters are read off the rendered cards, so the rail can never disagree with
-// the order on screen. Under 40 cards a rail costs more than it saves.
+// the order on screen. Under 40 cards a rail costs more than it saves, and on a
+// wide screen the grid already shows everything at once.
 function _renderRail(items) {
   var rail = document.getElementById("az-rail");
   if (!rail) return;
-  if (currentSort !== "title" || !items || items.length < 40 || !dom.libraryGrid) {
+  var wanted = currentSort === "title" && items && items.length >= 40 &&
+               window.innerWidth <= 900 && !!dom.libraryGrid;
+  if (!wanted) {
     rail.hidden = true;
     rail.innerHTML = "";
+    document.body.classList.remove("rail-on");
     return;
   }
   var cards = dom.libraryGrid.querySelectorAll(".card[data-letter]");
@@ -2644,6 +2651,9 @@ function _renderRail(items) {
     }
   }
   rail.hidden = false;
+  // The rail hugs the right edge, so the grid has to give up that strip or the
+  // letters paint on top of the second column of posters.
+  document.body.classList.add("rail-on");
   rail.innerHTML = letters.map(function (L) {
     return '<button type="button" class="az-letter" data-l="' + L + '"' +
       ' aria-label="Jump to ' + L + '">' + L + '</button>';
