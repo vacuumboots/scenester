@@ -212,15 +212,6 @@
 <div class="clip-editor">
   <div class="mob-sheet">
 
-    <!-- Film strip: an opt-in navigator, so its switch scrolls with the panel
-         rather than riding in the pinned player. -->
-    <div class="timeline-bar">
-      <button class="film-strip-chip" id="btn-film-strip" type="button"
-              aria-expanded="false" aria-controls="frame-strip" onclick="toggleFilmStrip()">
-        <span class="film-strip-icon" aria-hidden="true"></span>
-        <span>Film strip</span>
-      </button>
-    </div>
 
     <!-- PLAYHEAD: where the cursor is, plus coarse jumps. The range numbers and
          the mark controls live in the fixed bar below, so nothing the thumb
@@ -312,6 +303,15 @@
     </section>
 
 
+    <!-- Film strip: an opt-in navigator, so its switch scrolls with the panel
+         rather than riding in the pinned player. -->
+    <div class="timeline-bar">
+      <button class="film-strip-chip" id="btn-film-strip" type="button"
+              aria-expanded="false" aria-controls="frame-strip" onclick="toggleFilmStrip()">
+        <span class="film-strip-icon" aria-hidden="true"></span>
+        <span>Film strip</span>
+      </button>
+    </div>
     <!-- Settings that are not content: still disclosures, now compact chips
          under the panel instead of a stack above it. -->
     <div class="collapse-row">
