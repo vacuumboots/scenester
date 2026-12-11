@@ -1733,8 +1733,11 @@ var _EXPORT_OPTS_KEY = "scenester.exportOpts";
 
 function _saveExportOpts() {
   try {
+    // `captions` is deliberately absent. Whether captions burn is derived from
+    // whether a line or range is selected, and the app re-derives it on every
+    // item load, so storing it would be a preference that silently loses to the
+    // arm. The look persists; the arm does not.
     window.localStorage.setItem(_EXPORT_OPTS_KEY, JSON.stringify({
-      captions: _captionsEnabled,
       vertical: _verticalEnabled,
       color: _captionColor,
       position: _captionPosition,
@@ -1756,7 +1759,6 @@ function restoreExportOpts() {
     return;
   }
   if (!o || typeof o !== "object") return;
-  if (typeof o.captions === "boolean") _captionsEnabled = o.captions;
   if (typeof o.vertical === "boolean") _verticalEnabled = o.vertical;
   if (o.color === "yellow" || o.color === "white") _captionColor = o.color;
   if (["top", "middle", "lower", "bottom"].indexOf(o.position) !== -1) _captionPosition = o.position;
