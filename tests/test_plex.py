@@ -200,3 +200,26 @@ def test_default_audio_track_is_none_without_audio():
 def test_audio_tracks_survives_a_part_with_no_stream_key():
     assert plex._audio_tracks({"Media": [{"Part": [{"file": "/x.mkv"}]}]}) == []
     assert plex._audio_tracks({}) == []
+
+
+# ── _directors ─────────────────────────────────────────────────────────────
+
+
+def test_directors_reads_plex_tag_dicts():
+    mc = {"Director": [{"id": 1, "tag": "Masaharu Take"}]}
+    assert plex._directors(mc) == ["Masaharu Take"]
+
+
+def test_directors_keeps_order_for_co_directed_films():
+    mc = {"Director": [{"tag": "Lana Wachowski"}, {"tag": "Lilly Wachowski"}]}
+    assert plex._directors(mc) == ["Lana Wachowski", "Lilly Wachowski"]
+
+
+def test_directors_empty_when_plex_has_none():
+    assert plex._directors({}) == []
+    assert plex._directors({"Director": []}) == []
+
+
+def test_directors_skips_blank_and_tolerates_plain_strings():
+    mc = {"Director": [{"tag": "  "}, "Solo Credit"]}
+    assert plex._directors(mc) == ["Solo Credit"]

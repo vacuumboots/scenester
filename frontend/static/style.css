@@ -32,6 +32,9 @@
 }
 
 :root {
+  /* Set at runtime by syncHeadHeight(): the pinned player's measured height,
+     which the sticky mark pair rides under. Declared so no var() is undefined. */
+  --head-h: 0px;
   /* ── Surfaces, measured against each other ─────────────────────────
      Contrast is in the comment because it is the reason the value is what it
      is. --line is the only border that exists, and it sits at 3.3:1 on ground
@@ -957,11 +960,24 @@ main {
 .detail-header {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 6px;
   flex-wrap: nowrap;
   min-height: 48px;
-  padding: 4px 16px 6px;
+  padding: 4px 8px 6px 16px;
   margin-bottom: 0;
+}
+
+/* Title and the year/director run share one line and both may ellipsise: the
+   long version of a title plus a director is wider than a phone, and wrapping
+   it costs a row of the list. The copy button hands over the whole string
+   regardless of what fits. */
+.detail-head-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  overflow: hidden;
 }
 
 .detail-title {
@@ -974,6 +990,8 @@ main {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  flex: 0 1 auto;
+  min-width: 0;
 }
 
 .detail-meta {
@@ -984,6 +1002,55 @@ main {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+/* Copy: 44px target, one inline icon set, and a check in place of the icon for
+   a moment so a thumb tap has an answer. */
+.detail-copy {
+  flex: 0 0 44px;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: var(--radius-sm);
+  color: var(--text-dim);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.detail-copy svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.detail-copy .ic-check {
+  display: none;
+}
+
+.detail-copy:active {
+  color: var(--text);
+}
+
+.detail-copy.copied {
+  color: var(--accent);
+}
+
+.detail-copy.copied .ic-copy {
+  display: none;
+}
+
+.detail-copy.copied .ic-check {
+  display: block;
 }
 
 /* ── Player ────────────────────────────────────────────────────────── */
@@ -1993,6 +2060,16 @@ main {
 .mob-unset-btn:active {
   color: var(--text);
   border-color: var(--line);
+}
+
+/* The mark pair sticks under the pinned head. Scrolling into a long beat list
+   used to carry Set Start / Set End off the top of the screen, so setting an
+   edge meant scrolling back to the top of the panel every time; --head-h is the
+   pinned head's measured height, set by syncHeadHeight(). */
+.mark-block {
+  margin: 0 0 4px;
+  padding: 8px 0 6px;
+  background: var(--panel);
 }
 
 /* Set pair: centred, equal, 56px. This is the control the owner actually
@@ -3448,6 +3525,16 @@ main {
     top: 0;
     z-index: 20;
     background: var(--ground);
+  }
+
+  /* The mark pair rides directly under the pinned head, so setting an edge
+     never means scrolling back to the top of the panel. z-index below the
+     player's 20 so the head slides over it rather than under. */
+  .mark-block {
+    position: sticky;
+    top: var(--head-h, 0px);
+    z-index: 19;
+    box-shadow: 0 1px 0 var(--line-soft);
   }
 }
 

@@ -13,7 +13,7 @@
   <link rel="apple-touch-icon" href="static/trans.png">
   <link rel="manifest" href="manifest.json">
   <title>Scenester</title>
-  <link rel="stylesheet" href="static/style.css?v=111">
+  <link rel="stylesheet" href="static/style.css?v=112">
 </head>
 <body>
 
@@ -140,10 +140,23 @@
               aria-label="Back to library">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
       </button>
+      <!-- One line: title, then year and director. The copy button hands over
+           the same string for a post, which is the reason the director is here
+           at all: credits are the part of a film post people retype. -->
       <div class="detail-head-text">
         <h2 class="detail-title" id="detail-title"></h2>
-        <div class="detail-meta" id="detail-meta"></div>
+        <span class="detail-meta" id="detail-meta"></span>
       </div>
+      <button class="detail-copy" id="detail-copy" type="button"
+              onclick="copyFilmLine()" aria-label="Copy title, year and director">
+        <svg class="ic-copy" viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="9" y="9" width="11" height="11" rx="2"></rect>
+          <path d="M15 6.5V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h.5"></path>
+        </svg>
+        <svg class="ic-check" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M5 12.5l4.5 4.5L19 7.5"></path>
+        </svg>
+      </button>
     </div>
 
     <!-- Error banner -->
@@ -196,6 +209,14 @@
         <div class="mob-overview-head" id="mob-overview-head"></div>
       </div>
 
+      <!-- Film strip: the second timeline, directly under the ribbon so the two
+           views of the film sit together instead of one riding here and its
+           switch scrolling away in the panel. -->
+      <!-- Thumbnail timeline — opt-in navigator, attached to the player -->
+      <div class="frame-strip" id="frame-strip" style="display:none">
+        <div class="frame-strip-inner" id="frame-strip-inner"></div>
+      </div>
+
       <!-- Tabs live in the pinned head too: the panel scrolls under them, so
            switching between Beats and Lines never means scrolling back up. -->
       <div class="editor-tabs" role="tablist" aria-label="Trim panel">
@@ -207,10 +228,6 @@
                 onclick="setEditorTab('lines')">Lines</button>
       </div>
 
-      <!-- Thumbnail timeline — opt-in navigator, attached to the player -->
-      <div class="frame-strip" id="frame-strip" style="display:none">
-        <div class="frame-strip-inner" id="frame-strip-inner"></div>
-      </div>
     </div>
 
 <!-- ── Clip editor (unified mark-from-playhead editor, both viewports) ─ -->
@@ -241,17 +258,19 @@
     <!-- Set / unset: the explicit centred pair, which is the gesture this owner
          reaches for. Unset sits under it and appears only for an edge that is
          actually pinned, so an unpinned edge never offers to undo nothing. -->
-    <div class="mark-row">
-      <button class="mark-btn" id="mob-btn-start" type="button" onclick="mobMarkStart()"
-              aria-label="Set in point at the playhead">Set Start</button>
-      <button class="mark-btn" id="mob-btn-end" type="button" onclick="mobMarkEnd()"
-              aria-label="Set out point at the playhead">Set End</button>
-    </div>
-    <div class="mob-unset-buttons" id="mob-unset-row" hidden>
-      <button class="mob-unset-btn" id="mob-btn-unset-start" type="button"
-              onclick="mobUnsetStart()" style="display:none">Unset Start</button>
-      <button class="mob-unset-btn" id="mob-btn-unset-end" type="button"
-              onclick="mobUnsetEnd()" style="display:none">Unset End</button>
+    <div class="mark-block">
+      <div class="mark-row">
+        <button class="mark-btn" id="mob-btn-start" type="button" onclick="mobMarkStart()"
+                aria-label="Set in point at the playhead">Set Start</button>
+        <button class="mark-btn" id="mob-btn-end" type="button" onclick="mobMarkEnd()"
+                aria-label="Set out point at the playhead">Set End</button>
+      </div>
+      <div class="mob-unset-buttons" id="mob-unset-row" hidden>
+        <button class="mob-unset-btn" id="mob-btn-unset-start" type="button"
+                onclick="mobUnsetStart()" style="display:none">Unset Start</button>
+        <button class="mob-unset-btn" id="mob-btn-unset-end" type="button"
+                onclick="mobUnsetEnd()" style="display:none">Unset End</button>
+      </div>
     </div>
 
     <!-- Panels, one visible at a time. A tab switch is visibility only: it never
@@ -308,8 +327,8 @@
     </section>
 
 
-    <!-- Film strip: an opt-in navigator, so its switch scrolls with the panel
-         rather than riding in the pinned player. -->
+    <!-- Film strip lives in the pinned player under the ribbon now; this is
+         only the switch for it, and the switch is a setting, so it scrolls. -->
     <div class="timeline-bar">
       <button class="film-strip-chip" id="btn-film-strip" type="button"
               aria-expanded="false" aria-controls="frame-strip" onclick="toggleFilmStrip()">
@@ -517,7 +536,7 @@
   </div>
 </div>
 
-<script src="static/app.js?v=105"></script>
+<script src="static/app.js?v=106"></script>
 <script src="static/mobile.js?v=90"></script>
 <script>
   if ("serviceWorker" in navigator) {

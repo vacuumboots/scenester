@@ -400,6 +400,23 @@ def _default_audio_track(tracks: list[dict]) -> int | None:
     return 0 if tracks else None
 
 
+def _directors(mc: dict) -> list[str]:
+    """Director names from a Plex metadata dict, in Plex's order.
+
+    Plex sends tags as a list of dicts (``{"id": ..., "tag": "Masaharu Take"}``),
+    not as strings, and omits the key entirely when it has nothing to say, so a
+    film whose folder gave Plex no director reports an empty list rather than
+    raising. Only the first name is used in the editor header, but the API keeps
+    the list: co-directed films exist and the UI should not have to guess.
+    """
+    out: list[str] = []
+    for tag in mc.get("Director") or []:
+        name = (tag.get("tag") or "").strip() if isinstance(tag, dict) else str(tag).strip()
+        if name:
+            out.append(name)
+    return out
+
+
 async def get_metadata(media_id: int) -> dict:
     """Fetch full metadata for a single media item.
 
@@ -414,6 +431,7 @@ async def get_metadata(media_id: int) -> dict:
     mc = mc[0]
 
     tracks = _audio_tracks(mc)
+    dirs = _directors(mc)
     item = {
         "title": mc.get("title", "Unknown"),
         "media_id": int(mc.get("ratingKey", 0)),
@@ -424,6 +442,8 @@ async def get_metadata(media_id: int) -> dict:
         "year": mc.get("year"),
         "summary": mc.get("summary", ""),
         "type": mc.get("type", "movie"),
+        "directors": dirs,
+        "director": dirs[0] if dirs else "",
         "audio_tracks": tracks,
         "audio_track": _default_audio_track(tracks),
     }

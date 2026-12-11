@@ -100,6 +100,9 @@ function initMobileDetail(item) {
     _cutAddState = null;
   }
   if (typeof renderCutTray === "function") renderCutTray();
+  // The sticky mark pair rides under the pinned head, whose height depends on
+  // the viewport and on whether the film strip is open.
+  if (typeof watchHeadHeight === "function") watchHeadHeight();
   _mobRender();
   // v=67+: fine-tune is a collapsed chip in the collapse row — no auto-open
   // (the old mobile bottom-sheet default fought the collapsed design).

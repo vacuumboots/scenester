@@ -30,6 +30,7 @@ function getDom() {
     detailView:   qs("#detail-view"),
     detailTitle:  qs("#detail-title"),
     detailMeta:   qs("#detail-meta"),
+    detailCopy:   qs("#detail-copy"),
     nowPlaying:   qs("#now-playing"),
     npTitle:      qs("#np-title"),
     npTime:       qs("#np-time"),
@@ -887,14 +888,22 @@ function showDetailView() {
 
   if (dom.detailTitle) dom.detailTitle.textContent = item.title || "Unknown";
 
-  var parts = [];
+  // One line, in the shape you would paste into a post: "Title - 2014
+  // (directed by Name)". Runtime and type are gone from here on purpose: the
+  // library card carries them, and two more facts pushed the line to two rows
+  // on a phone, which is vertical space the list wants.
+  var meta = "";
   if (item.type === "episode") {
-    parts.push((item.show_title || "") + " \u2014 S" + String(item.season).padStart(2,"0") + "E" + String(item.episode).padStart(2,"0"));
+    meta = (item.show_title ? item.show_title + " " : "") +
+           "S" + String(item.season).padStart(2, "0") + "E" + String(item.episode).padStart(2, "0");
+    if (item.year) meta += " (" + item.year + ")";
+    meta = meta ? " - " + meta : "";
+  } else {
+    if (item.year) meta = String(item.year);
+    if (item.director) meta += (meta ? " " : "") + "(directed by " + item.director + ")";
+    meta = meta ? " - " + meta : "";
   }
-  if (item.year) parts.push(String(item.year));
-  parts.push(item.type || "movie");
-  if (item.duration) parts.push(fmtDuration(item.duration));
-  if (dom.detailMeta) dom.detailMeta.textContent = parts.join(", ");
+  if (dom.detailMeta) dom.detailMeta.textContent = meta;
 
   // Audio: the track the export will encode, and whether the preview will be
   // silent. Before loadVideoPreview, so the notice is on screen as the player
@@ -2523,6 +2532,69 @@ function _watchBeatThumbs() {
     requestAnimationFrame(function() { ticking = false; _loadBeatThumbs(); });
   }, { passive: true });
   _thumbScrollBound = true;
+}
+
+/** The header line as plain text, which is what gets pasted into a post. */
+function filmLineText() {
+  var t = dom.detailTitle ? (dom.detailTitle.textContent || "") : "";
+  var m = dom.detailMeta ? (dom.detailMeta.textContent || "") : "";
+  return (t + m).trim();
+}
+
+/** Copy that line. Falls back to a hidden textarea because clipboard write is
+ *  blocked outside a secure context and in some in-app browsers. */
+function copyFilmLine() {
+  var text = filmLineText();
+  if (!text) return;
+  var btn = dom.detailCopy;
+  var done = function() {
+    if (!btn) return;
+    btn.classList.add("copied");
+    btn.setAttribute("aria-label", "Copied");
+    setTimeout(function() {
+      btn.classList.remove("copied");
+      btn.setAttribute("aria-label", "Copy title, year and director");
+    }, 1200);
+  };
+  var fallback = function() {
+    try {
+      var ta = document.createElement("textarea");
+      ta.value = text;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      document.body.removeChild(ta);
+      done();
+    } catch (e) { /* nothing sensible left to try */ }
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(done, fallback);
+  } else {
+    fallback();
+  }
+}
+
+/** The mark pair is sticky under the pinned head, so its offset has to be the
+ *  head's real height: the player is a vh/vw minimum, the ribbon and the film
+ *  strip come and go. Measured rather than reconstructed in CSS, because a
+ *  wrong guess here hides the controls behind the player instead of below it. */
+function syncHeadHeight() {
+  var head = document.querySelector(".player-card");
+  if (!head) return;
+  var h = Math.round(head.getBoundingClientRect().height);
+  document.documentElement.style.setProperty("--head-h", h + "px");
+}
+
+function watchHeadHeight() {
+  syncHeadHeight();
+  var head = document.querySelector(".player-card");
+  if (!head || !("ResizeObserver" in window)) return;
+  if (head._headObs) return;
+  head._headObs = new ResizeObserver(syncHeadHeight);
+  head._headObs.observe(head);
 }
 
 /** Which tray position covers this span? 0 when nothing does. */
