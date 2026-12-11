@@ -6,7 +6,7 @@ frame-accurate 1080p clip.
 
 [![CI](https://github.com/vacuumboots/scenester/actions/workflows/ci.yml/badge.svg)](https://github.com/vacuumboots/scenester/actions/workflows/ci.yml)
 [![Publish image](https://github.com/vacuumboots/scenester/actions/workflows/docker-publish.yml/badge.svg)](https://github.com/vacuumboots/scenester/actions/workflows/docker-publish.yml)
-[![tests](https://img.shields.io/badge/tests-173%20passing-brightgreen)](#development)
+[![tests](https://img.shields.io/badge/tests-177%20passing-brightgreen)](#development)
 [![python](https://img.shields.io/badge/python-3.12-blue)](https://www.python.org)
 [![license](https://img.shields.io/badge/license-MIT-lightgrey)](LICENSE)
 [![release](https://img.shields.io/github/v/release/vacuumboots/scenester)](https://github.com/vacuumboots/scenester/releases)
@@ -24,8 +24,9 @@ ffmpeg on the server, and uses an Intel iGPU if you have one.
 <p align="center">
   <img src="screenshots/library-desktop.jpg" alt="Scenester movie library grid on desktop" width="62%">
   <br>
-  <sub>The library grid, searchable and sortable. Shown with a demo library of public-domain
-  films: the real one is 2,106 titles, and their artwork is not mine to republish.</sub>
+  <sub>The library grid, searchable and sortable. Shown with a demo library of fourteen
+  public-domain films: the real one is 2,106 titles, and their artwork is not mine to
+  republish.</sub>
 </p>
 
 <p align="center">
@@ -41,7 +42,7 @@ ffmpeg on the server, and uses an Intel iGPU if you have one.
 </p>
 
 <details>
-<summary>More screenshots: quote search, frame nudging, transcript search, mobile</summary>
+<summary>More screenshots: quote search, the film strip, transcript search, mobile</summary>
 
 <p align="center">
   <img src="screenshots/library-desktop-quote-search.jpg" alt="Searching every movie's dialogue by quote" width="62%">
@@ -51,10 +52,10 @@ ffmpeg on the server, and uses an Intel iGPU if you have one.
 </p>
 
 <p align="center">
-  <img src="screenshots/editor-desktop-finetune-filmstrip.jpg" alt="Fine-tune nudges and the opt-in film strip" width="62%">
+  <img src="screenshots/editor-desktop-finetune-filmstrip.jpg" alt="The film strip: a row of scene thumbnails under the ribbon" width="62%">
   <br>
-  <sub>Fine-tuning. Nudge either edge by single frames, with an optional thumbnail film strip
-  for jumping around.</sub>
+  <sub>The film strip, when you want it: one thumbnail per scene across the whole film, a tap
+  to jump. The ribbon above it is the entire film in 20 pixels, with a mark for every beat.</sub>
 </p>
 
 <p align="center">
@@ -86,7 +87,9 @@ timeline.
 - **Or edit by place.** A beat index turns the film's camera cuts into a grid
   of tappable beats, a shot list grouped into locations, so the edit starts
   from a picture instead of a dragged playhead. One pass set per film, cached;
-  three granularities; tap to seek and mark, `+` to append it to the cut.
+  three granularities; tap to seek and mark, `+` to append it to the cut. The
+  button then shows that range's number in the tray, and tapping it again takes
+  the range back out.
 - **Scans run on the server, so you can walk away.** Start an index and leave
   the page: the build is a server task, not a browser one. The library grid
   marks indexed films, shows a live percentage on the one scanning, and says
@@ -94,7 +97,7 @@ timeline.
 - **Filter the grid by beat index.** All, With beats, or No beats, in the
   library header, so finding the films you can edit by beat (or the ones you
   have not scanned yet) is a tap rather than a scroll through 2,000 posters.
-- **Quote search across the whole library.** Flip the search box to **Lines**,
+- **Quote search across the whole library.** Flip the search box to **Dialogue**,
   type a phrase, and see which film says it and when. One click opens it ready
   to clip.
 - **Audition before committing.** Double-tap a line to loop exactly that span.
@@ -102,9 +105,10 @@ timeline.
   single-frame steps as well (1 frame ≈ 0.04s). Buttons, because fat thumbs
   exist.
 - **Captions that look like captions.** Burn in word-chunked lines with a live
-  preview over the player, then choose placement (top / middle / lower / bottom),
-  size (small / medium / large), colour and style (outline or box). Presets, not
-  sliders, and chunks are timed so one line never lands on top of the last.
+  preview over the player, then pick a look: **Bold outline** or **Box**, each
+  drawn as the encoder renders it, with placement, size and colour behind one
+  more tap. Presets, not sliders, and chunks are timed so one line never lands on
+  top of the last.
 - **Extras.** 9:16 vertical crop, MP4 or GIF output.
 - **Full editing on a phone**, portrait and landscape, with a two-up library
   grid and 44px-plus touch targets throughout.
@@ -210,7 +214,7 @@ colour so a green encode cannot hide behind a zero exit code:
 | Beat index build, same 11.5-min episode on an M1 Max | n/a | 37s (19× realtime) |
 | Beat index, cached film | n/a | instant; presets re-merge in memory |
 | Quote index, 1,521 films with subtitles | 53.4s (parsed every boot) | 2.5s from a 75 MB cache |
-| Tests | 0 | 173 |
+| Tests | 0 | 177 |
 | Image rebuild, frontend-only change | 10 to 15 min | ~2.5s |
 
 ## Limitations

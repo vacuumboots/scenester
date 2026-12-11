@@ -39,16 +39,33 @@ def _wait(c, expr, seconds=30, step=0.25):
     return False
 
 
+CLIP_ABOVE_BAR = {"editor-desktop-clean"}
+
+
 def shoot(c, name, width, height, scale, steps):
     c.send("Emulation.setDeviceMetricsOverride", width=width, height=height,
            deviceScaleFactor=scale, mobile=(width < 700))
     steps(c)
     time.sleep(0.4)
-    data = c.send("Page.captureScreenshot", format="jpeg", quality=88)["data"]
+    clip = None
+    if name in CLIP_ABOVE_BAR:
+        # On desktop the editor is a ~2,000px page and the bar sits at its end, so
+        # any window height either cuts the bar in half or shows nothing of it.
+        # End the frame just above the bar: a clean edge beats a bisected control
+        # row, and the bar has its own shot (editor-desktop-multi-lines).
+        top = c.js("Math.round(document.getElementById('editor-bar')"
+                   ".getBoundingClientRect().top + document.getElementById('main').scrollTop)")
+        if top and top > 400:
+            clip = {"x": 0, "y": 0, "width": width, "height": int(top) - 12, "scale": 1}
+    kwargs = {"format": "jpeg", "quality": 88}
+    if clip:
+        kwargs.update(clip=clip, captureBeyondViewport=False)
+    data = c.send("Page.captureScreenshot", **kwargs)["data"]
     path = os.path.join(SHOTS, name + ".jpg")
     with open(path, "wb") as fh:
         fh.write(base64.b64decode(data))
-    print("wrote", path, os.path.getsize(path) // 1024, "KB")
+    print("wrote", path, os.path.getsize(path) // 1024, "KB",
+          "(clipped above the bar)" if clip else "")
 
 
 def home(c):
@@ -205,13 +222,26 @@ def shot_quote_search(c):
       s.value='astounding drama'; s.dispatchEvent(new Event('input', {bubbles:true})); })()""")
     _wait(c, "document.querySelectorAll('.quote-card').length > 0", 60)
     time.sleep(1.0)
-    c.js("document.getElementById('main').scrollTop = 0")
+    # The clips gallery is the owner's own exports with commercial titles in the
+    # filenames: not this shot's subject, and not something to publish.
+    c.js("""(() => {
+      const g = document.querySelector('#clip-gallery');
+      if (g) g.style.display = 'none';
+      const l = document.querySelector('#clip-shortcut-link');
+      if (l) l.style.display = 'none';
+    })()""")
+    # One hit is the point of this query, and at desktop width a single result
+    # card's poster fills the whole frame: scroll so the card starts under the
+    # header, which stays pinned and keeps the query visible.
+    scroll_to(c, ".quote-card", -90)
 
 
 def shot_library_mobile(c):
     home(c)
-    c.js("document.getElementById('main').scrollTop = 0")
-    time.sleep(0.5)
+    # Past the recently-opened row: this shot is the grid, and a hero still of one
+    # film above it fills the phone screen with a single poster.
+    scroll_to(c, "#library-grid", -8)
+    time.sleep(0.6)
 
 
 def shot_editor_mobile(c):

@@ -8,27 +8,38 @@
 </head>
 <body>
 <!--
-  Screenshot scaffold, not shipped code. The README needs a grid of posters and
-  the real library is 2,106 commercial films, so this renders the app's own card
-  markup and stylesheet over a public-domain demo library (all pre-1930, hence
-  free to show). Posters came from scripts/fetch_demo_posters.py.
+  Screenshot scaffold, not shipped code. The README needs a wall of posters and
+  the real library is 2,106 commercial films, so this renders the app's own
+  header, card markup and stylesheet over a public-domain demo library (all
+  pre-1930, hence free to show). Posters came from scripts/fetch_demo_posters.py.
+
+  Keep the markup in step with frontend/index.html (header) and renderCard() in
+  frontend/static/app.js (cards). It renders against the live stylesheet, so a
+  class renamed in the app shows up here immediately as an unstyled block.
 -->
 <div class="app">
-  <header>
+  <header id="app-header">
     <div class="header-inner">
-      <h1><span class="logo-dot"></span>Scenester</h1>
-      <div class="search-row">
-        <div class="seg" id="search-mode">
-          <button type="button" class="seg-btn active">Titles</button>
-          <button type="button" class="seg-btn">Lines</button>
-        </div>
-        <input id="search" type="text" placeholder="Search library..." value="">
-        <select id="sort-by"><option>Sort: Title</option></select>
+      <h1 class="wordmark">Scenester</h1>
+      <div class="search-wrap">
+        <input id="search" type="text" placeholder="Search titles" autocomplete="off"
+               aria-label="Search the library">
+        <button type="button" class="mode-btn" id="search-mode-btn" aria-pressed="false"
+                title="Search dialogue instead of titles">Dialogue</button>
       </div>
+      <button type="button" class="icon-btn" id="btn-filter" aria-label="Sort and filter"
+              aria-haspopup="dialog">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"
+             stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+          <path d="M4 7h9M17 7h3M4 17h3M11 17h9"/>
+          <circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>
+        </svg>
+      </button>
     </div>
+    <div class="chip-row" id="chip-row" hidden></div>
   </header>
-  <main>
-    <div class="results-header">Library <span class="result-count" id="result-count">(12)</span></div>
+
+  <main id="main">
     <div class="grid" id="library-grid"></div>
   </main>
 </div>
@@ -50,17 +61,18 @@ var FILMS = [
   ["Man with a Movie Camera", 1929, "1h 8m", "man-with-a-movie-camera"]
 ];
 
+// The same shape renderCard() produces in the app: poster, name, meta. No tail
+// here because every demo title is clean, which is the point of the demo.
 var grid = document.getElementById("library-grid");
 var html = "";
 for (var i = 0; i < FILMS.length; i++) {
   var f = FILMS[i];
-  var poster = "demo-posters/" + f[3] + ".jpg";
-  html += '<div class="card"><div class="card-content">'
-    + '<img class="card-thumb" src="' + poster + '" alt="' + f[0] + '">'
-    + '<div class="card-info">'
+  html += '<div class="card">'
+    + '<div class="card-poster"><img class="card-thumb" loading="lazy" decoding="async"'
+    + ' src="demo-posters/' + f[3] + '.jpg" alt=""></div>'
     + '<div class="card-name">' + f[0] + '</div>'
-    + '<div class="card-meta">movie &middot; ' + f[1] + ' &middot; ' + f[2] + '</div>'
-    + '</div></div></div>';
+    + '<div class="card-meta">' + f[1] + ', ' + f[2] + '</div>'
+    + '</div>';
 }
 grid.innerHTML = html;
 </script>
