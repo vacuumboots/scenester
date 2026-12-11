@@ -990,7 +990,11 @@ main {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  flex: 0 1 auto;
+  /* The title gives way first. On a phone, title plus a credit rarely fits, and
+     the credit is the half you cannot infer while editing; the title is on the
+     card you just came from. flex-shrink is weighted, not declared, so a long
+     director name still wins over a short one. */
+  flex: 1 1 auto;
   min-width: 0;
 }
 
@@ -1004,6 +1008,7 @@ main {
   text-overflow: ellipsis;
   flex: 0 1 auto;
   min-width: 0;
+  flex-shrink: 0.01;
 }
 
 /* Copy: 44px target, one inline icon set, and a check in place of the icon for
