@@ -2465,12 +2465,25 @@ var _thumbActive = 0;
 var _THUMB_MAX = 4;  // the server extracts 2 at a time, so this is queue depth
 var _thumbScrollBound = false;
 
+/** Still worth a seek? A scrolled-past row keeps its data-src and leaves the
+ *  queue, so a flick through the list does not sit behind pictures nobody is
+ *  waiting for. */
+function _thumbWanted(im) {
+  var list = document.getElementById("mob-beats-list");
+  if (!list || !im.isConnected) return true;
+  var box = list.getBoundingClientRect();
+  var r = im.getBoundingClientRect();
+  return !(r.bottom < box.top - 260 || r.top > box.bottom + 260);
+}
+
 function _thumbPump() {
   while (_thumbActive < _THUMB_MAX && _thumbQueue.length) {
     var im = _thumbQueue.shift();
     if (!im || !im.dataset || !im.dataset.src) continue;
+    if (!_thumbWanted(im)) { im.dataset.queued = ""; continue; }
     var src = im.dataset.src;
     im.removeAttribute("data-src");
+    im.dataset.queued = "";
     _thumbActive++;
     im.onload = im.onerror = function() {
       _thumbActive--;
@@ -2489,9 +2502,10 @@ function _loadBeatThumbs() {
   var rows = list.querySelectorAll(".mob-beat-row");
   for (var i = 0; i < rows.length; i++) {
     var img = rows[i].querySelector(".mob-beat-thumb");
-    if (!img || !img.dataset.src) continue;
+    if (!img || !img.dataset.src || img.dataset.queued === "1") continue;
     var r = rows[i].getBoundingClientRect();
     if (r.bottom < box.top - 200 || r.top > box.bottom + 200) continue;
+    img.dataset.queued = "1";
     _thumbQueue.push(img);
   }
   _thumbPump();
