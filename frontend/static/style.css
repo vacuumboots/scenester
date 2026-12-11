@@ -103,6 +103,14 @@
 }
 
 
+/* An element with the hidden attribute must actually be hidden. Author display
+   rules (flex, grid) beat the UA stylesheet's [hidden] rule at equal or greater
+   specificity, which left the chip row occupying space and put an invisible
+   scrim over the whole app after the sheet closed. */
+[hidden] {
+  display: none !important;
+}
+
 /* ── Reset ─────────────────────────────────────────────────────────── */
 
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -1160,7 +1168,7 @@ main {
 
   /* Detail view */
   main {
-    padding: 12px;
+    padding: 16px;
   }
   .detail-header {
     margin-bottom: 12px;
