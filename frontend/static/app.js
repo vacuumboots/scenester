@@ -2447,17 +2447,23 @@ function _beatShowBuild(show) {
 
 
 /* ── Beat thumbnails, metered ──────────────────────────────────────────────
-   A beat row's thumbnail is a cold ffmpeg seek (about 1.3s on the spinners
-   here) and a 125-beat film means 125 of them. Handing every row a src made the
-   editor open with ~70 seeks in flight, which starved the preview's own file
-   reads and the library listing: the video sat on "Loading preview..." and every
-   other tap took seconds. `loading="lazy"` alone does not help because it still
-   loads a screen-and-a-bit ahead. So: an observer assigns src only within 240px
-   of the viewport, and a small queue keeps three in flight. */
+   A beat row's picture is a cold ffmpeg seek (0.75 to 1.5s here on the spinners)
+   and a 125-beat film means 125 of them. Handing every row a src put ~70 seeks
+   in flight at item open, which starved the preview's own reads: the video sat
+   on "Loading preview..." and every other tap took seconds. `loading="lazy"`
+   does not help, it still loads a screen-and-a-bit ahead.
+
+   An IntersectionObserver is the obvious tool and it was the wrong one here: the
+   list is a nested scroll container that sits mostly below the fold, so its
+   intersection maths kept disagreeing with what was actually on screen (rows
+   reported as visible with no picture, for as long as you cared to wait). This
+   compares rectangles directly instead, on a rAF-throttled scroll, and caps the
+   in-flight count. Measured: 2 pictures on a fresh film instead of 70 requests,
+   and the video reaches readyState 4 in 0.67s. */
 var _thumbQueue = [];
 var _thumbActive = 0;
-var _THUMB_MAX = 4;  // the server extracts 2 at a time, so this is queue depth, not load
-var _thumbObserver = null;
+var _THUMB_MAX = 4;  // the server extracts 2 at a time, so this is queue depth
+var _thumbScrollBound = false;
 
 function _thumbPump() {
   while (_thumbActive < _THUMB_MAX && _thumbQueue.length) {
@@ -2475,25 +2481,34 @@ function _thumbPump() {
   }
 }
 
+/** Queue every row thumbnail within one screen of the list's own viewport. */
+function _loadBeatThumbs() {
+  var list = document.getElementById("mob-beats-list");
+  if (!list) return;
+  var box = list.getBoundingClientRect();
+  var rows = list.querySelectorAll(".mob-beat-row");
+  for (var i = 0; i < rows.length; i++) {
+    var img = rows[i].querySelector(".mob-beat-thumb");
+    if (!img || !img.dataset.src) continue;
+    var r = rows[i].getBoundingClientRect();
+    if (r.bottom < box.top - 200 || r.top > box.bottom + 200) continue;
+    _thumbQueue.push(img);
+  }
+  _thumbPump();
+}
+
 function _watchBeatThumbs() {
-  var imgs = document.querySelectorAll(".mob-beat-thumb[data-src]");
-  if (!imgs.length) return;
-  if (!("IntersectionObserver" in window)) {
-    for (var i = 0; i < imgs.length; i++) _thumbQueue.push(imgs[i]);
-    _thumbPump();
-    return;
-  }
-  if (!_thumbObserver) {
-    _thumbObserver = new IntersectionObserver(function(entries) {
-      for (var j = 0; j < entries.length; j++) {
-        if (!entries[j].isIntersecting) continue;
-        _thumbObserver.unobserve(entries[j].target);
-        _thumbQueue.push(entries[j].target);
-      }
-      _thumbPump();
-    }, { rootMargin: "160px 0px" });
-  }
-  for (var k = 0; k < imgs.length; k++) _thumbObserver.observe(imgs[k]);
+  _loadBeatThumbs();
+  if (_thumbScrollBound) return;
+  var list = document.getElementById("mob-beats-list");
+  if (!list) return;
+  var ticking = false;
+  list.addEventListener("scroll", function() {
+    if (ticking) return;
+    ticking = true;
+    requestAnimationFrame(function() { ticking = false; _loadBeatThumbs(); });
+  }, { passive: true });
+  _thumbScrollBound = true;
 }
 
 /** Which tray position covers this span? 0 when nothing does. */
@@ -2555,9 +2570,7 @@ function _renderBeats(data) {
     ? n + " beats · median " + Math.round(data.median || 0) + "s · tap one to jump and mark it"
     : "No beats at this granularity. Try More.");
   list.innerHTML = "";
-  // Old rows are gone, so their observer entries are dead weight.
-  if (_thumbObserver) _thumbObserver.disconnect();
-  _thumbQueue.length = 0;
+  _thumbQueue.length = 0;  // stale nodes, nothing to load
   for (var i = 0; i < _beats.length; i++) {
     (function(idx) {
       var b = _beats[idx];
