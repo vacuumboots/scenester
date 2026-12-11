@@ -2265,10 +2265,14 @@ main {
   -webkit-tap-highlight-color: transparent;
 }
 
+/* The two samples already differ, so the selection indicator has to be louder
+   than the sample or the eye reads "they look different" rather than "one is
+   chosen". Accent is used as a 2px edge here: a mark, not a fill. */
 .cap-preset.active {
   color: var(--text);
   background: var(--raised-2);
-  border-color: var(--line);
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
 }
 
 /* The two treatments the encoder can produce, drawn the way the live preview
