@@ -510,6 +510,31 @@ Verification, run rather than inferred, on `The Passion of Joan of Arc` (125 bea
   a tab switch still leaves the list node-identical with all 125 rows.
 - **Zero exceptions, zero console errors**, 173 tests passing.
 
+**Postscript: the thumbnails were starving the video.** On the real device the
+preview sat on "Loading preview..." and every tap in the app took two or three
+seconds. The cause was not phase 5's code: opening a film put about 70 cold
+frame requests in flight, one ffmpeg seek each at 0.75 to 1.5s on the spinners,
+and the preview streams the original file from the same disks. The video was
+queued behind the editor's own thumbnails, and the library page behind both.
+
+Phase 3 is what made it constant: the beats list used to sit in a collapsed
+accordion, so those requests only fired on an explicit tap. With tabs it is the
+default panel, so every film open paid it.
+
+Two attempts, and the second is the one that holds. An IntersectionObserver is
+the obvious tool and it disagreed with the screen in a nested scroll container
+that sits mostly below the fold: eleven rows reported visible, eight of them
+with no picture, an empty queue and nothing in flight, for as long as the poll
+ran. Comparing row rectangles against the list's own box on a rAF-throttled
+scroll is exact, and a queued thumbnail that has scrolled away leaves the queue
+instead of blocking the ones being waited for.
+
+Measured after: video `readyState 4` in 0.67s with the status line clear, the
+first screen of rows pictured in 0.89s, a beat tap in 0.00s, `goHome` in 0.09s,
+and 17 frames extracted for a session that used to fire 70 per film open. Cold
+rows still take about a second each to picture, which is a seek on a spinning
+disk and not something the client can argue with.
+
 An honest note on density: 125 beats across 390 px is a tick every 3.1 px, which
 is why the ticks are a 1 px hairline at `--line-soft` and read as texture rather
 than as marks. Nothing on the ribbon is tappable, so nothing there needs a 44 px
