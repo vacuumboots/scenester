@@ -377,17 +377,47 @@ the single writer. A tab that re-renders would fight the 4 Hz follow tick.
 Verification: the full selection probe over CDP, not by reading code. Tap a
 beat, tap a line, mark an edge, confirm both frame snaps refresh.
 
-**Phase 4: export sheet and caption preview**
-`index.html` sheet, the CSS preview overlay, `mobile.js` for last choices in
-`localStorage` and the one summary line, plus the backend `plain` style if
-approved (section 9).
+**Phase 4: export sheet and caption preview. Shipped.**
 
-Risk: `_clip_variant()` must learn `-plain`, or a Plain export silently re-serves
-an Outline clip from the cache. That is the exact bug class the cache key exists
-to prevent.
+Shipped: two caption presets (Bold outline, Box) as 76 px tiles that draw the
+treatment the encoder produces, with position, size and colour behind one
+Customize disclosure; a summary line in the collapsed panel built from the same
+globals the encode reads; the caption look remembered in `localStorage` and
+validated value by value on restore; the export button label and the option rows
+cleared of emoji; and a CSS caret replacing the `▾` glyph on every panel in the
+collapse row.
 
-Verification: encode one Plain and one Outline clip of the same range, confirm
-different filenames, then look at a frame from each.
+Four things this phase exposed, all fixed:
+
+- **A nested `<details>` closed the panel it lived in.** The collapse row closes
+  siblings when one opens, and the Customize disclosure's `toggle` event bubbled
+  into that handler, so opening Customize shut Export options. The handler now
+  ignores any details whose parent is not the row.
+- **Persisting the caption arm was a lie.** Whether captions burn is derived
+  from line and range selection and re-derived on every item load, so a stored
+  `captions: true` came back as off for the same film. The look persists; the
+  arm does not, and the stored payload says so.
+- **The summary truncated.** `Captions, bottom, medium, box, 9:16, MP4` clipped
+  to `Captions, bottom, ...` at 390 px, which is as uninformative as the sheet
+  it replaced. It wraps to two lines now.
+- **The selected preset was too quiet.** Both tiles differ in their own sample,
+  so a subtle background change read as "the samples are different" rather than
+  "one is chosen". Selection is a 2 px accent edge.
+
+Verification, run rather than inferred: `scripts/probe-phase4.py` over CDP
+reports the default summary `No captions, 16:9, MP4`, two preset tiles, the
+Customize disclosure closed on open, then after setting every option the summary
+`Captions, top, large, yellow, box, 9:16, GIF` with the matching stored payload;
+a reload restores position, size, colour, style, vertical and format with the
+checkboxes agreeing; a deliberately corrupt stored payload (`chartreuse`,
+`diagonal`, `gigantic`, `plain`, `webm`) is rejected field by field back to the
+defaults; tiles measure 76 px, the disclosure 44 px, the segmented buttons
+44 px, the summary row 44 px; and there are **zero exceptions and zero console
+errors**.
+
+The burn path was not touched: both presets map onto the `outline` and `box`
+values that already ship, so no new cache-key segment and no encode-path change.
+No encode was run for this phase for that reason.
 
 **Phase 5: beats rows and ribbon**
 Beat rows in the shape of the existing `.mob-line-row` (larger thumb, quote as
