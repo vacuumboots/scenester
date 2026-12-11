@@ -2245,7 +2245,11 @@ function markLinesInCut() {
     var add = rows[i].querySelector(".mob-line-add");
     if (add) {
       var order = on ? _cutOrderFor(line.start, line.end) : 0;
-      add.textContent = on ? String(order) : "+";
+      // Number and the tray's own cross: the number says which range, the cross
+      // says this tap removes it. A bare number read as "selected", not
+      // "removable", which is the one thing a toggle has to say without being
+      // tried first.
+      add.textContent = on ? order + "✕" : "+";
       add.setAttribute("aria-pressed", on ? "true" : "false");
       add.setAttribute("aria-label", on
         ? "Remove range " + order + " from the cut"
@@ -2822,7 +2826,7 @@ function markBeatsInCut() {
     // is also the button's label, because tapping it removes that range.
     if (add) {
       var order = on ? _cutOrderFor(b.start, b.end) : 0;
-      add.textContent = on ? String(order) : "+";
+      add.textContent = on ? order + "✕" : "+";
       add.setAttribute("aria-pressed", on ? "true" : "false");
       add.setAttribute("aria-label", on
         ? "Remove range " + order + " from the cut"

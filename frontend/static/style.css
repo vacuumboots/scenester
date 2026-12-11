@@ -3022,7 +3022,9 @@ main {
   color: var(--text);
   background: var(--raised-2);
   border: 1px solid var(--line);
+  font-size: 13px;
   font-weight: 700;
+  letter-spacing: 0;
 }
 
 .mob-lines-actions {
