@@ -1,5 +1,35 @@
 # Scenester Changelog
 
+## 2026-12-11 · v2.4.0: structured logs, correlated to the encode they started
+
+`docker logs` was prose. A request, the encode it started and the ffmpeg failure
+that ended it were three unrelated lines, so "why did that clip fail" meant
+guessing from timestamps. Now every line is one JSON object with `ts`, `level`,
+`event` and `version`, and every record inside a request carries that request's
+id.
+
+- **`request_id` is the spine.** The middleware accepts `X-Request-ID`,
+  generates one when absent, echoes it back on the response, and binds it into a
+  `ContextVar`. `asyncio.create_task` copies the context, so an encode carries
+  its request's id for its whole life: `docker logs scenester | grep
+  '"request_id":"ab12cd34ef56"'` returns the request and the encode together.
+- **Events rather than sentences**: `request`, `request.failed`,
+  `encode.started`, `encode.finished`, `encode.cancelled`,
+  `encode.ffmpeg_failed`, `clip.rejected`, `beats.built`, `beats.failed`,
+  `quotes.index_built`, `cache.pruned`, `clips.pruned`, `clips.swept_parts`,
+  `clips.dir_unusable`, `shutdown`. Each carries counted fields, so a log line
+  can be aggregated instead of read.
+- **`SCENESTER_LOG_LEVEL`** (default `info`) filters by level; nothing else
+  changes shape.
+- **Static assets are not logged** per request. They are most of the traffic and
+  none of the information.
+- **Uvicorn's access log is off** (`--no-access-log` in the image CMD) so there
+  is one shape of request line, not two.
+- stdlib only, no logging dependency: the whole implementation is one function
+  plus a filter.
+- 9 new tests (210 total), including that a task created inside a request keeps
+  that request's id, which is the property the format exists for.
+
 ## 2026-12-11 · v2.3.0: the queue you can see, cancel, and cannot flood
 
 `CLIP_CONCURRENCY` bounded how many encodes ran and nothing bounded how many

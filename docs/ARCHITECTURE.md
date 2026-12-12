@@ -120,3 +120,36 @@ sheet of one card per beat so a human can answer "is each of these a scene?".
 It uses PySceneDetect + OpenCV because it was written to check whether the
 grouping was worth building at all; the app does not import it and the image
 does not ship it.
+
+## Logs and metrics
+
+`docker logs` is the only trace this app has, so a line has to be machine-readable.
+Every record is one JSON object on stdout with `ts`, `level`, `event` and
+`version`, plus whatever fields the event carries:
+
+    {"ts":1765...,"level":"info","event":"encode.finished","version":"2.4.0",
+     "request_id":"ab12cd34ef56","route":"/api/clip","job":"Film_2014_19774_600.0-603.0.mp4",
+     "tier":"vaapi","result":"ok","state":"done","seconds":1.8}
+
+- **The request id is the spine.** The request middleware accepts `X-Request-ID`,
+  generates one when it is absent, echoes it back on the response and binds it
+  into a `ContextVar`. `asyncio.create_task` copies that context, so an encode
+  started by a request carries the same id for its whole life:
+
+      docker logs scenester | grep '"request_id":"ab12cd34ef56"'
+
+  returns the request and the encode together, in one stream.
+- **Events** are `request`, `request.failed`, `encode.started`,
+  `encode.finished`, `encode.cancelled`, `encode.ffmpeg_failed`, `clip.rejected`,
+  `beats.built`, `beats.failed`, `quotes.index_built`, `cache.pruned`,
+  `clips.pruned`, `clips.swept_parts`, `clips.dir_unusable`, `shutdown`.
+- **Static assets are not logged** per request: they are most of the traffic and
+  none of the information.
+- **`LOG_LEVEL`** (`SCENESTER_LOG_LEVEL`, default `info`) filters by level.
+- Uvicorn's own access log is **off** (`--no-access-log` in the image's CMD), so
+  there are not two shapes of request line; its startup and error lines remain.
+- **`GET /metrics`** carries the same facts as numbers for a scraper: durations,
+  queue depth, and per-route timings. It is deliberately outside the access gate,
+  with bounded labels only. The two exist for different readers, and neither is
+  the log.
+

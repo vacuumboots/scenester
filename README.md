@@ -6,7 +6,7 @@ frame-accurate 1080p clip.
 
 [![CI](https://github.com/vacuumboots/scenester/actions/workflows/ci.yml/badge.svg)](https://github.com/vacuumboots/scenester/actions/workflows/ci.yml)
 [![Publish image](https://github.com/vacuumboots/scenester/actions/workflows/docker-publish.yml/badge.svg)](https://github.com/vacuumboots/scenester/actions/workflows/docker-publish.yml)
-[![tests](https://img.shields.io/badge/tests-201%20passing-brightgreen)](#development)
+[![tests](https://img.shields.io/badge/tests-210%20passing-brightgreen)](#development)
 [![python](https://img.shields.io/badge/python-3.12-blue)](https://www.python.org)
 [![license](https://img.shields.io/badge/license-MIT-lightgrey)](LICENSE)
 [![release](https://img.shields.io/github/v/release/vacuumboots/scenester)](https://github.com/vacuumboots/scenester/releases)
@@ -214,7 +214,7 @@ colour so a green encode cannot hide behind a zero exit code:
 | Beat index build, same 11.5-min episode on an M1 Max | n/a | 37s (19× realtime) |
 | Beat index, cached film | n/a | instant; presets re-merge in memory |
 | Quote index, 1,521 films with subtitles | 53.4s (parsed every boot) | 2.5s from a 75 MB cache |
-| Tests | 0 | 201 |
+| Tests | 0 | 210 |
 | Image rebuild, frontend-only change | 10 to 15 min | ~2.5s |
 
 ## Limitations
@@ -325,6 +325,7 @@ Every setting is optional and documented with its default in
 | `SCENESTER_CLIP_QUEUE_MAX` | `8` | Requests allowed to wait behind those; beyond it answers `429` |
 | `SCENESTER_CLIP_ENCODE_TIMEOUT_FACTOR` | `30` | Encode deadline = requested length x this, floor 120s |
 | `SCENESTER_MAX_REQUEST_BYTES` | `262144` | Largest request body accepted, refused before parsing |
+| `SCENESTER_LOG_LEVEL` | `info` | `debug`, `info`, `warning` or `error` for the JSON log lines |
 | `SCENESTER_CACHE_MAX_AGE_DAYS` | `14` | Prune cached frames/thumbnails |
 | `SCENESTER_CLIP_MAX_AGE_DAYS` | `0` | Prune finished clips (0 = keep) |
 | `SCENESTER_DISABLE_VAAPI` | none | Force the CPU encoder |
@@ -403,8 +404,21 @@ reports `state` (`queued` / `running` / `done` / `cancelled`), `queue_position` 
 if one is already writing. Every encode also has a deadline
 (`max(120s, length x 30)`, capped at four hours) so a wedged process cannot hold a
 slot until a restart, and request bodies are refused above
-`SCENESTER_MAX_REQUEST_BYTES` before they are parsed. `/healthz` reports the queue
-(waiting, running, oldest wait) without ever going unhealthy for it.
+`SCENESTER_MAX_REQUEST_BYTES` before they are parsed. `/healthz` reports the queue (waiting, running, oldest wait) without ever going unhealthy for it.
+
+### Logs
+
+Every line on stdout is one JSON object, and a record emitted inside a request
+carries that request's id, which `asyncio.create_task` copies into the encode it
+starts:
+
+    docker logs scenester | grep '"request_id":"ab12cd34ef56"'
+
+returns the request and the encode together. `X-Request-ID` is honoured from a
+client or proxy and echoed back, `SCENESTER_LOG_LEVEL` filters by level, static
+assets are not logged per request, and uvicorn's own access log is off so there is
+one shape of request line rather than two. The event list and field names are in
+`docs/ARCHITECTURE.md`.
 
 The demo loop is generated, not hand-recorded. `scripts/record_demo.py` drives
 a real instance in headless Chrome over the DevTools Protocol, clicks the app's

@@ -6,6 +6,7 @@ creating frame-accurate ffmpeg clips (VAAPI-accelerated).
 """
 
 import asyncio
+import contextvars
 import hashlib
 import hmac
 import json
@@ -17,6 +18,7 @@ import shutil
 import subprocess
 import tempfile
 import time
+import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -31,7 +33,7 @@ from pydantic import BaseModel, Field
 import beats
 import plex
 
-APP_VERSION = "2.3.0"
+APP_VERSION = "2.4.0"
 
 
 def _env(suffix: str, default: str | None = None):
@@ -49,6 +51,54 @@ def _env(suffix: str, default: str | None = None):
     return default
 
 
+# ── Structured logging ───────────────────────────────────────────────────
+#
+# One JSON object per line on stdout. `docker logs` is the only trace this app
+# has, and a free-form line cannot be grepped by job, route or request. stdlib
+# only: a logging dependency would need a reason in the PR notes, and the whole
+# implementation is the function below.
+#
+# `request_id` and `route` are bound into a ContextVar by the request
+# middleware, and `asyncio.create_task` copies the context — so an encode
+# started by a request keeps that request's id for its whole life. One
+# `grep '"request_id":"ab12cd"'` then returns the request and the encode it
+# started, which is the point of logging this way at all.
+
+_LOG_LEVELS = {"debug": 10, "info": 20, "warning": 30, "error": 40}
+LOG_LEVEL = str(_env("LOG_LEVEL", "info")).lower()
+_LOG_THRESHOLD = _LOG_LEVELS.get(LOG_LEVEL, 20)
+_log_context: contextvars.ContextVar = contextvars.ContextVar("log_context", default={})
+
+
+def _bind_log_context(**fields) -> contextvars.Token:
+    """Merge fields into the ambient log context (request_id, route)."""
+    ctx = dict(_log_context.get())
+    ctx.update({k: v for k, v in fields.items() if v is not None})
+    return _log_context.set(ctx)
+
+
+def _reset_log_context(token: contextvars.Token) -> None:
+    _log_context.reset(token)
+
+
+def log(event: str, level: str = "info", **fields) -> None:
+    """Emit one JSON line. Unknown kwargs become fields; None values are dropped."""
+    if _LOG_LEVELS.get(level, 20) < _LOG_THRESHOLD:
+        return
+    record = {"ts": round(time.time(), 3), "level": level, "event": event,
+              "version": APP_VERSION}
+    record.update(_log_context.get())
+    record.update({k: v for k, v in fields.items() if v is not None})
+    try:
+        line = json.dumps(record, default=str, separators=(",", ":"))
+    except (TypeError, ValueError):
+        # A log line must never be the thing that breaks the request that was
+        # being logged.
+        line = json.dumps({"ts": record["ts"], "level": level, "event": event,
+                           "note": "unserialisable fields dropped"})
+    print(line, flush=True)
+
+
 @asynccontextmanager
 async def _lifespan(_app: FastAPI):
     """Boot housekeeping plus the background tasks the app needs.
@@ -63,13 +113,13 @@ async def _lifespan(_app: FastAPI):
     """
     removed = _prune_cache()
     if removed:
-        print(f"scenester: pruned {removed} expired cache files", flush=True)
+        log("cache.pruned", files=removed)
     pruned_clips = _prune_clips()
     if pruned_clips:
-        print(f"scenester: pruned {pruned_clips} old clips", flush=True)
+        log("clips.pruned", clips=pruned_clips)
     stale_parts = _prune_partials(0)
     if stale_parts:
-        print(f"scenester: removed {stale_parts} abandoned .part encode(s)", flush=True)
+        log("clips.swept_parts", parts=stale_parts)
 
     tasks = [
         asyncio.create_task(_cache_prune_loop()),
@@ -356,14 +406,36 @@ def _clips_dir_bytes() -> int:
 
 @app.middleware("http")
 async def _time_requests(request: Request, call_next):
-    """Time every request by route. Added after the gate, so 401s are timed too."""
+    """Time every request by route and give it an id.
+
+    Added after the gate, so 401s are timed and logged too. The id is honoured
+    from `X-Request-ID` when a client or proxy supplies one, echoed back on the
+    response, and bound into the log context: an encode started by this request
+    inherits it, so one grep returns the request and its encode together.
+    """
     started = time.perf_counter()
-    response = await call_next(request)
-    elapsed = time.perf_counter() - started
     route = _route_label(request.url.path)
-    _met_hist(_MET_HTTP, route, _MET_Q_BUCKETS).observe(elapsed)
-    _met_inc(_MET_HTTP_TOTAL, (route, response.status_code))
-    return response
+    request_id = request.headers.get("x-request-id") or uuid.uuid4().hex[:12]
+    token = _bind_log_context(request_id=request_id, route=route)
+    try:
+        response = await call_next(request)
+        elapsed = time.perf_counter() - started
+        _met_hist(_MET_HTTP, route, _MET_Q_BUCKETS).observe(elapsed)
+        _met_inc(_MET_HTTP_TOTAL, (route, response.status_code))
+        response.headers["X-Request-ID"] = request_id
+        # Static assets are the bulk of the traffic and tell you nothing; one
+        # line per request would bury the encode and beat lines that matter.
+        if route != "/static":
+            log("request", method=request.method, status=response.status_code,
+                ms=round(elapsed * 1000, 1))
+        return response
+    except Exception as e:
+        log("request.failed", level="error", method=request.method,
+            status=500, error=f"{type(e).__name__}: {e}",
+            ms=round((time.perf_counter() - started) * 1000, 1))
+        raise
+    finally:
+        _reset_log_context(token)
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────
@@ -692,7 +764,7 @@ CLIPS_DIR = Path(_env("CLIPS_DIR", "/tmp/clips"))
 try:
     CLIPS_DIR.mkdir(parents=True, exist_ok=True)
 except OSError as _e:
-    print(f"scenester: CLIPS_DIR {CLIPS_DIR} unusable: {_e}", flush=True)
+    log("clips.dir_unusable", level="error", path=str(CLIPS_DIR), error=str(_e))
 
 # ── Derived-artifact cache ────────────────────────────────────────────────
 # Frames and thumbnails are the hot path: every scrub/scroll used to re-seek
@@ -947,12 +1019,10 @@ async def _shutdown_work(background: list) -> None:
             job["error"] = "interrupted: Scenester restarted — request the clip again"
             interrupted += 1
     if killed or pending or swept or interrupted:
-        print(
-            f"scenester: shutdown: killed {len(killed)} encode(s), cancelled "
-            f"{len(pending)} task(s), swept {swept} working file(s), "
-            f"interrupted {interrupted} job(s)",
-            flush=True,
-        )
+        # One line, counted fields: this is the single place a restart is
+        # explained, and `jq -r 'select(.event=="shutdown")'` reads it back.
+        log("shutdown", killed_encodes=len(killed), cancelled_tasks=len(pending),
+            swept_files=swept, interrupted_jobs=interrupted)
 
 
 async def _cache_prune_loop() -> None:
@@ -1533,13 +1603,13 @@ async def _beat_build(media_id: int, file_path: str, subtitle_path: str | None) 
                 lambda pct: _BEAT_PROGRESS.__setitem__(media_id, pct),
             )
             await asyncio.to_thread(beats.dump, index, str(_beat_index_path(media_id)))
-            print(f"scenester: beat index {media_id}: {len(index['shots'])} shots, "
-                  f"{index['scan_seconds']}s", flush=True)
+            log("beats.built", media_id=media_id, shots=len(index["shots"]),
+                seconds=index.get("scan_seconds"))
             _MET_BEAT_S.observe(float(index.get("scan_seconds") or 0))
             _met_inc(_MET_BEAT_TOTAL, "ok")
     except Exception as e:
         _met_inc(_MET_BEAT_TOTAL, "error")
-        print(f"scenester: beat index {media_id} failed: {e}", flush=True)
+        log("beats.failed", level="error", media_id=media_id, error=str(e))
     finally:
         _BEAT_JOBS.pop(media_id, None)
         _BEAT_PROGRESS.pop(media_id, None)
@@ -1892,8 +1962,8 @@ async def _build_quote_index() -> tuple[list[dict], tuple]:
     # an unchanged library must not rewrite a 100 MB file on every boot.
     if parsed or len(entries) != len(cached):
         await asyncio.to_thread(_save_quote_cache, _QUOTE_CACHE, entries)
-    print(f"scenester: quote index: parsed {parsed}, reused {len(entries) - parsed}, "
-          f"{time.monotonic() - started:.1f}s", flush=True)
+    log("quotes.index_built", parsed=parsed, reused=len(entries) - parsed,
+        seconds=round(time.monotonic() - started, 1))
     return index, sig
 
 
@@ -2109,7 +2179,9 @@ def _ffmpeg_error(rc: int, tail: str) -> str:
     ("No such file", "Invalid data found", "Cannot load libcuda", ...).
     """
     if tail:
-        print(f"scenester: ffmpeg failed (rc={rc}):\n{tail}", flush=True)
+        # No job field here: this helper only sees the tail, and inventing the
+        # filename would mean threading it through for a log line.
+        log("encode.ffmpeg_failed", level="error", rc=rc, tail=tail[-1500:])
     last = ""
     for line in reversed(tail.splitlines()):
         if line.strip():
@@ -2194,6 +2266,7 @@ def _finalize_clip(filename: str, part_path: Path, output_path: Path,
             err_tail = f"{err_tail}\ncould not move into place: {e}"
     if ok:
         clip_jobs[filename] = {"progress": 1.0, "done": True, "error": None,
+                               "state": "done",
                                "started_at": started, "tier": tier}
         return
     try:
@@ -2201,6 +2274,7 @@ def _finalize_clip(filename: str, part_path: Path, output_path: Path,
     except OSError:
         pass
     clip_jobs[filename] = {"progress": 0.0, "done": True,
+                           "state": "error",
                            "error": _ffmpeg_error(rc, err_tail),
                            "started_at": started, "tier": tier}
 
@@ -2583,8 +2657,11 @@ def _finish_encode_metrics(filename: str, elapsed: float) -> None:
     """
     job = clip_jobs.get(filename) or {}
     tier = job.get("tier") or "unknown"
+    result = "error" if job.get("error") else "ok"
     _met_hist(_MET_CLIP_S, tier, _MET_S_BUCKETS).observe(elapsed)
-    _met_inc(_MET_CLIP_TOTAL, (tier, "error" if job.get("error") else "ok"))
+    _met_inc(_MET_CLIP_TOTAL, (tier, result))
+    log("encode.finished", job=filename, tier=tier, result=result,
+        state=job.get("state"), seconds=round(elapsed, 2), error=job.get("error"))
 
 
 async def _run_ffmpeg_clip(
@@ -2637,6 +2714,9 @@ async def _run_ffmpeg_clip(
     _CLIP_RUNNING += 1
     if filename in clip_jobs:
         clip_jobs[filename]["state"] = "running"
+    log("encode.started", job=filename, seconds=duration,
+        waited=round(time.time() - accepted, 2),
+        queue_depth=len(_CLIP_QUEUE), running=_CLIP_RUNNING, mode="single")
     _encode_started = time.perf_counter()
     try:
         await _clip_impl(
@@ -2791,6 +2871,9 @@ async def _run_ffmpeg_multi(
     _CLIP_RUNNING += 1
     if filename in clip_jobs:
         clip_jobs[filename]["state"] = "running"
+    log("encode.started", job=filename, ranges=len(ranges),
+        waited=round(time.time() - accepted, 2),
+        queue_depth=len(_CLIP_QUEUE), running=_CLIP_RUNNING, mode="multi")
     _encode_started = time.perf_counter()
     try:
         n = len(ranges)
@@ -2851,6 +2934,8 @@ async def create_clip(req: ClipRequest):
     # bounds how many requests may wait, so a burst gets a clear 429 instead of
     # an accepted job that sits at 0% behind seven others.
     if len(_CLIP_QUEUE) >= CLIP_QUEUE_MAX:
+        log("clip.rejected", level="warning", reason="queue_full",
+            waiting=len(_CLIP_QUEUE), capacity=CLIP_QUEUE_MAX)
         raise HTTPException(
             status_code=429,
             detail=(f"encode queue is full ({CLIP_QUEUE_MAX} waiting); "
@@ -3106,6 +3191,8 @@ async def cancel_clip(filename: str):
                            "started_at": (job or {}).get("started_at", time.time()),
                            "tier": (job or {}).get("tier")}
     _CLIP_QUEUE.pop(filename, None)
+    log("encode.cancelled", job=filename, killed_ffmpeg=killed,
+        was_running=(job or {}).get("state") == "running")
     return {"status": "cancelled", "filename": filename, "killed_ffmpeg": killed}
 
 

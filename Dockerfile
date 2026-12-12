@@ -75,4 +75,4 @@ LABEL org.opencontainers.image.title="Scenester" \
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
   CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8096/healthz', timeout=4)" || exit 1
 
-CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8096"]
+CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8096", "--no-access-log"]

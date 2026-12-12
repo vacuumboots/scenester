@@ -16,7 +16,7 @@ of P3; the moment-first proposal was costed on 2026-12-10 and declined on
 v1.2.0 shipped multi-range cuts: `POST /api/clip` takes an ordered `ranges`
 list and stitches the pieces into one file, with a cut tray in the editor. That
 was the one thing the tool could not do that every other clip tool could, so it
-went ahead of the remaining P2 defects. 201 backend tests, CI green on every
+went ahead of the remaining P2 defects. 210 backend tests, CI green on every
 push.
 
 v1.2.1 to v1.2.3 finished the job for actual use: a Lines search basket, per-line
@@ -256,17 +256,19 @@ because each one is a defect class rather than a feature.
       oldest wait. Measured the defect it fixes first: three exports at once put
       one 2.5s behind the semaphore, invisible. The per-client quota from the
       original bullet is **dropped**, not deferred: one user on a tailnet has no
-      contention to police. Structured logs remain open under the metrics item.
-- [x] **`/metrics` (v2.2.0); structured logs still open.** `GET /metrics` in
+      contention to police.
+- [x] **`/metrics` (v2.2.0) and structured logs (v2.4.0).** `GET /metrics` in
       Prometheus text format with no exporter and no dependency: encode wall time
       by tier, the wait between accepting a request and a free slot, clip queue
       depth and running count, frame and thumbnail cache hits, frame extraction
       time, beat scan seconds, per-route request timing, clips-directory bytes.
       Bounded labels only (`tier`, `cache`, `route`, `status`), because 2,107
-      films is a cardinality bomb. Measured on the first day: three exports at
-      once put one request 2.5s behind `CLIP_CONCURRENCY=2`, a state that used to
-      be indistinguishable from a hung encode. The half of this item still open is
-      structured logs — the app still prints free-form lines to stdout.
+      films is a cardinality bomb. Structured logs are one JSON object per line
+      with a `request_id` that survives into the encode a request started
+      (`ContextVar`, copied by `create_task`), which is what makes "why did that
+      clip fail" a grep instead of a timestamp guess. Measured on the first day:
+      three exports at once put one request 2.5s behind `CLIP_CONCURRENCY=2`, a
+      state that used to be indistinguishable from a hung encode.
 - [x] **Graceful shutdown (v1.6.1).** Draining and the boot sweep already
       existed; auditing the item first is what turned up the two real gaps.
       Cancelling the asyncio task only unwinds Python, so ffmpeg kept encoding
@@ -381,7 +383,7 @@ Written to be pasted, with numbers that are measured rather than estimated:
   queue depth in `/healthz`. Found the defect first with the metrics above: one
   request waiting 2.5s behind `CLIP_CONCURRENCY=2` with no signal at all.
 - Additional tests since (multi-range cuts, the Lines basket, the beat index,
-  line ticks, cut preview, the selection refactor) bring the suite to 201
+  line ticks, cut preview, the selection refactor) bring the suite to 210
   backend tests, all green in CI.
 - Hardened the deployment: container off the published host port behind a
   reverse proxy on a shared Docker network, non-root with all capabilities
