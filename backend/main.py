@@ -31,7 +31,7 @@ from pydantic import BaseModel, Field
 import beats
 import plex
 
-APP_VERSION = "2.1.0"
+APP_VERSION = "2.2.0"
 
 
 def _env(suffix: str, default: str | None = None):
@@ -153,6 +153,137 @@ async def access_gate(request: Request, call_next):
             status_code=401,
         )
     return await call_next(request)
+
+
+# ── Metrics ───────────────────────────────────────────────────────────────
+#
+# A scrape endpoint with no exporter and no dependency: Prometheus text format
+# is string formatting, and every number below is already counted somewhere in
+# the process. The point is to turn "feels faster" and "it went sticky" into
+# something a reviewer can curl, and to give the encode queue a before and after
+# to be judged against.
+#
+# No label is derived from a media id, a filename or a query string: the library
+# is 2,107 films and a label per title is a cardinality bomb. Labels are bounded
+# enums only (tier, cache, route, status).
+_MET_S_BUCKETS = (1, 2, 5, 10, 20, 30, 60, 120, 300, 600)
+_MET_Q_BUCKETS = (0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 15, 60)
+
+
+class _Histogram:
+    """Per-bucket counts plus count and sum, rendered cumulatively at scrape."""
+
+    __slots__ = ("edges", "counts", "count", "total")
+
+    def __init__(self, edges):
+        self.edges = tuple(edges)
+        self.counts = [0] * len(self.edges)
+        self.count = 0
+        self.total = 0.0
+
+    def observe(self, value: float) -> None:
+        self.count += 1
+        self.total += value
+        for i, edge in enumerate(self.edges):
+            if value <= edge:
+                self.counts[i] += 1
+                return
+
+
+_MET_HTTP = {}          # route -> _Histogram
+_MET_HTTP_TOTAL = {}    # (route, status) -> int
+_MET_CLIP_S = {}        # tier -> _Histogram
+_MET_CLIP_TOTAL = {}    # (tier, result) -> int
+_MET_CLIP_WAIT = _Histogram(_MET_Q_BUCKETS)
+_MET_FRAME_S = _Histogram(_MET_S_BUCKETS)
+_MET_FRAME_TOTAL = {}   # result -> int
+_MET_CACHE = {}         # (name, result) -> int
+_MET_BEAT_S = _Histogram(_MET_S_BUCKETS)
+_MET_BEAT_TOTAL = {}    # result -> int
+_MET_STARTED = time.time()
+# Depth, not just concurrency. The semaphores bound execution and say nothing
+# about how many requests are parked behind them, which is the number that
+# explains a client sitting at 0% with no ETA.
+_CLIP_WAITING = 0
+_CLIP_RUNNING = 0
+
+
+def _met_inc(table: dict, key) -> None:
+    table[key] = table.get(key, 0) + 1
+
+
+def _met_hist(table: dict, key, edges) -> _Histogram:
+    hist = table.get(key)
+    if hist is None:
+        hist = table[key] = _Histogram(edges)
+    return hist
+
+
+def _metric_line(name: str, labels: str, value) -> str:
+    return f"{name}{{{labels}}} {value}" if labels else f"{name} {value}"
+
+
+def _render_histogram(out: list, name: str, labels: str, hist: _Histogram) -> None:
+    """Prometheus histograms are cumulative; the buckets are stored exclusive."""
+    cumulative = 0
+    for edge, count in zip(hist.edges, hist.counts):
+        cumulative += count
+        inner = f'le="{edge}"' + (f",{labels}" if labels else "")
+        out.append(_metric_line(name + "_bucket", inner, cumulative))
+    inf = 'le="+Inf"' + (f",{labels}" if labels else "")
+    out.append(_metric_line(name + "_bucket", inf, hist.count))
+    out.append(_metric_line(name + "_sum", labels, round(hist.total, 4)))
+    out.append(_metric_line(name + "_count", labels, hist.count))
+
+
+def _route_label(path: str) -> str:
+    """Bounded route label: /api/frame/1234 becomes /api/frame."""
+    parts = [p for p in path.split("/") if p]
+    if not parts:
+        return "/"
+    if parts[0] == "api" and len(parts) > 1:
+        return "/api/" + parts[1]
+    if parts[0] == "static":
+        return "/static"
+    return "/" + parts[0]
+
+
+_clips_bytes_cache = {"value": 0, "ts": 0.0}
+
+
+def _clips_dir_bytes() -> int:
+    """Bytes in the clips directory, cached for a minute.
+
+    A scrape every 15 seconds must never become the load it is measuring, and
+    this directory is where the disk pressure shows up (the media volume is at
+    95%).
+    """
+    now = time.time()
+    if now - _clips_bytes_cache["ts"] > 60:
+        total = 0
+        try:
+            for entry in CLIPS_DIR.iterdir():
+                try:
+                    if entry.is_file():
+                        total += entry.stat().st_size
+                except OSError:
+                    continue
+        except OSError:
+            pass
+        _clips_bytes_cache.update(value=total, ts=now)
+    return _clips_bytes_cache["value"]
+
+
+@app.middleware("http")
+async def _time_requests(request: Request, call_next):
+    """Time every request by route. Added after the gate, so 401s are timed too."""
+    started = time.perf_counter()
+    response = await call_next(request)
+    elapsed = time.perf_counter() - started
+    route = _route_label(request.url.path)
+    _met_hist(_MET_HTTP, route, _MET_Q_BUCKETS).observe(elapsed)
+    _met_inc(_MET_HTTP_TOTAL, (route, response.status_code))
+    return response
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────
@@ -872,6 +1003,90 @@ async def healthz():
     )
 
 
+# ── Metrics endpoint ──────────────────────────────────────────────────────
+
+@app.get("/metrics")
+async def metrics():
+    """Counters and timings in Prometheus text format.
+
+    Outside the access gate on purpose, like /healthz: it is a probe, and a
+    scraper that needs a secret is a scraper nobody configures. It carries
+    counts and durations only, never a title, a filename or a media id, so
+    nothing here leaks what the library contains.
+    """
+    out: list[str] = []
+
+    out.append("# HELP scenester_info Build information; the value is always 1.")
+    out.append("# TYPE scenester_info gauge")
+    out.append(_metric_line("scenester_info", f'version="{APP_VERSION}"', 1))
+
+    out.append("# TYPE scenester_uptime_seconds gauge")
+    out.append(_metric_line("scenester_uptime_seconds", "",
+                            round(time.time() - _MET_STARTED, 1)))
+
+    # Encode admission. waiting is the number of requests parked behind
+    # CLIP_CONCURRENCY; before this existed, a queued export showed 0% with no
+    # explanation because the semaphore was acquired inside the task.
+    out.append("# TYPE scenester_clip_queue_depth gauge")
+    out.append(_metric_line("scenester_clip_queue_depth", "", _CLIP_WAITING))
+    out.append("# TYPE scenester_clip_running gauge")
+    out.append(_metric_line("scenester_clip_running", "", _CLIP_RUNNING))
+    out.append("# TYPE scenester_clip_concurrency gauge")
+    out.append(_metric_line("scenester_clip_concurrency", "", CLIP_CONCURRENCY))
+
+    out.append("# TYPE scenester_clip_seconds histogram")
+    out.append("# HELP scenester_clip_seconds Encode wall time by encoder tier.")
+    for tier, hist in sorted(_MET_CLIP_S.items()):
+        _render_histogram(out, "scenester_clip_seconds", f'tier="{tier}"', hist)
+
+    out.append("# TYPE scenester_clip_wait_seconds histogram")
+    out.append("# HELP scenester_clip_wait_seconds Accepted to a free slot.")
+    _render_histogram(out, "scenester_clip_wait_seconds", "", _MET_CLIP_WAIT)
+
+    out.append("# TYPE scenester_clip_total counter")
+    for (tier, result), n in sorted(_MET_CLIP_TOTAL.items()):
+        out.append(_metric_line("scenester_clip_total",
+                                f'tier="{tier}",result="{result}"', n))
+
+    out.append("# TYPE scenester_frame_seconds histogram")
+    out.append("# HELP scenester_frame_seconds Frame extraction wall time.")
+    _render_histogram(out, "scenester_frame_seconds", "", _MET_FRAME_S)
+    out.append("# TYPE scenester_frame_total counter")
+    for result, n in sorted(_MET_FRAME_TOTAL.items()):
+        out.append(_metric_line("scenester_frame_total", f'result="{result}"', n))
+
+    out.append("# TYPE scenester_cache_total counter")
+    for (name, result), n in sorted(_MET_CACHE.items()):
+        out.append(_metric_line("scenester_cache_total",
+                                f'cache="{name}",result="{result}"', n))
+
+    out.append("# TYPE scenester_beat_scan_seconds histogram")
+    _render_histogram(out, "scenester_beat_scan_seconds", "", _MET_BEAT_S)
+    out.append("# TYPE scenester_beat_scan_total counter")
+    for result, n in sorted(_MET_BEAT_TOTAL.items()):
+        out.append(_metric_line("scenester_beat_scan_total",
+                                f'result="{result}"', n))
+    out.append("# TYPE scenester_beat_queue_depth gauge")
+    # One scan runs at a time (BEAT_CONCURRENCY=1), so everything else in the
+    # job table is waiting.
+    out.append(_metric_line("scenester_beat_queue_depth", "",
+                            max(0, len(_BEAT_JOBS) - 1)))
+
+    out.append("# TYPE scenester_http_seconds histogram")
+    for route, hist in sorted(_MET_HTTP.items()):
+        _render_histogram(out, "scenester_http_seconds", f'route="{route}"', hist)
+    out.append("# TYPE scenester_http_total counter")
+    for (route, status), n in sorted(_MET_HTTP_TOTAL.items()):
+        out.append(_metric_line("scenester_http_total",
+                                f'route="{route}",status="{status}"', n))
+
+    out.append("# TYPE scenester_clips_bytes gauge")
+    out.append(_metric_line("scenester_clips_bytes", "", _clips_dir_bytes()))
+
+    return Response("\n".join(out) + "\n",
+                    media_type="text/plain; version=0.0.4; charset=utf-8")
+
+
 # ── API: Auth ─────────────────────────────────────────────────────────────
 
 class UnlockRequest(BaseModel):
@@ -1064,11 +1279,14 @@ async def thumb(media_id: int):
     """
     dest = _cache_path(THUMB_CACHE_DIR, f"{media_id}.jpg")
     if dest.exists():
+        _met_inc(_MET_CACHE, ("thumb", "hit"))
         return FileResponse(
             dest,
             media_type="image/jpeg",
             headers={"Cache-Control": "public, max-age=86400"},
         )
+
+    _met_inc(_MET_CACHE, ("thumb", "miss"))
 
     try:
         meta = await _metadata(media_id)
@@ -1109,6 +1327,7 @@ async def get_frame(media_id: int, t: float = 0):
     """
     cached = _cache_path(FRAME_CACHE_DIR, f"{media_id}_{t:.2f}.jpg")
     if cached.exists():
+        _met_inc(_MET_CACHE, ("frame", "hit"))
         return FileResponse(
             cached,
             media_type="image/jpeg",
@@ -1135,12 +1354,14 @@ async def get_frame(media_id: int, t: float = 0):
         t = min(t, max(0.0, duration_s - 0.1))
         cached = _cache_path(FRAME_CACHE_DIR, f"{media_id}_{t:.2f}.jpg")
         if cached.exists():
+            _met_inc(_MET_CACHE, ("frame", "hit"))
             return FileResponse(
                 cached,
                 media_type="image/jpeg",
                 headers={"Cache-Control": "public, max-age=3600"},
             )
 
+    _met_inc(_MET_CACHE, ("frame", "miss"))
     # Fast-seek to timestamp, extract one frame as JPEG (scaled for preview)
     cmd = [
         "ffmpeg", "-y",
@@ -1153,6 +1374,7 @@ async def get_frame(media_id: int, t: float = 0):
         "-",
     ]
 
+    _frame_started = time.perf_counter()
     async with _FRAME_SEM:
         proc = await asyncio.create_subprocess_exec(
             *cmd,
@@ -1164,10 +1386,15 @@ async def get_frame(media_id: int, t: float = 0):
         except asyncio.TimeoutError:
             proc.kill()
             await proc.wait()
+            _met_inc(_MET_FRAME_TOTAL, "timeout")
             raise HTTPException(status_code=504, detail="Frame extraction timed out")
 
     if proc.returncode != 0 or not stdout:
+        _met_inc(_MET_FRAME_TOTAL, "error")
         raise HTTPException(status_code=500, detail="Frame extraction failed")
+
+    _MET_FRAME_S.observe(time.perf_counter() - _frame_started)
+    _met_inc(_MET_FRAME_TOTAL, "ok")
 
     try:
         cached.write_bytes(stdout)
@@ -1219,7 +1446,10 @@ async def _beat_build(media_id: int, file_path: str, subtitle_path: str | None) 
             await asyncio.to_thread(beats.dump, index, str(_beat_index_path(media_id)))
             print(f"scenester: beat index {media_id}: {len(index['shots'])} shots, "
                   f"{index['scan_seconds']}s", flush=True)
+            _MET_BEAT_S.observe(float(index.get("scan_seconds") or 0))
+            _met_inc(_MET_BEAT_TOTAL, "ok")
     except Exception as e:
+        _met_inc(_MET_BEAT_TOTAL, "error")
         print(f"scenester: beat index {media_id} failed: {e}", flush=True)
     finally:
         _BEAT_JOBS.pop(media_id, None)
@@ -1825,7 +2055,12 @@ def _clip_is_playable(path: Path) -> bool:
 def _finalize_clip(filename: str, part_path: Path, output_path: Path,
                    rc: int, err_tail: str) -> None:
     """Promote a verified .part to the served name, or record a failure."""
-    started = clip_jobs.get(filename, {}).get("started_at", time.time())
+    existing = clip_jobs.get(filename, {})
+    started = existing.get("started_at", time.time())
+    # Carried through the rewrite: the encoder tier is what makes an encode
+    # duration explicable (9s on VAAPI, 130s on libx264), and the job dict is
+    # replaced here.
+    tier = existing.get("tier")
     ok = (rc == 0 and part_path.exists() and part_path.stat().st_size > 0
           and _clip_is_playable(part_path))
     if ok:
@@ -1836,7 +2071,7 @@ def _finalize_clip(filename: str, part_path: Path, output_path: Path,
             err_tail = f"{err_tail}\ncould not move into place: {e}"
     if ok:
         clip_jobs[filename] = {"progress": 1.0, "done": True, "error": None,
-                               "started_at": started}
+                               "started_at": started, "tier": tier}
         return
     try:
         part_path.unlink()
@@ -1844,7 +2079,7 @@ def _finalize_clip(filename: str, part_path: Path, output_path: Path,
         pass
     clip_jobs[filename] = {"progress": 0.0, "done": True,
                            "error": _ffmpeg_error(rc, err_tail),
-                           "started_at": started}
+                           "started_at": started, "tier": tier}
 
 
 _codec_cache: dict[tuple, str] = {}
@@ -2076,6 +2311,11 @@ async def _clip_impl(
     if use_vaapi:
         codec = await _probe_video_codec(file_path)
         hw_decode = codec in _VAAPI_DECODE_OK
+    # Recorded on the job so the duration metric can be labelled by tier without
+    # the encoder path having to know about metrics.
+    tier = "gif" if fmt == "gif" else ("vaapi" if use_vaapi else "libx264")
+    if filename in clip_jobs:
+        clip_jobs[filename]["tier"] = tier
 
     async def _run_async(cmd: list[str]) -> tuple[int, str]:
         """Execute ffmpeg, stream progress into clip_jobs, return (rc, errors).
@@ -2188,6 +2428,11 @@ async def _clip_impl(
             audio_track=audio_track,
         )
         rc, err_tail = await _run_async(cmd_fallback)
+        # The duration metric must attribute a fallback encode to the tier that
+        # actually produced the file, not the one that was attempted.
+        tier = "libx264"
+        if filename in clip_jobs:
+            clip_jobs[filename]["tier"] = tier
 
     # Clean up temp SRT
     if tmp_srt and tmp_srt.exists():
@@ -2197,6 +2442,18 @@ async def _clip_impl(
             pass
 
     _finalize_clip(filename, part_path, output_path, rc, err_tail)
+
+
+def _finish_encode_metrics(filename: str, elapsed: float) -> None:
+    """Record one encode against its tier.
+
+    Called from a finally, so an exception or a cancellation cannot make an
+    encode invisible in the numbers.
+    """
+    job = clip_jobs.get(filename) or {}
+    tier = job.get("tier") or "unknown"
+    _met_hist(_MET_CLIP_S, tier, _MET_S_BUCKETS).observe(elapsed)
+    _met_inc(_MET_CLIP_TOTAL, (tier, "error" if job.get("error") else "ok"))
 
 
 async def _run_ffmpeg_clip(
@@ -2222,17 +2479,34 @@ async def _run_ffmpeg_clip(
     The semaphore keeps a burst of export taps from starting N concurrent
     x264/VAAPI encodes on a 4-core box; extra jobs queue (progress stays at 0
     until they reach the encoder).
+
+    The queue is counted, not just the running encodes: `scenester_clip_queue_
+    depth` and `scenester_clip_wait_seconds` are the two numbers that explain a
+    client sitting at 0% with no ETA, which is what a semaphore looks like from
+    outside until something measures the wait.
     """
+    global _CLIP_WAITING, _CLIP_RUNNING
     clip_jobs[filename] = {"progress": 0.0, "done": False, "error": None, "started_at": time.time()}
+    _CLIP_WAITING += 1
     try:
-        async with _CLIP_SEM:
-            await _clip_impl(
-                filename, file_path, start_sec, duration, meta, subtitle_path,
-                vertical, words_per_chunk, caption_color, caption_position, fmt,
-                audio_track, caption_size, caption_style,
-            )
+        await _CLIP_SEM.acquire()
+    finally:
+        _CLIP_WAITING -= 1
+    _MET_CLIP_WAIT.observe(time.time() - clip_jobs[filename]["started_at"])
+    _CLIP_RUNNING += 1
+    _encode_started = time.perf_counter()
+    try:
+        await _clip_impl(
+            filename, file_path, start_sec, duration, meta, subtitle_path,
+            vertical, words_per_chunk, caption_color, caption_position, fmt,
+            audio_track, caption_size, caption_style,
+        )
     except Exception as e:
         clip_jobs[filename] = {"progress": 0.0, "done": True, "error": str(e), "started_at": time.time()}
+    finally:
+        _CLIP_RUNNING -= 1
+        _CLIP_SEM.release()
+        _finish_encode_metrics(filename, time.perf_counter() - _encode_started)
 
 
 def _probe_duration_sec(path: Path) -> float:
@@ -2342,37 +2616,49 @@ async def _run_ffmpeg_multi(
     given. Segment files are dot-prefixed so they never surface in the clips
     gallery, and they are removed whether the cut succeeds or not.
     """
+    global _CLIP_WAITING, _CLIP_RUNNING
     clip_jobs[filename] = {"progress": 0.0, "done": False, "error": None,
-                           "started_at": time.time()}
+                           "started_at": time.time(), "tier": "multi"}
     segments: list[Path] = []
+    _CLIP_WAITING += 1
     try:
-        async with _CLIP_SEM:
-            n = len(ranges)
-            for i, (s, e) in enumerate(ranges):
-                seg_name = f".seg{i}_{filename}"
-                await _clip_impl(
-                    seg_name, file_path, s, e - s, meta, subtitle_path,
-                    vertical, words_per_chunk, caption_color, caption_position,
-                    "mp4", audio_track, caption_size, caption_style,
-                )
-                job = clip_jobs.pop(seg_name, None)
-                if job and job.get("error"):
-                    raise RuntimeError(f"range {i + 1}: {job['error']}")
-                seg = CLIPS_DIR / seg_name
-                if not seg.exists() or seg.stat().st_size == 0:
-                    raise RuntimeError(f"range {i + 1} did not encode")
-                segments.append(seg)
-                # Segment boundary progress only: each piece is a few seconds of
-                # encode, so per-frame progress inside a cut buys nothing.
-                clip_jobs[filename]["progress"] = round(0.9 * (i + 1) / n, 3)
+        await _CLIP_SEM.acquire()
+    finally:
+        _CLIP_WAITING -= 1
+    _MET_CLIP_WAIT.observe(time.time() - clip_jobs[filename]["started_at"])
+    _CLIP_RUNNING += 1
+    _encode_started = time.perf_counter()
+    try:
+        n = len(ranges)
+        for i, (s, e) in enumerate(ranges):
+            seg_name = f".seg{i}_{filename}"
+            await _clip_impl(
+                seg_name, file_path, s, e - s, meta, subtitle_path,
+                vertical, words_per_chunk, caption_color, caption_position,
+                "mp4", audio_track, caption_size, caption_style,
+            )
+            job = clip_jobs.pop(seg_name, None)
+            if job and job.get("error"):
+                raise RuntimeError(f"range {i + 1}: {job['error']}")
+            seg = CLIPS_DIR / seg_name
+            if not seg.exists() or seg.stat().st_size == 0:
+                raise RuntimeError(f"range {i + 1} did not encode")
+            segments.append(seg)
+            # Segment boundary progress only: each piece is a few seconds of
+            # encode, so per-frame progress inside a cut buys nothing.
+            clip_jobs[filename]["progress"] = round(0.9 * (i + 1) / n, 3)
 
-            part_path = CLIPS_DIR / (filename + ".part")
-            rc, tail = await _concat_segments(filename, segments, part_path)
-            _finalize_clip(filename, part_path, CLIPS_DIR / filename, rc, tail)
+        part_path = CLIPS_DIR / (filename + ".part")
+        rc, tail = await _concat_segments(filename, segments, part_path)
+        _finalize_clip(filename, part_path, CLIPS_DIR / filename, rc, tail)
     except Exception as e:
         clip_jobs[filename] = {"progress": 0.0, "done": True,
-                              "error": str(e), "started_at": time.time()}
+                               "error": str(e), "started_at": time.time(),
+                               "tier": "multi"}
     finally:
+        _CLIP_RUNNING -= 1
+        _CLIP_SEM.release()
+        _finish_encode_metrics(filename, time.perf_counter() - _encode_started)
         for p in segments:
             try:
                 if p.exists():

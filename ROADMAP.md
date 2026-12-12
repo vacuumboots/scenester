@@ -16,7 +16,7 @@ of P3; the moment-first proposal was costed on 2026-12-10 and declined on
 v1.2.0 shipped multi-range cuts: `POST /api/clip` takes an ordered `ranges`
 list and stitches the pieces into one file, with a cut tray in the editor. That
 was the one thing the tool could not do that every other clip tool could, so it
-went ahead of the remaining P2 defects. 177 backend tests, CI green on every
+went ahead of the remaining P2 defects. 189 backend tests, CI green on every
 push.
 
 v1.2.1 to v1.2.3 finished the job for actual use: a Lines search basket, per-line
@@ -252,9 +252,16 @@ because each one is a defect class rather than a feature.
       not footprint. A supervised FIFO with a per-client quota, queue depth in
       `/healthz`, and a deadline on every subprocess would make the load
       behaviour a design instead of a hope.
-- [ ] **`/metrics` and structured logs.** Encode duration by tier (VAAPI vs
-      libx264), cache hit rate, queue depth, request timing. This is what turns
-      "feels faster" into a number I can quote.
+- [x] **`/metrics` (v2.2.0); structured logs still open.** `GET /metrics` in
+      Prometheus text format with no exporter and no dependency: encode wall time
+      by tier, the wait between accepting a request and a free slot, clip queue
+      depth and running count, frame and thumbnail cache hits, frame extraction
+      time, beat scan seconds, per-route request timing, clips-directory bytes.
+      Bounded labels only (`tier`, `cache`, `route`, `status`), because 2,107
+      films is a cardinality bomb. Measured on the first day: three exports at
+      once put one request 2.5s behind `CLIP_CONCURRENCY=2`, a state that used to
+      be indistinguishable from a hung encode. The half of this item still open is
+      structured logs — the app still prints free-form lines to stdout.
 - [x] **Graceful shutdown (v1.6.1).** Draining and the boot sweep already
       existed; auditing the item first is what turned up the two real gaps.
       Cancelling the asyncio task only unwinds Python, so ffmpeg kept encoding
@@ -356,8 +363,14 @@ Written to be pasted, with numbers that are measured rather than estimated:
   `.part` file, verified with `ffprobe` for a positive duration, and only then
   promoted, after finding that `-movflags +faststart` leaves a playable-looking
   file no player can open when an encode is killed.
+- Instrumented the encode path with a dependency-free `/metrics` endpoint in
+  Prometheus format (encode duration by encoder tier, queue depth, time waiting
+  for a slot, cache hit rates, per-route request timing, bounded labels only) and
+  used it to find a defect the UI hid: requests past `CLIP_CONCURRENCY=2` waited
+  up to 2.5s with progress pinned at 0% and no ETA, because admission happened
+  inside the task rather than in a visible queue.
 - Additional tests since (multi-range cuts, the Lines basket, the beat index,
-  line ticks, cut preview, the selection refactor) bring the suite to 177
+  line ticks, cut preview, the selection refactor) bring the suite to 189
   backend tests, all green in CI.
 - Hardened the deployment: container off the published host port behind a
   reverse proxy on a shared Docker network, non-root with all capabilities

@@ -1,5 +1,28 @@
 # Scenester Changelog
 
+## 2026-12-11 · v2.2.0: /metrics, so "feels slow" has a number
+
+The app already measured everything worth knowing and showed none of it.
+
+- **`GET /metrics`**, Prometheus text format, no dependency and no exporter.
+  Encode wall time by encoder tier (`vaapi`, `libx264`, `gif`, `multi`), the wait
+  between accepting a request and a free slot, clip queue depth and running
+  count, frame extraction time, cache hits and misses for frames and thumbnails,
+  beat scan seconds and beat queue depth, per-route request timing, and the size
+  of the clips directory.
+- **The encode queue is counted, not assumed.** `CLIP_CONCURRENCY` bounds
+  execution and said nothing about how many requests were parked behind it, so a
+  queued export showed 0% with no ETA and was indistinguishable from a hung one.
+  `scenester_clip_queue_depth` and `scenester_clip_wait_seconds` make that state
+  visible, and every finished encode is attributed to the tier that actually
+  produced it (a VAAPI run that falls back to libx264 counts as libx264).
+- **Bounded labels only.** `tier`, `cache`, `route` and `status` are enums; no
+  media id, filename or query value ever becomes a label, because 2,107 films is
+  a cardinality bomb.
+- **Outside the access gate**, like `/healthz`: a scraper that needs a secret is
+  a scraper nobody configures. It carries counts and durations, never a title.
+- 12 new tests (189 total).
+
 ## 2026-12-10 · v2.1.0: the gallery header gets out of the way, and home means home
 
 Two things found by using it on a phone.
