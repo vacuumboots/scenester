@@ -9,7 +9,9 @@ container, no published port, shared-secret API gate, pinned build inputs, a
 shipped compose file, a generated demo loop, a rebuilt README and tagged
 releases through v2.1.0), and P3 is most of the way: the write-up is live, the
 social card is committed, and what is left is a social-preview upload and one
-`awesome-selfhosted` PR. The next phase is **M**, below, agreed on 2026-12-10.
+`awesome-selfhosted` PR. The remaining work is the P2 depth items and the last
+of P3; the moment-first proposal was costed on 2026-12-10 and declined on
+2026-12-11, and the reasoning is kept below so it is not proposed again.
 
 v1.2.0 shipped multi-range cuts: `POST /api/clip` takes an ordered `ranges`
 list and stitches the pieces into one file, with a cut tray in the editor. That
@@ -43,78 +45,36 @@ the memory failure that shaped the design.
 
 ---
 
-## M: moment-first (agreed 2026-12-10)
+## Not doing: moment-first (costed 2026-12-10, declined 2026-12-11)
 
-The next phase changes what the product is for: from "open a film, mark a range,
-export one clip" to "many good clips out of 2,100 films with little scrubbing".
-The engine, the deterministic beat index and the graphite look do not change.
-The order is fixed for one reason: the first useful step is also the cheapest
-test of whether the rest is worth building.
+A proposal to turn this from "open a film, mark a range, export one clip" into
+"suggest moments, review a feed, batch export" was written up, costed against
+this host, and declined after a day of living with it. The reasoning, so it is
+not re-proposed every few months:
 
-| # | Step | Done when | Effort |
-|---|---|---|---|
-| M0 | Trimmed hardening: encoded bytes into `compare_digest` at all four call sites, an OpenAPI snapshot test, a CI check that fails on test-count drift, one HDR grep of the library | A non-ASCII token returns 401 and never 500, the snapshot test fails if a route's shape changes, no count disagrees | one sitting |
-| M1 | Quote to share sheet: `navigator.share` with the MP4, download as the fallback, the title line as the share text | three taps from a dialogue search to the phone's share sheet | one or two sittings |
-| M2 | Suggestion experiment: subtitle text plus the beat list to an OpenAI-compatible endpoint, beat ids back, validated and cached | five films scored blind against a pass mark written down beforehand, with a cost report | an evening plus the scoring |
-| M3 | Review feed and batch export, only if M2 passes | twenty suggestions reviewed and the kept ones exported without opening the editor | two or three sittings |
-| M4 | Split `main.py` (2,650 lines, 27 routes) into routers, guarded by the M0 snapshot | no route, path or response shape changed | one long sitting |
-| M5 | Scan scheduler: overnight window, on-open priority, pause and resume | a night indexes films without touching the editor's responsiveness | two sittings |
+- **One user, one household.** The proposal's value came from volume of output.
+  The tool's job is one good clip when I want one, and that path already works.
+- **It is a large change.** A suggestion layer, a review feed, a batch export
+  queue and a scan scheduler, each cutting into the editor that just got
+  rebuilt and reviewed on a phone.
+- **I would not use it.** That is the test this roadmap applies to every item,
+  and the honest answer was no.
 
-Rulings, recorded so they are not re-argued:
-
-- **No drag on mobile.** No In/Out handles on the ribbon, no snap-height sheet,
-  no magnified frame above the finger. Taps only. Drag controls are desktop-only,
-  and the sticky one-tap Set Start / Set End pair stays where it is. (The owner
-  clips from a phone with limited fine motor control; this is a ship blocker.)
-- **The Lines tab stays.** Re-homing dialogue under beats loses line selection
-  for films with no beat index and for the eight multi-part items where beats
-  exist only for part 1.
-- **No pub/sub selection store.** `applySelection` is already the only writer.
-  Subscribers that fire side effects from the 4Hz follow tick are the bug class
-  v1.8.0 removed; side effects stay at the action site.
-- **Review previews play the source range in the existing player**, never an
-  encode per card.
-- **Blind scoring, if M2 ships:** eight suggestions per film rather than twenty,
-  the model's reason hidden while scoring, and the pass mark fixed in writing
-  before the run (keep-rate at or above 50%, median five taps or fewer from
-  suggestion to share, and at least a third of kept suggestions more than 15s
-  from any clip already made, so the model is judged on finding new moments
-  rather than agreeing with old habits).
-
-### What M costs, measured
-
-Measured on this host on 2026-12-10, not estimated. The reason to write it down
-is that two of these are free and one is enormous.
+The costs are kept because they are measured and would apply to any future
+attempt at the same idea:
 
 | Thing | Time | Storage |
 |---|---|---|
-| Suggestion call, one film | 5-20s for the call | ~4 KB of ids, reasons and hook lines |
-| M2, five films | under 10 minutes including scoring | under 50 KB |
-| Suggestion pass, whole library | 3-5 hours if batched overnight | ~8 MB |
-| Model cost per film | - | $0.002 at $0.15/$0.60 per million, $0.045 mid, $0.23 frontier |
-| Model cost, five films / whole library | - | ~1 cent / $4.40 cheap; $96 mid; $479 frontier |
-| Review feed, per candidate | 1.3s cold seek, 0.14s warm | zero |
-| Batch export, 20 clips of 45s | ~4 minutes of encode, 6-8 with seeks | 0.57 GB |
-| Beat scan, one 100-minute film | 28 minutes | 260-937 KB of index |
-| Beat scan, one 8-hour overnight window | ~17 films | ~7 MB |
-| Beat scan, the whole library | ~125 nights, 42 days of continuous compute | 0.5-1 GB |
+| Suggesting moments for one film (subtitle text only, ~9,200 tokens) | 5-20s | ~4 KB cached |
+| The same for all 2,107 films | 3-5 hours batched | ~8 MB |
+| Cost per film at $0.15/$0.60 per million | - | $0.002 (mid $0.045, frontier $0.23) |
+| Batch exporting 20 clips of 45s (measured 38 MB/min) | ~4 min encode, 6-8 with seeks | 0.57 GB |
+| Beat-scanning the whole library (17s per film-minute on 4 cores) | ~125 nights | 0.5-1 GB |
 
-The basis, so the numbers can be checked rather than believed:
-
-- **Tokens:** a real `.srt` in this library is 1,800-2,300 lines, about 33 KB,
-  which is roughly 9,200 input tokens per film.
-- **Clip density:** 32 to 46 MB/min across the clips already on disk, average 38,
-  so a 45-second clip is about 28 MB.
-- **Encode speed:** about 4x realtime on the VAAPI tier.
-- **Scan speed:** 17 seconds per film-minute on four cores, measured on an
-  11.5-minute episode (196s).
-- **Index size:** 4.9 MB for the 19 films indexed so far, 260 KB to 937 KB each.
-- **Disk at the time of measuring:** DriveA 551 GB free (95% used), NVMe root
-  645 GB free.
-
-Nothing in M1 to M4 threatens that headroom. M5 does not either, but it is about
-125 nights of spinner time for the whole library, so it should be framed as a
-months-long background job rather than as "leave it running overnight".
+Two items from that plan were never really about it and are still worth doing
+when they come up: `compare_digest` should take encoded bytes at all four call
+sites (a non-ASCII token 500s today), and an OpenAPI snapshot test would guard
+any future refactor of `main.py`.
 
 ---
 
@@ -347,14 +307,12 @@ because each one is a defect class rather than a feature.
 
 ---
 
-## P4 — Semantic beats (promoted into M2 and M3 on 2026-12-10)
+## P4 — Semantic beats (not started, and deliberately last)
 
-**Status change:** this was "deliberately last" and is now the first thing after
-M1, because it is the cheapest test of the whole direction and the API-key
-decision it was waiting on has been made (off unless configured, subtitle text
-only, never frames, beat ids back rather than prose). The contract below still
-holds and is what M2 builds. The effort line at the end of this section is
-superseded by the measured costs under M.
+**Status change (2026-12-11):** briefly promoted into the moment-first plan, then
+returned here when that plan was declined. The API-key question is answered for
+any future attempt (off unless `SCENESTER_LLM_*` is configured, subtitle text
+only, beat ids back rather than prose); the design notes below still hold.
 
 The beat index is deterministic on purpose: 240 cuts become 17 places without a
 model, because a model is slower, invents cuts that are not there, and cannot be
@@ -372,10 +330,9 @@ and their first line of dialogue.
       shots) gives the model very little to work with, and it will still answer.
       The UI should show what the model was given so an obviously thin answer is
       visible rather than trusted.
-- [ ] **Effort:** superseded. M2 is one evening for the ranking call plus the
-      blind scoring pass; the measured costs (tokens, dollars, cache size) are in
-      the M section. The blocker this item was waiting on, an API-key decision,
-      is resolved: the feature stays off unless `SCENESTER_LLM_*` is configured.
+- [ ] **Effort:** one or two evenings for the ranking call. Measured costs, if it
+      is ever attempted: about $0.002 per film at cheap-model pricing and ~4 KB of
+      cache each, so a five-film trial is about a cent and ten minutes.
 
 ---
 
@@ -427,17 +384,10 @@ Written to be pasted, with numbers that are measured rather than estimated:
 | P2.5 scene index | ~2-3 evenings | Done, v1.3.0 |
 | P2 depth | ~3-4 evenings | Ongoing, one item per sitting |
 | P3 distribution | ~2-3 h plus publishing | After P1 |
-| M0-M1 hardening and share sheet | ~1 day | Next |
-| M2 suggestion experiment | an evening plus scoring | Next; decides whether M3 happens |
-| M3 review feed and batch export | ~2-3 sittings | Only if M2 passes |
-| M4 router split | one long sitting | After M1, guarded by the M0 snapshot |
-| M5 scan scheduler | ~2 sittings | After M4 |
-| P4 semantic beats | folded into M2/M3 | Promoted 2026-12-10 |
+| P4 semantic beats | ~1-2 evenings | Not doing: the direction it belonged to was declined |
 
-Time and storage per step, with the measurement behind each number, are in the
-M section above. The one figure worth remembering is the last row of that table:
-indexing the whole library is about 125 nights of spinner time, so the scan
-scheduler is a background job measured in months, not an overnight run.
+The moment-first proposal that was briefly written into this file as its own
+phase table is recorded, with its measured costs, under "Not doing" near the top.
 
 The ordering is deliberate in one respect only: P0 is not about polish. It is
 the only phase where the cost of a reader finding it out is higher than the
