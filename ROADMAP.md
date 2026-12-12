@@ -16,7 +16,7 @@ of P3; the moment-first proposal was costed on 2026-12-10 and declined on
 v1.2.0 shipped multi-range cuts: `POST /api/clip` takes an ordered `ranges`
 list and stitches the pieces into one file, with a cut tray in the editor. That
 was the one thing the tool could not do that every other clip tool could, so it
-went ahead of the remaining P2 defects. 210 backend tests, CI green on every
+went ahead of the remaining P2 defects. 311 backend tests, CI green on every
 push.
 
 v1.2.1 to v1.2.3 finished the job for actual use: a Lines search basket, per-line
@@ -281,11 +281,16 @@ because each one is a defect class rather than a feature.
       accepted and killed. `deploy.sh` also stops before removing now — `rm -f`
       is SIGKILL, which skipped the hook entirely and made this code dead on the
       one path that matters most.
-- [ ] **Coverage in CI, plus the tests that are missing.** Coverage report,
-      target 80% on the backend, and the specific gaps: `_env` precedence
-      (`SCENESTER_*` beating `CLIPARR_*`) is a documented compatibility promise
-      with no test behind it, and Pydantic validation of clip ranges deserves
-      property-based tests rather than example-based ones.
+- [ ] **Coverage in CI, target 80% — gate is at 63%, measured 64.5% (v2.5.0).**
+      The report, the gate and the two named gaps are done: `pytest.ini` carries
+      `--cov=backend --cov-fail-under=63` so a local run and CI agree, `_env`
+      precedence has a test per rule, and clip-range validation is a table plus
+      two 49-case sweeps rather than examples. `beats.py` is at 73% (every pure
+      function covered), `plex.py` at 57%, `main.py` at 64%. What remains is
+      three specific pieces of work, not a vague push: a fake child process to
+      cover `_clip_impl`'s spawn/progress/finalize path, a stubbed pass for
+      `beats.scan`, and an httpx mock transport for `plex.py`'s HTTP layer.
+      Recorded honestly rather than marking the item done at 64.5%.
 - [ ] **Frontend tests.** There is no frontend test framework at all — CI only
       syntax-checks the JS. A headless Playwright smoke of the clip flow,
       running in CI, would catch the class of regression that currently only
@@ -383,7 +388,7 @@ Written to be pasted, with numbers that are measured rather than estimated:
   queue depth in `/healthz`. Found the defect first with the metrics above: one
   request waiting 2.5s behind `CLIP_CONCURRENCY=2` with no signal at all.
 - Additional tests since (multi-range cuts, the Lines basket, the beat index,
-  line ticks, cut preview, the selection refactor) bring the suite to 210
+  line ticks, cut preview, the selection refactor) bring the suite to 311
   backend tests, all green in CI.
 - Hardened the deployment: container off the published host port behind a
   reverse proxy on a shared Docker network, non-root with all capabilities

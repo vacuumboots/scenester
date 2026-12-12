@@ -16,3 +16,8 @@ gitignore_human_handoff/
 .env.bak
 .env.*.bak
 demo/
+
+# coverage (pytest-cov)
+.coverage
+.coverage.*
+htmlcov/

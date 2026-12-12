@@ -1,5 +1,51 @@
 # Scenester Changelog
 
+## 2026-12-11 · v2.5.0: coverage in CI, and the tests the roadmap named
+
+The suite had 210 passing tests and no idea what they touched: 62% of the
+backend, with the beat index at 66% and `plex.py` at 57%. Coverage now runs with
+the tests, both locally and in CI, and CI fails if it goes backwards.
+
+- **The gate lives in `pytest.ini`**, not in the workflow: `--cov=backend
+  --cov-report=term-missing --cov-fail-under=63`, so `python -m pytest -q` means
+  the same thing on a laptop and on a runner. `pytest-cov` is in
+  `requirements-dev.txt` and never reaches the runtime image.
+- **The two gaps the roadmap named are closed.** `_env` precedence
+  (`SCENESTER_*` over the pre-rename `CLIPARR_*`, empty-string counts as set, the
+  suffix is verbatim) has a test per rule, and clip-range validation is a table
+  plus two sweeps instead of examples: every boundary in one parametrised list,
+  a 49-case sweep under the minimum, a 49-case sweep above it, and the endpoint
+  rules (past-EOF refused, end-past-EOF clamped, too many ranges, GIF cut,
+  total length ceiling, missing file).
+- **The beat index got the tests it needed.** Everything decisive in `beats.py`
+  is a pure function, and now every one of them is covered: the three ffmpeg
+  command builders, the stderr parser (including an unterminated interval), the
+  descriptor (including a stream that delivers half a frame), shot building, the
+  greedy grouping (a change before the floor is ignored, pauses and fades name
+  themselves, `max_beat` closes what nothing else did), line attachment,
+  presets, staleness and the atomic dump/load.
+- **`plex.py`'s helpers are pinned**, because they are where the wrong-film and
+  wrong-language bugs came from: subtitle matching prefers this file's own SRT
+  and only then English, 1080p wins over a 4K version, Plex's `selected` marker
+  beats stream order, and a silent film reports no track rather than track 0.
+- **`_clip_impl` surrendered its pure parts**: the geometry filter, the libass
+  style string, the cue clipping and the metadata pairs are now `_scale_filter`,
+  `_caption_style`, `_caption_burn`, `_meta_args` and `_gif_vf`. That is what
+  makes "box vs outline", "top vs bottom" and "cues are uppercased" assertable
+  without an encode. The subprocess plumbing stays where it is.
+- Measured: **64.5%** overall, from 62% — and 80% is not reached, deliberately
+  recorded in the roadmap rather than rounded up. What stands between the two:
+  the encode orchestration in `_clip_impl` (spawn, progress pump, finalize) needs
+  a fake child process to test, `beats.scan` needs a stubbed pass, and `plex.py`'s
+  HTTP layer needs an httpx mock transport. Three pieces of work, none of them
+  hard, all of them separate from the tests added here.
+- **Found while verifying the refactor**: a `.caption_*.srt` from an interrupted
+  caption encode had been sitting in the clips directory since a 240s clip,
+  because the boot sweep only knew about `.part`, `.seg*` and `.concat_*`. It
+  knows about caption temp files now, with a test for the abandoned case and one
+  for a file in use.
+- 101 new tests (311 total).
+
 ## 2026-12-11 · v2.4.0: structured logs, correlated to the encode they started
 
 `docker logs` was prose. A request, the encode it started and the ffmpeg failure

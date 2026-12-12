@@ -33,7 +33,7 @@ from pydantic import BaseModel, Field
 import beats
 import plex
 
-APP_VERSION = "2.4.0"
+APP_VERSION = "2.5.0"
 
 
 def _env(suffix: str, default: str | None = None):
@@ -940,14 +940,15 @@ def _prune_clips(max_age: float = CLIP_MAX_AGE) -> int:
 def _prune_partials(max_age: float = 3600) -> int:
     """Delete abandoned working files (a killed clip or cut leaves them behind).
 
-    Covers encodes (`.part`) and the multi-range working files: `.seg*` pieces
-    and `.concat_*` lists. A container restart mid-cut is the realistic case,
-    and without this the pieces sit in the clips dir forever (`_prune_clips`
-    only runs when CLIP_MAX_AGE is set, and it is off by default).
+    Covers encodes (`.part`), the multi-range working files (`.seg*` pieces and
+    `.concat_*` lists), and the temp `.caption_*.srt` a captioned encode writes:
+    a restart mid-caption otherwise leaves that SRT in the clips dir forever,
+    because `_prune_clips` only runs when CLIP_MAX_AGE is set and it is off by
+    default. Found by spotting one from a 240s clip in a directory of 8s ones.
     """
     cutoff = time.time() - max_age
     removed = 0
-    patterns = ("*.part", ".seg*", ".concat_*")
+    patterns = ("*.part", ".seg*", ".concat_*", ".caption_*.srt")
     try:
         for pattern in patterns:
             for f in CLIPS_DIR.glob(pattern):
@@ -2390,6 +2391,96 @@ def _build_clip_cmd(
     return cmd
 
 
+def _scale_filter(vertical: bool) -> str:
+    """The geometry filter: a 9:16 centre crop for social, else 1920 wide."""
+    if vertical:
+        return "crop=ih*9/16:ih:(iw-ow)/2:0,scale=1080:1920"
+    return "scale=1920:-2"
+
+
+def _caption_style(caption_color: str, caption_size: str,
+                   caption_position: str, caption_style: str) -> str:
+    """The libass `force_style` string for a caption look.
+
+    Presets rather than free numbers: the owner clips from a phone with limited
+    fine motor control, so nothing here is a slider. `box` switches BorderStyle
+    to 3, where libass fills the panel from OutlineColour (it is the box colour,
+    not a border) and Outline is the padding in px at the script resolution.
+    """
+    primary = "&H00FFFFFF" if caption_color == "white" else "&H0000FFFF"
+    font_size = _CAPTION_FONT_SIZES.get(caption_size, 28)
+    alignment, margin_v = _CAPTION_POSITIONS.get(caption_position, ("2", 60))
+    if caption_style == "box":
+        style_tail = ("BorderStyle=3,Outline=6,Shadow=0,"
+                      "OutlineColour=&H8F000000,BackColour=&H8F000000,")
+    else:
+        style_tail = ("BorderStyle=1,Outline=3,Shadow=1,"
+                      "BackColour=&H00000000,OutlineColour=&H00000000,")
+    return ("FontName=Arial Bold,"
+            f"FontSize={font_size},"
+            f"PrimaryColour={primary},"
+            f"{style_tail}"
+            f"MarginV={margin_v},"
+            f"Alignment={alignment}")
+
+
+def _caption_burn(entries: list[dict], start_sec: float, duration: float,
+                  words_per_chunk: int, caption_color: str,
+                  caption_position: str, caption_size: str,
+                  caption_style: str) -> tuple[str | None, str | None]:
+    """(subtitle text, force_style) for the cues that overlap this clip.
+
+    Returns text rather than writing a file so the caller keeps ownership of
+    CLIPS_DIR and the temp name — which is also what makes the cue clipping
+    testable without an encode.
+    """
+    clip_start = start_sec
+    clip_end = start_sec + duration
+    relevant: list[dict] = []
+    for e in entries:
+        if e["end"] <= clip_start or e["start"] >= clip_end:
+            continue
+        s = max(e["start"], clip_start) - clip_start
+        e_end = min(e["end"], clip_end) - clip_start
+        if e_end - s >= 0.1:
+            relevant.append({"start": s, "end": e_end, "text": e["text"]})
+    if not relevant:
+        return None, None
+    chunked = chunk_srt_for_social(relevant, words_per_chunk=words_per_chunk)
+    style = _caption_style(caption_color, caption_size, caption_position,
+                           caption_style)
+    return chunked, style
+
+
+def _meta_args(meta: dict | None) -> list[str]:
+    """`-metadata` pairs for the clip, from Plex's film or episode dict."""
+    args: list[str] = []
+    if not meta:
+        return args
+    title = meta.get("title", "")
+    if meta.get("type") == "episode" and meta.get("show_title"):
+        args.extend(["-metadata", f"title={meta['show_title']} - {title}"])
+        args.extend(["-metadata", f"show={meta['show_title']}"])
+        args.extend(["-metadata", f"season_number={meta.get('season', '')}"])
+        args.extend(["-metadata", f"episode_id={meta.get('episode', '')}"])
+    elif title:
+        args.extend(["-metadata", f"title={title}"])
+    if meta.get("year"):
+        args.extend(["-metadata", f"date={meta['year']}"])
+    args.extend(["-metadata", "comment=Clipped with Scenester"])
+    return args
+
+
+def _gif_vf(vf_chain: list[str], vertical: bool) -> str:
+    """The GIF pipeline: a 480-wide scale, then the clip's own filters, then the
+    palette pair. GIF output never touches VAAPI."""
+    scale = "scale=480:-2"
+    if vertical:
+        scale = "crop=ih*9/16:ih:(iw-ow)/2:0,scale=480:-2"
+    return (",".join([scale] + vf_chain[1:])
+            + ",fps=15,split[s0][s1];[s0]palettegen[p];[s1][p]paletteuse")
+
+
 async def _clip_impl(
     filename: str,
     file_path: str,
@@ -2417,86 +2508,28 @@ async def _clip_impl(
     part_path = CLIPS_DIR / (filename + ".part")
 
     tmp_srt: Path | None = None
-    vf_chain: list[str] = []
-
-    # ── Vertical 9:16 crop ──────────────────────────────────────────
-    if vertical:
-        # Crop center 9:16 portion, then scale to 1080x1920
-        vf_chain.append("crop=ih*9/16:ih:(iw-ow)/2:0,scale=1080:1920")
-    else:
-        # Standard horizontal: scale width to 1920, keep aspect ratio
-        vf_chain.append("scale=1920:-2")
+    vf_chain: list[str] = [_scale_filter(vertical)]
 
     # ── Caption burning from SRT ────────────────────────────────────
+    # The cue clipping and the style string live in _caption_burn() so they can
+    # be asserted without an encode; this keeps only the file and the ordering.
     if subtitle_path and os.path.isfile(subtitle_path):
         entries = parse_srt(subtitle_path)
         if entries:
-            # Filter to entries overlapping the clip range, offset to clip time
-            clip_start = start_sec
-            clip_end = start_sec + duration
-            relevant: list[dict] = []
-            for e in entries:
-                if e["end"] <= clip_start or e["start"] >= clip_end:
-                    continue
-                # Clip and offset
-                s = max(e["start"], clip_start) - clip_start
-                e_end = min(e["end"], clip_end) - clip_start
-                if e_end - s >= 0.1:
-                    relevant.append({"start": s, "end": e_end, "text": e["text"]})
-
-            if relevant:
-                chunked = chunk_srt_for_social(relevant, words_per_chunk=words_per_chunk)
+            chunked, style = _caption_burn(
+                entries, start_sec, duration, words_per_chunk,
+                caption_color, caption_position, caption_size, caption_style,
+            )
+            if chunked:
                 tmp_srt = CLIPS_DIR / f".caption_{filename}.srt"
                 tmp_srt.write_text(chunked, encoding="utf-8")
-
-                # Bold, high-contrast style for social media. Size and
-                # placement come from the editor: Presets rather than free
-                # numbers, because the owner clips from a phone with limited
-                # fine motor control.
-                primary = "&H00FFFFFF" if caption_color == "white" else "&H0000FFFF"
-                font_size = _CAPTION_FONT_SIZES.get(caption_size, 28)
-                alignment, margin_v = _CAPTION_POSITIONS.get(caption_position, ("2", 60))
-                if caption_style == "box":
-                    # BorderStyle=3 draws a panel behind the text instead of an
-                    # outline. libass fills that panel from OutlineColour (it is
-                    # the box colour, not a border); padding = Outline, in px at
-                    # the script's PlayRes so it scales with the frame.
-                    style_tail = (
-                        "BorderStyle=3,Outline=6,Shadow=0,"
-                        "OutlineColour=&H8F000000,BackColour=&H8F000000,"
-                    )
-                else:
-                    style_tail = (
-                        "BorderStyle=1,Outline=3,Shadow=1,"
-                        "BackColour=&H00000000,OutlineColour=&H00000000,"
-                    )
-                style = (
-                    "FontName=Arial Bold,"
-                    f"FontSize={font_size},"
-                    f"PrimaryColour={primary},"
-                    f"{style_tail}"
-                    f"MarginV={margin_v},"
-                    f"Alignment={alignment}"
-                )
                 vf_chain.append(f"subtitles={tmp_srt}:force_style='{style}'")
 
     vf = ",".join(vf_chain) if vf_chain else "scale=1920:-2"
     simple_scale = (vf == "scale=1920:-2")
 
     # Build metadata for MP4 embedding
-    meta_args = []
-    if meta:
-        title = meta.get("title", "")
-        if meta.get("type") == "episode" and meta.get("show_title"):
-            meta_args.extend(["-metadata", f"title={meta['show_title']} - {title}"])
-            meta_args.extend(["-metadata", f"show={meta['show_title']}"])
-            meta_args.extend(["-metadata", f"season_number={meta.get('season', '')}"])
-            meta_args.extend(["-metadata", f"episode_id={meta.get('episode', '')}"])
-        elif title:
-            meta_args.extend(["-metadata", f"title={title}"])
-        if meta.get("year"):
-            meta_args.extend(["-metadata", f"date={meta['year']}"])
-        meta_args.extend(["-metadata", "comment=Clipped with Scenester"])
+    meta_args = _meta_args(meta)
 
     # ── Encoder selection: VAAPI tiers with libx264 fallback ──────────
     # Tier 1 (fastest): HW decode + scale_vaapi + h264_vaapi — all on GPU.
@@ -2588,13 +2621,7 @@ async def _clip_impl(
 
     if fmt == "gif":
         # ── GIF output: standalone palette pipeline, no VAAPI ─────────
-        # Scale chain first (adapted for GIF), then subtitles, then
-        # fps + palettegen/paletteuse.
-        gif_scale = "scale=480:-2"
-        if vertical:
-            gif_scale = "crop=ih*9/16:ih:(iw-ow)/2:0,scale=480:-2"
-        gif_chain = [gif_scale] + vf_chain[1:]
-        gif_vf = ",".join(gif_chain) + ",fps=15,split[s0][s1];[s0]palettegen[p];[s1][p]paletteuse"
+        gif_vf = _gif_vf(vf_chain, vertical)
         gif_cmd = [
             "ffmpeg", "-y", "-v", "error",
             "-ss", str(start_sec), "-t", str(duration),
