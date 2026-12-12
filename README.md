@@ -6,7 +6,7 @@ frame-accurate 1080p clip.
 
 [![CI](https://github.com/vacuumboots/scenester/actions/workflows/ci.yml/badge.svg)](https://github.com/vacuumboots/scenester/actions/workflows/ci.yml)
 [![Publish image](https://github.com/vacuumboots/scenester/actions/workflows/docker-publish.yml/badge.svg)](https://github.com/vacuumboots/scenester/actions/workflows/docker-publish.yml)
-[![tests](https://img.shields.io/badge/tests-189%20passing-brightgreen)](#development)
+[![tests](https://img.shields.io/badge/tests-201%20passing-brightgreen)](#development)
 [![python](https://img.shields.io/badge/python-3.12-blue)](https://www.python.org)
 [![license](https://img.shields.io/badge/license-MIT-lightgrey)](LICENSE)
 [![release](https://img.shields.io/github/v/release/vacuumboots/scenester)](https://github.com/vacuumboots/scenester/releases)
@@ -214,7 +214,7 @@ colour so a green encode cannot hide behind a zero exit code:
 | Beat index build, same 11.5-min episode on an M1 Max | n/a | 37s (19× realtime) |
 | Beat index, cached film | n/a | instant; presets re-merge in memory |
 | Quote index, 1,521 films with subtitles | 53.4s (parsed every boot) | 2.5s from a 75 MB cache |
-| Tests | 0 | 189 |
+| Tests | 0 | 201 |
 | Image rebuild, frontend-only change | 10 to 15 min | ~2.5s |
 
 ## Limitations
@@ -322,6 +322,9 @@ Every setting is optional and documented with its default in
 | `SCENESTER_ACCESS_TOKEN` | none | Shared secret for the API. Unset means open |
 | `SCENESTER_FRAME_CONCURRENCY` | `2` | Concurrent frame extractions. **The load lever** |
 | `SCENESTER_CLIP_CONCURRENCY` | `2` | Concurrent encodes (each is a full pipeline) |
+| `SCENESTER_CLIP_QUEUE_MAX` | `8` | Requests allowed to wait behind those; beyond it answers `429` |
+| `SCENESTER_CLIP_ENCODE_TIMEOUT_FACTOR` | `30` | Encode deadline = requested length x this, floor 120s |
+| `SCENESTER_MAX_REQUEST_BYTES` | `262144` | Largest request body accepted, refused before parsing |
 | `SCENESTER_CACHE_MAX_AGE_DAYS` | `14` | Prune cached frames/thumbnails |
 | `SCENESTER_CLIP_MAX_AGE_DAYS` | `0` | Prune finished clips (0 = keep) |
 | `SCENESTER_DISABLE_VAAPI` | none | Force the CPU encoder |
@@ -388,6 +391,20 @@ for a free slot, queue depth, frame and thumbnail cache timings, beat scan time,
 per-route request timing, and the clips directory size. Labels are bounded enums
 only, so nothing in it names a film. Like `/healthz` it sits outside the access
 gate, which is what makes it scrapeable; keep it on a private network, as here.
+
+### Queue, cancel and limits
+
+Encoding is bounded twice. `SCENESTER_CLIP_CONCURRENCY` caps how many encodes run
+at once; `SCENESTER_CLIP_QUEUE_MAX` caps how many may wait behind them, and beyond
+that `POST /api/clip` answers `429` with `Retry-After` rather than accepting a job
+that will not start. A waiting job is not a mystery: `GET /api/clip/status/{file}`
+reports `state` (`queued` / `running` / `done` / `cancelled`), `queue_position` and
+`queue_depth`, and `DELETE /api/clip/{file}` cancels it, killing the ffmpeg child
+if one is already writing. Every encode also has a deadline
+(`max(120s, length x 30)`, capped at four hours) so a wedged process cannot hold a
+slot until a restart, and request bodies are refused above
+`SCENESTER_MAX_REQUEST_BYTES` before they are parsed. `/healthz` reports the queue
+(waiting, running, oldest wait) without ever going unhealthy for it.
 
 The demo loop is generated, not hand-recorded. `scripts/record_demo.py` drives
 a real instance in headless Chrome over the DevTools Protocol, clicks the app's

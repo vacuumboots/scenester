@@ -584,7 +584,7 @@ def test_shutdown_kills_a_running_ffmpeg(monkeypatch):
             stderr=asyncio.subprocess.DEVNULL,
             stdout=asyncio.subprocess.DEVNULL,
         )
-        main._ACTIVE_ENCODES.add(proc)
+        main._ACTIVE_ENCODES[proc] = "test.mp4"
         await main._shutdown_work([])
         return proc
 

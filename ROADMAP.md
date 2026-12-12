@@ -16,7 +16,7 @@ of P3; the moment-first proposal was costed on 2026-12-10 and declined on
 v1.2.0 shipped multi-range cuts: `POST /api/clip` takes an ordered `ranges`
 list and stitches the pieces into one file, with a cut tray in the editor. That
 was the one thing the tool could not do that every other clip tool could, so it
-went ahead of the remaining P2 defects. 189 backend tests, CI green on every
+went ahead of the remaining P2 defects. 201 backend tests, CI green on every
 push.
 
 v1.2.1 to v1.2.3 finished the job for actual use: a Lines search basket, per-line
@@ -248,10 +248,15 @@ because each one is a defect class rather than a feature.
       are mirrors maintained in one place, so no caller can desync the truth.
       Analysis and the design rationale: `docs/SELECTION-STATE.md`; verified in a
       real browser, not by reading (see the skill's probe recipe).
-- [ ] **A real queue instead of semaphores.** Two semaphores bound fan-out but
-      not footprint. A supervised FIFO with a per-client quota, queue depth in
-      `/healthz`, and a deadline on every subprocess would make the load
-      behaviour a design instead of a hope.
+- [x] **A real queue instead of semaphores (v2.3.0).** Admission is capped
+      (`CLIP_QUEUE_MAX`, then `429`), a waiting job reports `state` and
+      `queue_position` instead of 0% with no ETA, `DELETE /api/clip/{filename}`
+      cancels a queued or running encode (killing that job's ffmpeg and nothing
+      else), every encode has a deadline, and `/healthz` carries queue depth and
+      oldest wait. Measured the defect it fixes first: three exports at once put
+      one 2.5s behind the semaphore, invisible. The per-client quota from the
+      original bullet is **dropped**, not deferred: one user on a tailnet has no
+      contention to police. Structured logs remain open under the metrics item.
 - [x] **`/metrics` (v2.2.0); structured logs still open.** `GET /metrics` in
       Prometheus text format with no exporter and no dependency: encode wall time
       by tier, the wait between accepting a request and a free slot, clip queue
@@ -369,8 +374,14 @@ Written to be pasted, with numbers that are measured rather than estimated:
   used it to find a defect the UI hid: requests past `CLIP_CONCURRENCY=2` waited
   up to 2.5s with progress pinned at 0% and no ETA, because admission happened
   inside the task rather than in a visible queue.
+- Rebuilt encode admission from "two semaphores and hope" into a queue with a
+  shape: capped admission (`429` + `Retry-After`), per-job `state` and
+  `queue_position` so a waiting export stops looking hung, a `DELETE` that
+  cancels and kills only that job's ffmpeg child, a deadline on every encode, and
+  queue depth in `/healthz`. Found the defect first with the metrics above: one
+  request waiting 2.5s behind `CLIP_CONCURRENCY=2` with no signal at all.
 - Additional tests since (multi-range cuts, the Lines basket, the beat index,
-  line ticks, cut preview, the selection refactor) bring the suite to 189
+  line ticks, cut preview, the selection refactor) bring the suite to 201
   backend tests, all green in CI.
 - Hardened the deployment: container off the published host port behind a
   reverse proxy on a shared Docker network, non-root with all capabilities

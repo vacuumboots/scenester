@@ -31,7 +31,7 @@ from pydantic import BaseModel, Field
 import beats
 import plex
 
-APP_VERSION = "2.2.0"
+APP_VERSION = "2.3.0"
 
 
 def _env(suffix: str, default: str | None = None):
@@ -153,6 +153,86 @@ async def access_gate(request: Request, call_next):
             status_code=401,
         )
     return await call_next(request)
+
+
+# ── Request body limit ───────────────────────────────────────────────────
+#
+# `POST /api/clip` deserialised whatever it was handed and only then checked the
+# twelve-range cap, so a 200 MB body was parsed before anything said no. This
+# caps it at the edge, before the parser sees it.
+MAX_REQUEST_BYTES = int(_env("MAX_REQUEST_BYTES", str(256 * 1024)))
+
+
+class _BodyLimitMiddleware:
+    """Reject an oversized request body before it reaches the app.
+
+    Pure ASGI rather than BaseHTTPMiddleware because the check is on the bytes:
+    a chunked body carries no Content-Length, so the declared size is a fast path
+    and the streamed size is enforced as well. The body that survives is buffered
+    and replayed, which is safe here because every limited endpoint takes a small
+    JSON document and none of them stream a request body.
+    """
+
+    def __init__(self, app, max_bytes: int = MAX_REQUEST_BYTES,
+                 paths: tuple = ("/api/clip",)):
+        self.app = app
+        self.max_bytes = max_bytes
+        self.paths = paths
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        if scope.get("method") not in ("POST", "PUT", "PATCH"):
+            return await self.app(scope, receive, send)
+        path = scope.get("path", "")
+        if not any(path.startswith(prefix) for prefix in self.paths):
+            return await self.app(scope, receive, send)
+
+        for key, value in scope.get("headers", []):
+            if key == b"content-length":
+                try:
+                    if int(value) > self.max_bytes:
+                        return await self._reject(send)
+                except ValueError:
+                    pass
+
+        chunks: list[bytes] = []
+        seen = 0
+        while True:
+            message = await receive()
+            if message["type"] != "http.request":
+                break
+            body = message.get("body", b"")
+            seen += len(body)
+            if seen > self.max_bytes:
+                return await self._reject(send)
+            chunks.append(body)
+            if not message.get("more_body", False):
+                break
+
+        buffered = b"".join(chunks)
+        replayed = False
+
+        async def _replay():
+            nonlocal replayed
+            if not replayed:
+                replayed = True
+                return {"type": "http.request", "body": buffered,
+                        "more_body": False}
+            return await receive()
+
+        return await self.app(scope, _replay, send)
+
+    async def _reject(self, send):
+        body = ('{"detail":"request body too large (limit %d bytes)"}'
+                % self.max_bytes).encode()
+        await send({"type": "http.response.start", "status": 413,
+                    "headers": [(b"content-type", b"application/json"),
+                                (b"content-length", str(len(body)).encode())]})
+        await send({"type": "http.response.body", "body": body})
+
+
+app.add_middleware(_BodyLimitMiddleware, max_bytes=MAX_REQUEST_BYTES)
 
 
 # ── Metrics ───────────────────────────────────────────────────────────────
@@ -829,7 +909,6 @@ def _kill_active_encodes() -> list:
             continue
     return killed
 
-
 async def _shutdown_work(background: list) -> None:
     """Stop encodes, background tasks and working files when the app stops.
 
@@ -995,6 +1074,16 @@ async def healthz():
         "cache_root": str(CACHE_ROOT),
         "authenticated": plex.is_authenticated(),
         "access_token_required": bool(ACCESS_TOKEN),
+        # Load, not health: still 200, because a queue is a wait and not a fault.
+        # A monitor can alert on oldest_wait_seconds without the container being
+        # reported unhealthy and restarted mid-encode.
+        "clip_queue": {
+            "waiting": len(_CLIP_QUEUE),
+            "running": _CLIP_RUNNING,
+            "capacity": CLIP_QUEUE_MAX,
+            "oldest_wait_seconds": (round(time.time() - min(_CLIP_QUEUE.values()), 1)
+                                    if _CLIP_QUEUE else None),
+        },
     }
     return Response(
         content=__import__("json").dumps(body),
@@ -1933,8 +2022,38 @@ async def search_quotes(q: str = ""):
 
 # ── API: Clip generation ─────────────────────────────────────────────────
 
-clip_jobs: dict[str, dict] = {}  # filename -> {progress, done, error}
-_clip_tasks: set = set()          # live encode tasks, cancelled on shutdown
+clip_jobs: dict[str, dict] = {}  # filename -> {progress, done, error, state, tier}
+# Keyed by filename rather than a bare set: a cancel has to address one task, and
+# a set of anonymous tasks cannot be.
+_clip_tasks: dict[str, asyncio.Task] = {}
+# Admission, in submission order. Insertion order IS the FIFO, which is what lets
+# a queued request report its position instead of a motionless 0%.
+_CLIP_QUEUE: dict[str, float] = {}
+
+# The queue is bounded because the semaphore is not. CLIP_CONCURRENCY bounds how
+# many ffmpeg processes run at once; nothing bounded how many requests could be
+# parked behind them, so a burst was accepted and then waited, invisibly.
+CLIP_QUEUE_MAX = int(_env("CLIP_QUEUE_MAX", "8"))
+# A wedged encode holds a concurrency slot until the process dies. The deadline
+# scales with the requested length (the slowest measured tier, libx264, runs at
+# about 11x realtime, so 30x is generous) and is capped so a long cut cannot hang
+# for a day.
+CLIP_ENCODE_TIMEOUT_FACTOR = float(_env("CLIP_ENCODE_TIMEOUT_FACTOR", "30"))
+CLIP_ENCODE_TIMEOUT_MAX = float(_env("CLIP_ENCODE_TIMEOUT_MAX", str(4 * 3600)))
+
+
+def _encode_deadline(output_seconds: float) -> float:
+    """Wall-clock ceiling for one encode, from the length it produces."""
+    return min(CLIP_ENCODE_TIMEOUT_MAX,
+               max(120.0, float(output_seconds or 0) * CLIP_ENCODE_TIMEOUT_FACTOR))
+
+
+def _queue_position(filename: str) -> int | None:
+    """1-based place in the FIFO, or None when this job is not waiting."""
+    for i, name in enumerate(_CLIP_QUEUE):
+        if name == filename:
+            return i + 1
+    return None
 
 # Shutdown state. `_SHUTTING_DOWN` refuses new encodes during the grace window
 # (a request accepted then killed is worse than a clear 503); `_ACTIVE_ENCODES`
@@ -1943,7 +2062,9 @@ _clip_tasks: set = set()          # live encode tasks, cancelled on shutdown
 # endpoint tell "this process never heard of that job" (it died with a deploy)
 # apart from "accepted a moment ago, task has not started yet".
 _SHUTTING_DOWN = False
-_ACTIVE_ENCODES: set = set()
+# proc -> filename, so a cancel can kill the ffmpeg that belongs to one job
+# instead of every encode on the box.
+_ACTIVE_ENCODES: dict = {}
 _REQUESTED_CLIPS: dict[str, float] = {}
 
 # Shortest clip the API will encode. The UI seeds a 0.04s range when only one
@@ -2015,6 +2136,8 @@ def _prune_clip_jobs() -> None:
     for name in stale:
         clip_jobs.pop(name, None)
         _REQUESTED_CLIPS.pop(name, None)
+        _CLIP_QUEUE.pop(name, None)
+        _clip_tasks.pop(name, None)
 
 # ── Hardware-accelerated clipping (VAAPI) ──────────────────────────────
 # The host is a Haswell iGPU (i965 driver): H264/MPEG2/VC1 HW decode,
@@ -2330,14 +2453,22 @@ async def _clip_impl(
             stderr=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.DEVNULL,
         )
-        # Registered so a shutdown can terminate it: cancelling the asyncio
-        # task raises CancelledError inside the await and would otherwise leave
-        # ffmpeg running (and appending to its .part) until the container dies.
-        _ACTIVE_ENCODES.add(proc)
+        # Registered so a shutdown or a cancel can terminate it: cancelling the
+        # asyncio task raises CancelledError inside the await and would otherwise
+        # leave ffmpeg running (and appending to its .part) until the container
+        # dies. Keyed by filename so a cancel kills only the job it names.
+        _ACTIVE_ENCODES[proc] = filename
         try:
-            return await _pump(proc)
+            return await asyncio.wait_for(_pump(proc), _encode_deadline(duration))
+        except asyncio.TimeoutError:
+            try:
+                proc.kill()
+            except (ProcessLookupError, OSError):
+                pass
+            return 124, (f"encode exceeded {int(_encode_deadline(duration))}s "
+                         f"and was killed")
         finally:
-            _ACTIVE_ENCODES.discard(proc)
+            _ACTIVE_ENCODES.pop(proc, None)
 
     async def _pump(proc) -> tuple[int, str]:
         time_pattern = re.compile(r"out_time_us=(\d+)")
@@ -2486,14 +2617,26 @@ async def _run_ffmpeg_clip(
     outside until something measures the wait.
     """
     global _CLIP_WAITING, _CLIP_RUNNING
-    clip_jobs[filename] = {"progress": 0.0, "done": False, "error": None, "started_at": time.time()}
+    accepted = time.time()
+    clip_jobs[filename] = {"progress": 0.0, "done": False, "error": None,
+                           "state": "queued", "started_at": accepted}
+    _CLIP_QUEUE[filename] = accepted
     _CLIP_WAITING += 1
     try:
         await _CLIP_SEM.acquire()
+    except asyncio.CancelledError:
+        if not (clip_jobs.get(filename) or {}).get("done"):
+            clip_jobs[filename] = {"progress": 0.0, "done": True,
+                                   "state": "cancelled", "error": "cancelled",
+                                   "started_at": accepted}
+        raise
     finally:
         _CLIP_WAITING -= 1
-    _MET_CLIP_WAIT.observe(time.time() - clip_jobs[filename]["started_at"])
+        _CLIP_QUEUE.pop(filename, None)
+    _MET_CLIP_WAIT.observe(time.time() - accepted)
     _CLIP_RUNNING += 1
+    if filename in clip_jobs:
+        clip_jobs[filename]["state"] = "running"
     _encode_started = time.perf_counter()
     try:
         await _clip_impl(
@@ -2501,8 +2644,17 @@ async def _run_ffmpeg_clip(
             vertical, words_per_chunk, caption_color, caption_position, fmt,
             audio_track, caption_size, caption_style,
         )
+    except asyncio.CancelledError:
+        # A cancel is a decision, not a fault: record the reason for the client
+        # that asked for it, then let the cancellation finish unwinding.
+        if not (clip_jobs.get(filename) or {}).get("done"):
+            clip_jobs[filename] = {"progress": 0.0, "done": True,
+                                   "state": "cancelled", "error": "cancelled",
+                                   "started_at": accepted}
+        raise
     except Exception as e:
-        clip_jobs[filename] = {"progress": 0.0, "done": True, "error": str(e), "started_at": time.time()}
+        clip_jobs[filename] = {"progress": 0.0, "done": True, "state": "error",
+                               "error": str(e), "started_at": accepted}
     finally:
         _CLIP_RUNNING -= 1
         _CLIP_SEM.release()
@@ -2617,16 +2769,28 @@ async def _run_ffmpeg_multi(
     gallery, and they are removed whether the cut succeeds or not.
     """
     global _CLIP_WAITING, _CLIP_RUNNING
+    accepted = time.time()
     clip_jobs[filename] = {"progress": 0.0, "done": False, "error": None,
-                           "started_at": time.time(), "tier": "multi"}
+                           "state": "queued", "started_at": accepted,
+                           "tier": "multi"}
     segments: list[Path] = []
+    _CLIP_QUEUE[filename] = accepted
     _CLIP_WAITING += 1
     try:
         await _CLIP_SEM.acquire()
+    except asyncio.CancelledError:
+        if not (clip_jobs.get(filename) or {}).get("done"):
+            clip_jobs[filename] = {"progress": 0.0, "done": True,
+                                   "state": "cancelled", "error": "cancelled",
+                                   "started_at": accepted, "tier": "multi"}
+        raise
     finally:
         _CLIP_WAITING -= 1
-    _MET_CLIP_WAIT.observe(time.time() - clip_jobs[filename]["started_at"])
+        _CLIP_QUEUE.pop(filename, None)
+    _MET_CLIP_WAIT.observe(time.time() - accepted)
     _CLIP_RUNNING += 1
+    if filename in clip_jobs:
+        clip_jobs[filename]["state"] = "running"
     _encode_started = time.perf_counter()
     try:
         n = len(ranges)
@@ -2681,6 +2845,17 @@ async def create_clip(req: ClipRequest):
         raise HTTPException(
             status_code=503,
             detail="Scenester is restarting — try again in a few seconds",
+        )
+
+    # Admission, not execution. The semaphore bounds how many encodes run; this
+    # bounds how many requests may wait, so a burst gets a clear 429 instead of
+    # an accepted job that sits at 0% behind seven others.
+    if len(_CLIP_QUEUE) >= CLIP_QUEUE_MAX:
+        raise HTTPException(
+            status_code=429,
+            detail=(f"encode queue is full ({CLIP_QUEUE_MAX} waiting); "
+                    f"try again in a moment"),
+            headers={"Retry-After": "30"},
         )
 
     _prune_clip_jobs()
@@ -2833,8 +3008,11 @@ async def create_clip(req: ClipRequest):
     # Recorded before the task can run, so an immediate status poll can tell
     # "starting" from "this process never accepted it".
     _REQUESTED_CLIPS[filename] = time.time()
-    _clip_tasks.add(task)
-    task.add_done_callback(_clip_tasks.discard)
+    _clip_tasks[filename] = task
+    task.add_done_callback(lambda _t: _clip_tasks.pop(filename, None))
+    # No queue_position here: the task has not been scheduled yet, so it is not
+    # in the FIFO at the moment this returns. The status poll reports it, and a
+    # field that is always None is worse than no field.
     return {"status": "started", "filename": filename, "duration": duration}
 
 
@@ -2850,13 +3028,19 @@ async def clip_status(filename: str):
             # a job that no longer exists — an infinite 0% progress bar.
             out = CLIPS_DIR / filename
             if out.exists() and await asyncio.to_thread(_clip_is_playable, out):
-                return {"progress": 1.0, "done": True, "error": None, "eta_seconds": None}
+                return {"progress": 1.0, "done": True, "error": None,
+                        "eta_seconds": None, "state": "done",
+                        "queue_position": None, "queue_depth": len(_CLIP_QUEUE)}
             return {
                 "progress": 0.0, "done": True, "eta_seconds": None,
+                "state": "unknown", "queue_position": None,
+                "queue_depth": len(_CLIP_QUEUE),
                 "error": "That encode was interrupted (Scenester restarted). "
                          "Request the clip again.",
             }
-        return {"progress": 0, "done": False, "error": None, "eta_seconds": None}
+        return {"progress": 0, "done": False, "error": None, "eta_seconds": None,
+                "state": "queued", "queue_position": _queue_position(filename),
+                "queue_depth": len(_CLIP_QUEUE)}
 
     eta = None
     progress = job["progress"]
@@ -2864,12 +3048,65 @@ async def clip_status(filename: str):
         elapsed = time.time() - job.get("started_at", time.time())
         eta = int(elapsed / progress - elapsed)
 
+    position = _queue_position(filename)
+    if job.get("done"):
+        state = job.get("state") or "done"
+    elif position is not None:
+        state = "queued"
+    else:
+        state = "running"
+
     return {
         "progress": job["progress"],
         "done": job["done"],
         "error": job.get("error"),
         "eta_seconds": eta,
+        # A queued export used to be indistinguishable from a hung one: 0% and a
+        # null ETA either way. `state` and `queue_position` are that difference,
+        # and the position is what "one ahead of you" means.
+        "state": state,
+        "queue_position": position,
+        "queue_depth": len(_CLIP_QUEUE),
     }
+
+
+@app.delete("/api/clip/{filename}")
+async def cancel_clip(filename: str):
+    """Cancel a queued or running export.
+
+    Two mechanisms, because there are two states: a queued job is an asyncio task
+    waiting on a semaphore and only needs cancelling, while a running one has an
+    ffmpeg child that keeps writing its `.part` unless it is killed. Both are
+    keyed by filename now (`_clip_tasks`, `_ACTIVE_ENCODES`), which is what makes
+    a cancel addressable at all.
+    """
+    job = clip_jobs.get(filename)
+    known = job is not None or filename in _REQUESTED_CLIPS
+    if not known:
+        raise HTTPException(status_code=404, detail="No such encode")
+    if job and job.get("done"):
+        return {"status": "already-done", "filename": filename,
+                "error": job.get("error")}
+
+    killed = 0
+    for proc, name in list(_ACTIVE_ENCODES.items()):
+        if name != filename or proc.returncode is not None:
+            continue
+        try:
+            proc.kill()
+            killed += 1
+        except (ProcessLookupError, OSError):
+            pass
+    task = _clip_tasks.get(filename)
+    if task is not None and not task.done():
+        task.cancel()
+
+    clip_jobs[filename] = {"progress": 0.0, "done": True, "state": "cancelled",
+                           "error": "cancelled",
+                           "started_at": (job or {}).get("started_at", time.time()),
+                           "tier": (job or {}).get("tier")}
+    _CLIP_QUEUE.pop(filename, None)
+    return {"status": "cancelled", "filename": filename, "killed_ffmpeg": killed}
 
 
 # ── API: Download ────────────────────────────────────────────────────────

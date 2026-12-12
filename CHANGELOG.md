@@ -1,5 +1,37 @@
 # Scenester Changelog
 
+## 2026-12-11 · v2.3.0: the queue you can see, cancel, and cannot flood
+
+`CLIP_CONCURRENCY` bounded how many encodes ran and nothing bounded how many
+requests waited. A third export was accepted, sat behind two others with
+`progress: 0` and `eta: null`, and was indistinguishable from a hung job. The
+metrics in v2.2.0 measured that wait at 2.5s; this release fixes it.
+
+- **A job says which state it is in.** `GET /api/clip/status/{filename}` now
+  returns `state` (`queued`, `running`, `done`, `cancelled`, `unknown`),
+  `queue_position` (1-based place in the FIFO, null once it is running) and
+  `queue_depth`. A queued export no longer looks stuck.
+- **`DELETE /api/clip/{filename}` cancels.** A queued job is an asyncio task
+  waiting on a semaphore and is cancelled; a running one has an ffmpeg child
+  that would otherwise keep writing its `.part`, so its process is killed. Both
+  are keyed by filename now (`_clip_tasks`, `_ACTIVE_ENCODES` is proc ->
+  filename), which is what makes a cancel addressable at all, and a cancel kills
+  only the job it names.
+- **Admission is capped.** `CLIP_QUEUE_MAX` (default 8) waiting requests, then
+  `429` with `Retry-After`, instead of an accepted job that never runs.
+- **Every encode has a deadline.** `max(120s, length x 30)`, capped at four
+  hours (`CLIP_ENCODE_TIMEOUT_FACTOR` / `_MAX`). A wedged ffmpeg used to hold a
+  concurrency slot until the container restarted; it is killed and reported.
+- **Request bodies are capped** at `MAX_REQUEST_BYTES` (default 256 KB) before
+  parsing, by declared size and by streamed size so a chunked body cannot slip
+  past. `/api/clip` deserialised whatever it was handed and only then applied the
+  twelve-range check.
+- **`/healthz` reports load, not just health**: `clip_queue` with `waiting`,
+  `running`, `capacity` and `oldest_wait_seconds`. It stays a 200, because a
+  queue is a wait rather than a fault and the container must not be restarted
+  mid-encode for one.
+- 12 new tests (201 total).
+
 ## 2026-12-11 · v2.2.0: /metrics, so "feels slow" has a number
 
 The app already measured everything worth knowing and showed none of it.
