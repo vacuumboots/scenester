@@ -1771,6 +1771,8 @@ function updateDownloadButton() {
 
 // ── Social media toggles ────────────────────────────────────────────────
 
+var _captionsAvailable = false;   // set per film in updateSocialToggles
+
 function toggleCaptions() {
   _captionsEnabled = !_captionsEnabled;
   // A deliberate press outranks the derivation: only an arm that CAME FROM a
@@ -1960,10 +1962,13 @@ function updateSocialToggles() {
     _captionsManual = false;
     if (!item.subtitle_path) _captionsEnabled = false;
   }
-  var mobCaptions = document.getElementById("mob-opt-captions");
-  if (mobCaptions) mobCaptions.style.display = (item && item.subtitle_path) ? "" : "none";
+  // Whether this film has a subtitle file at all. The pill and the sheet's
+  // caption-style group both read it: _mobRenderCaptionOpts (mobile.js) owns
+  // writing the group's display, because it also has to know whether captions
+  // are switched on.
+  _captionsAvailable = !!(item && item.subtitle_path);
   var pillCaptions = document.getElementById("pill-captions");
-  if (pillCaptions) pillCaptions.style.display = (item && item.subtitle_path) ? "" : "none";
+  if (pillCaptions) pillCaptions.style.display = _captionsAvailable ? "" : "none";
   updateToggleButtons();
 }
 

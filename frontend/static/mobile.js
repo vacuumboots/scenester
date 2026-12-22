@@ -736,6 +736,14 @@ function _mobRender() {
 function _mobRenderCaptionOpts() {
   var block = document.getElementById("mob-caption-opts");
   if (block) block.style.display = _captionsEnabled ? "" : "none";
+  // The sheet's group heading goes with the block: "CAPTION STYLE" above
+  // nothing is worse than no heading. It also hides when the film has no
+  // subtitle file at all (_captionsAvailable is set by app.js on item load).
+  var group = document.getElementById("mob-opt-captions");
+  if (group) {
+    var avail = (typeof _captionsAvailable === "boolean") ? _captionsAvailable : true;
+    group.style.display = (_captionsEnabled && avail) ? "" : "none";
+  }
   _mobMarkActive(".cap-pos-btn", "data-pos", _captionPosition);
   _mobMarkActive(".cap-size-btn", "data-size", _captionSize);
   _mobMarkActive(".cap-colour-btn", "data-colour", _captionColor);
