@@ -658,7 +658,10 @@ function _mobRender() {
       if (cparts.length) dlLabel = "Make cut (" + cutN + ", " + cparts.join(" + ") + ")";
     } else if (dur < minClip || !_mobStartSet || !_mobEndSet) {
       dlDisabled = true;
-      dlLabel = "Set a clip range";
+      // Same words as the live button: the disabled colour is what says there
+      // is no range yet, and the old "Set a clip range" was the longest thing
+      // on a bar that exists to be short.
+      dlLabel = "Set clip";
     } else {
       dlDisabled = false;
       dlLabel = "Set clip";
