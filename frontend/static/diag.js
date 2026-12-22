@@ -171,6 +171,7 @@
   var bisect = [];
   var bSteps = [];
   var bRunning = false;
+  var st0 = 0, st1 = 0;
 
   function bTimed(label, fn) {
     return function () {
@@ -210,9 +211,20 @@
     var total = (window.state && state.items && state.items.length) || 0;
     if (total && grid.children.length < total) { setTimeout(startBisect, 250); return; }
     bRunning = true;
+    st0 = (document.getElementById("main") || {}).scrollTop || 0;
+    st1 = st0;
     var search = document.getElementById("search");
     bSteps = [
-      bTimed("B1 FIRST focus: filter button", function () { try { btn.focus(); } catch (e) {} }),
+      bTimed("B1 FIRST focus [" + VARIANT + "] scrollTop " + st0 + "->" + st1, function () {
+        var m = document.getElementById("main");
+        try {
+          if (VARIANT === "btnns") btn.focus({ preventScroll: true });
+          else if (VARIANT === "inp") { if (search) search.focus(); }
+          else if (VARIANT === "inpns") { if (search) search.focus({ preventScroll: true }); }
+          else btn.focus();
+        } catch (e) {}
+        st1 = m ? m.scrollTop : -1;
+      }),
       bTimed("B2 SECOND focus: search input", function () {
         try { btn.blur(); } catch (e) {}
         if (search) search.focus();
@@ -311,7 +323,7 @@
   // ── Report ───────────────────────────────────────────────────────────
   function report() {
     var lines = [];
-    lines.push("TAP DIAG 6" + (NOROWS ? " [norows]" : "") + " — wait ~20s, then Copy report");
+    lines.push("TAP DIAG 7" + (NOROWS ? " [norows]" : "") + " f=" + VARIANT + " — wait ~20s, then Copy report");
     lines.push("page: " + stats.cards + " cards, " + stats.elements + " elements, main " +
       stats.main + "px, dpr " + (window.devicePixelRatio || 1).toFixed(2) +
       ", cores " + (navigator.hardwareConcurrency || "?") + ", now " + ms(performance.now()) + "ms");
@@ -401,6 +413,8 @@
   });
 
   var NOROWS = location.search.indexOf("norows=1") !== -1;
+  var FM = location.search.match(/[?&]f=([a-z]+)/);
+  var VARIANT = FM ? FM[1] : "btn";
 
   function mount() {
     if (!document.body) { setTimeout(mount, 50); return; }
