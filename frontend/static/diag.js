@@ -171,7 +171,11 @@
 
   function runB() {
     var fn = bSteps.shift();
-    if (fn) fn(); else { bRunning = false; schedule(); }
+    if (fn) fn(); else {
+      bRunning = false;
+      schedule();
+      setTimeout(startRepaint, 400);
+    }
   }
 
   function startBisect() {
@@ -202,6 +206,74 @@
     runB();
   }
 
+  function builds() {
+    var out = [];
+    Array.prototype.forEach.call(document.querySelectorAll("link[href*=style],script[src*=app.js],script[src*=mobile]"), function (n) {
+      var v = (n.href || n.src || "").split("?")[1];
+      out.push((n.href ? "css " : (n.src.indexOf("app.js") >= 0 ? "app " : "mob ")) + (v || "?"));
+    });
+    return out.join(", ");
+  }
+
+  // ── Repaint run: is ANY full-grid repaint the expensive thing? ───────
+  // If repainting the grid costs ~5s on its own, the first focus is only the
+  // trigger and the fix is to make the grid cheaper to repaint (fewer nodes).
+  var repaint = [];
+  var rSteps = [];
+
+  function rTimed(label, fn) {
+    return function () {
+      var t0 = performance.now();
+      try { fn(); } catch (err) { repaint.push(label + ": THREW " + err); runR(); return; }
+      var main = document.getElementById("main");
+      var h = main ? main.scrollHeight : 0;
+      var lay = performance.now() - t0;
+      requestAnimationFrame(function () {
+        var frame = performance.now() - t0;
+        setTimeout(function () {
+          var done = performance.now() - t0;
+          repaint.push(label + ": layout " + ms(lay) + "ms, frame " + ms(frame) +
+            "ms, frame done " + ms(done) + "ms" + (h ? " (main " + h + "px)" : ""));
+          schedule();
+          runR();
+        }, 0);
+      });
+    };
+  }
+
+  function runR() {
+    var fn = rSteps.shift();
+    if (fn) fn(); else schedule();
+  }
+
+  var rStyle = null;
+  function styleSheet(css) {
+    if (!rStyle) {
+      rStyle = document.createElement("style");
+      document.head.appendChild(rStyle);
+    }
+    rStyle.textContent = css || "";
+  }
+
+  function startRepaint() {
+    var total = (window.state && state.items && state.items.length) || 0;
+    var grid = document.getElementById("library-grid");
+    if (!grid || (total && grid.children.length < total)) { setTimeout(startRepaint, 250); return; }
+    rSteps = [
+      rTimed("R1 paint all cards (poster background)", function () {
+        styleSheet("#library-grid .card-poster{background:#010203}");
+      }),
+      rTimed("R2 paint them back", function () { styleSheet(""); }),
+      rTimed("R3 restyle all cards (outline transparent)", function () {
+        styleSheet("#library-grid .card{outline:1px solid transparent}");
+      }),
+      rTimed("R4 restyle back", function () { styleSheet(""); }),
+      rTimed("R5 hide grid", function () { grid.style.display = "none"; }),
+      rTimed("R6 show grid", function () { grid.style.display = ""; })
+    ];
+    runR();
+  }
+
   // ── Cached page stats (never inside an event handler) ────────────────
   function readStats() {
     var main = document.getElementById("main");
@@ -215,10 +287,11 @@
   // ── Report ───────────────────────────────────────────────────────────
   function report() {
     var lines = [];
-    lines.push("TAP DIAG 4" + (NOROWS ? " [norows]" : "") + " — wait ~18s, tap Settings once, then Copy report");
+    lines.push("TAP DIAG 5" + (NOROWS ? " [norows]" : "") + " — wait ~20s, then Copy report");
     lines.push("page: " + stats.cards + " cards, " + stats.elements + " elements, main " +
       stats.main + "px, dpr " + (window.devicePixelRatio || 1).toFixed(2) +
       ", cores " + (navigator.hardwareConcurrency || "?") + ", now " + ms(performance.now()) + "ms");
+    lines.push("build: " + builds());
     lines.push("");
     lines.push("TAPS (input -> handler | handler | -> paint | total)");
     if (!events.length) lines.push("  (none)");
@@ -256,6 +329,10 @@
     lines.push("BISECT (synthetic, run once after load)");
     if (!bisect.length) lines.push("  (not run yet)");
     for (var b = 0; b < bisect.length; b++) lines.push("  " + bisect[b]);
+    lines.push("");
+    lines.push("REPAINT (synthetic, after BISECT)");
+    if (!repaint.length) lines.push("  (not run yet)");
+    for (var q = 0; q < repaint.length; q++) lines.push("  " + repaint[q]);
     return lines.join("\n");
   }
 

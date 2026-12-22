@@ -325,12 +325,6 @@ header {
   top: 0;
   z-index: 100;
   flex-shrink: 0;
-  /* Own compositing layer. Without this, the first focus ring painted on a
-     header button (a tap on Settings, Dialogue or the search box) invalidates
-     paint for the whole page underneath, and on a phone with 2,119 posters in
-     the grid that repaint takes about five seconds. Measured on a Pixel with
-     ?diag=1: first focus 5,232ms with the grid shown, 30ms with it hidden. */
-  will-change: transform;
 }
 
 /* In a film, the app header is dead weight: the editor carries its own header
@@ -545,9 +539,6 @@ main {
   margin: 0 auto;
   padding: 16px;
   overflow-y: auto;
-  /* The scroller clips its own content anyway; saying so keeps paint
-     invalidation inside it instead of spreading to the page. */
-  contain: paint;
 }
 
 /* ── Results Header ────────────────────────────────────────────────── */
