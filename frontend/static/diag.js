@@ -287,7 +287,7 @@
     schedule();
   });
 
-  var NOROWS = /[?&]norows=1\b/.test(location.search);
+  var NOROWS = location.search.indexOf("norows=1") !== -1;
 
   function mount() {
     if (!document.body) { setTimeout(mount, 50); return; }
