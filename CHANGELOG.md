@@ -8,11 +8,15 @@ the grid was built with one `innerHTML` call for all 2,119 cards — about 12,00
 elements — which kept the main thread busy long enough that a tap arriving
 during the build simply queued behind it. A throttled-CPU run reproduced it
 (20x: tap at 900ms answered 1.5s later, long tasks of 620ms and 1.27s at load).
+After the change the same tap is answered in 0.05-0.07s, and the fill shows up as
+a run of ~50ms slices the browser can service input between.
 
 - **The grid is appended in time-boxed slices.** `_fillGrid` renders cards for
-  up to 8ms (hard cap 120 cards) and then yields a frame, so a tap is answered
-  in a frame instead of after the whole grid exists. On a slow device at least
-  one card goes in per slice, so it always makes progress.
+  up to 6ms (hard cap 48 cards) and then yields a frame, so a tap is answered in
+  a frame instead of after the whole grid exists. The cap is small because the
+  layout an append triggers is charged to the same task: 120-card slices showed
+  up as 60-100ms tasks on a 20x-throttled CPU, 48-card slices as 50-90ms. On a
+  slow device at least one card goes in per slice, so it always makes progress.
 - **A newer render supersedes the one in flight.** Typing, a sort change or a
   beat-filter change bumps `_gridRenderToken`; slices holding an old token stop,
   so a query entered mid-fill never gets cards from the previous set appended
