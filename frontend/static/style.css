@@ -2652,6 +2652,11 @@ main {
   padding: 2px 0;
 }
 
+/* Empty most of the time; no reason to hold 22px open for nothing. */
+.clip-status-mob:empty {
+  display: none;
+}
+
 /* ── Landscape phones: shrink controls so they fit the short viewport ── */
 
 @media (max-width: 768px) and (orientation: landscape) {
@@ -3488,12 +3493,21 @@ main {
   bottom: 0;
   z-index: 30;
   display: flex;
-  align-items: stretch;
-  gap: 6px;
+  flex-direction: column;
+  gap: 4px;
   margin: 10px -16px -24px;
   padding: 6px 16px 8px;
   background: var(--raised);
   border-top: 1px solid var(--line);
+}
+
+/* The pills and Set clip share one line; the export progress and status sit
+   under it, inside the same sticky block so they can never scroll away from
+   the button that produced them. */
+.editor-bar-row {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
 }
 
 .opt-pill {

@@ -13,7 +13,7 @@
   <link rel="apple-touch-icon" href="static/trans.png">
   <link rel="manifest" href="manifest.json">
   <title>Scenester</title>
-  <link rel="stylesheet" href="static/style.css?v=130">
+  <link rel="stylesheet" href="static/style.css?v=131">
 </head>
 <body>
 
@@ -370,27 +370,30 @@
     </section>
 
 
-    <!-- Progress + status (IDs stable — downloadClip mirroring relies on them) -->
-    <div class="clip-progress" id="mob-clip-progress" style="display:none">
-      <div class="progress-bar"><div class="progress-fill" id="mob-clip-progress-fill"></div></div>
-      <div class="progress-text" id="mob-clip-progress-text">Encoding...</div>
-    </div>
-    <div class="clip-status-mob" id="mob-clip-status"></div>
-
     <!-- Bottom bar: the primary action and nothing else. The range numbers and
          the clip length are in the control row above the list, Loop is with the
          unpins, and the nudges have their own labelled row, so everything the
          footer used to repeat is now stated once, where it belongs. -->
     <div class="editor-bar" id="editor-bar">
-      <button class="opt-pill" id="pill-captions" type="button" onclick="toggleCaptions()"
-              aria-pressed="false" aria-label="Burn captions" style="display:none">CC</button>
-      <button class="opt-pill" id="pill-vertical" type="button" onclick="toggleVertical()"
-              aria-pressed="false" aria-label="Vertical 9:16 crop">9:16</button>
-      <button class="opt-pill" id="pill-format" type="button" onclick="cycleFormat()"
-              aria-label="Output format">MP4</button>
-      <button class="opt-pill opt-more" id="pill-more" type="button" onclick="openOptionsSheet()"
-              aria-label="More clip options">⋯</button>
-      <button class="bar-export" id="mob-btn-download" type="button" onclick="mobDownload()" disabled>Set clip</button>
+      <div class="editor-bar-row">
+        <button class="opt-pill" id="pill-captions" type="button" onclick="toggleCaptions()"
+                aria-pressed="false" aria-label="Burn captions" style="display:none">CC</button>
+        <button class="opt-pill" id="pill-vertical" type="button" onclick="toggleVertical()"
+                aria-pressed="false" aria-label="Vertical 9:16 crop">9:16</button>
+        <button class="opt-pill" id="pill-format" type="button" onclick="cycleFormat()"
+                aria-label="Output format">MP4</button>
+        <button class="opt-pill opt-more" id="pill-more" type="button" onclick="openOptionsSheet()"
+                aria-label="More clip options">⋯</button>
+        <button class="bar-export" id="mob-btn-download" type="button" onclick="mobDownload()" disabled>Set clip</button>
+      </div>
+      <!-- Export feedback under the row: the progress bar while an encode runs,
+           then the one-line status. IDs stable — downloadClip mirroring relies
+           on them. The status collapses to nothing while it is empty. -->
+      <div class="clip-progress" id="mob-clip-progress" style="display:none">
+        <div class="progress-bar"><div class="progress-fill" id="mob-clip-progress-fill"></div></div>
+        <div class="progress-text" id="mob-clip-progress-text">Encoding...</div>
+      </div>
+      <div class="clip-status-mob" id="mob-clip-status"></div>
     </div>
 
   </div>
