@@ -525,9 +525,9 @@
   }
   // ?diag=1 loads the tap-timing overlay (static/diag.js). Kept out of the
   // bundle: it is a phone-side measuring tool, not app code.
-  if (/[?&]diag=1\b/.test(location.search)) {
+  if (location.search.indexOf("diag=1") !== -1) {
     var _diag = document.createElement("script");
-    _diag.src = "static/diag.js?v=5";
+    _diag.src = "static/diag.js?v=6";
     document.body.appendChild(_diag);
   }
 </script>
