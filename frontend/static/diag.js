@@ -183,16 +183,21 @@
     var total = (window.state && state.items && state.items.length) || 0;
     if (total && grid.children.length < total) { setTimeout(startBisect, 250); return; }
     bRunning = true;
+    var search = document.getElementById("search");
     bSteps = [
-      bTimed("B1 focus button", function () { btn.focus(); }),
-      bTimed("B2 button.click() [grid shown]", function () { btn.click(); }),
-      bTimed("B3 close sheet", function () { if (typeof closeLibrarySheet === "function") closeLibrarySheet(); }),
-      bTimed("B4 sheet.hidden=false direct", function () { sheet.hidden = false; }),
-      bTimed("B5 close sheet", function () { sheet.hidden = true; }),
-      bTimed("B6 grid display:none", function () { grid.style.display = "none"; }),
-      bTimed("B7 button.click() [grid hidden]", function () { btn.click(); }),
-      bTimed("B8 close sheet", function () { if (typeof closeLibrarySheet === "function") closeLibrarySheet(); }),
-      bTimed("B9 grid back", function () { grid.style.display = ""; })
+      bTimed("B1 FIRST focus: filter button", function () { try { btn.focus(); } catch (e) {} }),
+      bTimed("B2 SECOND focus: search input", function () {
+        try { btn.blur(); } catch (e) {}
+        if (search) search.focus();
+      }),
+      bTimed("B3 blur search", function () { if (search) search.blur(); }),
+      bTimed("B4 button.click() [grid shown]", function () { btn.click(); }),
+      bTimed("B5 close sheet", function () { if (typeof closeLibrarySheet === "function") closeLibrarySheet(); }),
+      bTimed("B6 sheet.hidden=false direct", function () { sheet.hidden = false; }),
+      bTimed("B7 close sheet", function () { sheet.hidden = true; }),
+      bTimed("B8 grid display:none", function () { grid.style.display = "none"; }),
+      bTimed("B9 button.click() [grid hidden]", function () { btn.click(); }),
+      bTimed("B10 close sheet", function () { if (typeof closeLibrarySheet === "function") closeLibrarySheet(); })
     ];
     runB();
   }
@@ -210,7 +215,7 @@
   // ── Report ───────────────────────────────────────────────────────────
   function report() {
     var lines = [];
-    lines.push("TAP DIAG 3 — wait ~15s, tap Settings once, then Copy report");
+    lines.push("TAP DIAG 4" + (NOROWS ? " [norows]" : "") + " — wait ~18s, tap Settings once, then Copy report");
     lines.push("page: " + stats.cards + " cards, " + stats.elements + " elements, main " +
       stats.main + "px, dpr " + (window.devicePixelRatio || 1).toFixed(2) +
       ", cores " + (navigator.hardwareConcurrency || "?") + ", now " + ms(performance.now()) + "ms");
@@ -282,8 +287,15 @@
     schedule();
   });
 
+  var NOROWS = /[?&]norows=1\b/.test(location.search);
+
   function mount() {
     if (!document.body) { setTimeout(mount, 50); return; }
+    if (NOROWS) {
+      // Same page, small DOM: the first-focus cost with and without the grid.
+      var g = document.getElementById("library-grid");
+      if (g) g.style.display = "none";
+    }
     document.body.appendChild(el);
     readStats();
     setInterval(readStats, 2000);
