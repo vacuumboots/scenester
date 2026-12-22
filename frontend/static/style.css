@@ -2221,6 +2221,17 @@ main {
   white-space: nowrap;
 }
 
+/* Desktop: the row is wide, and two 480px Set buttons read as primary actions
+   rather than a control pair. Cap the cells and centre the row. */
+@media (min-width: 769px) {
+  .ctrl-row {
+    justify-content: center;
+  }
+  .ctrl-cell {
+    max-width: 220px;
+  }
+}
+
 /* ── Duration presets: one segmented control ─────────────────────────── */
 
 .mob-presets {
