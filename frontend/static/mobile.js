@@ -278,10 +278,31 @@ function _mobFmtEdge(t) {
   return (h ? h + ":" + (m < 10 ? "0" : "") + m : m) + ":" + ss;
 }
 
-/** "1:15.25" / "75.25" / "1:02:05.5" -> seconds, or null if it is not a time. */
+/** Read a typed edge time as seconds, or null if it is not a time.
+ *
+ *  The phone number pad has no colon key, so the colon is optional:
+ *    - with a colon: 1:15.25, 1:02:05.5, 1:15
+ *    - a decimal and no colon: 75.25 -> 75.25s
+ *    - digits only, right-aligned: the last two digits are hundredths once
+ *      there are five or more, and seconds before that:
+ *        75 -> 1:15    105 -> 1:05    10525 -> 1:05.25   1051250 -> 1:05:12.50
+ */
 function _mobParseEdge(str) {
   var s = String(str == null ? "" : str).trim().replace(",", ".");
   if (!s) return null;
+  if (s.indexOf(":") < 0) {
+    if (/^\d+\.\d*$/.test(s) || /^\.\d+$/.test(s)) return parseFloat(s);
+    if (!/^\d+$/.test(s)) return null;
+    var d = s.replace(/^0+(?=\d)/, "");
+    if (d.length <= 2) return parseFloat(d);
+    var ff = 0;
+    if (d.length >= 5) { ff = parseInt(d.slice(-2), 10) / 100; d = d.slice(0, -2); }
+    var ss = parseInt(d.slice(-2), 10); d = d.slice(0, -2);
+    var mm = d.length ? parseInt(d.slice(-2), 10) : 0; d = d.slice(0, -2);
+    var hh = d.length ? parseInt(d, 10) : 0;
+    var out = hh * 3600 + mm * 60 + ss + ff;
+    return isNaN(out) ? null : out;
+  }
   var parts = s.split(":");
   if (parts.length > 3) return null;
   var total = 0;
@@ -313,7 +334,7 @@ function mobApplyEdgeInput(which) {
   var t = _mobParseEdge(raw);
   var dur = state.mediaDuration > 0 ? state.mediaDuration : 0;
   var bad = "";
-  if (t == null) bad = "Time not understood — use m:ss.ff";
+  if (t == null) bad = "Time not understood — type digits, e.g. 10525 for 1:05.25";
   else if (t < 0 || (dur && t > dur + 0.5)) bad = "Outside the film";
   else if (which === "start" && sel.endPinned && t > sel.end - 0.04) bad = "Start must be before End";
   else if (which === "end" && sel.startPinned && t < sel.start + 0.04) bad = "End must be after Start";
@@ -343,6 +364,7 @@ function _mobBindEdgeInputs() {
     if (!el || el._mobBound) continue;
     el._mobBound = true;
     (function (node, which) {
+      node.addEventListener("focus", function () { try { node.select(); } catch (e) {} });
       node.addEventListener("blur", function () { mobApplyEdgeInput(which); });
       node.addEventListener("keydown", function (ev) {
         if (ev.key === "Enter") { ev.preventDefault(); node.blur(); }

@@ -256,8 +256,8 @@
         <button class="mark-btn ctrl-mark" id="mob-btn-start" type="button" onclick="mobMarkStart()"
                 aria-label="Set in point at the playhead">Set Start</button>
         <input class="ctrl-time" id="mob-input-start" type="text" inputmode="decimal"
-               autocomplete="off" autocapitalize="off" spellcheck="false"
-               placeholder="--:--" aria-label="Start time">
+               enterkeyhint="done" autocomplete="off" autocapitalize="off" spellcheck="false"
+               placeholder="--:--" aria-label="Start time, digits only (e.g. 10525 for 1:05.25)">
       </div>
 
       <div class="ctrl-mid">
@@ -269,8 +269,8 @@
         <button class="mark-btn ctrl-mark" id="mob-btn-end" type="button" onclick="mobMarkEnd()"
                 aria-label="Set out point at the playhead">Set End</button>
         <input class="ctrl-time" id="mob-input-end" type="text" inputmode="decimal"
-               autocomplete="off" autocapitalize="off" spellcheck="false"
-               placeholder="--:--" aria-label="End time">
+               enterkeyhint="done" autocomplete="off" autocapitalize="off" spellcheck="false"
+               placeholder="--:--" aria-label="End time, digits only (e.g. 10525 for 1:05.25)">
       </div>
 
       <button class="ctrl-skip" type="button" onclick="mobSkip(30)" title="Forward 30s"
@@ -555,7 +555,7 @@
 </div>
 
 <script src="static/app.js?v=116"></script>
-<script src="static/mobile.js?v=91"></script>
+<script src="static/mobile.js?v=92"></script>
 <script>
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("sw.js");
