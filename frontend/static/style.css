@@ -2249,8 +2249,10 @@ main {
   font-size: 14px;
   line-height: 1;
   color: var(--text-dim);
-  background: none;
-  border: 0;
+  /* A bare chevron read as decoration next to the big Set buttons, so it gets
+     the same quiet surface as the pills: small, but unmistakably a control. */
+  background: var(--raised-2);
+  border: 1px solid var(--line-soft);
   border-radius: var(--radius-sm);
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
@@ -2258,11 +2260,12 @@ main {
 
 .ctrl-fine:active {
   color: var(--text);
-  background: var(--raised-2);
+  border-color: var(--line);
 }
 
 .ctrl-fine[aria-expanded="true"] {
   color: var(--text);
+  border-color: var(--line);
   transform: rotate(180deg);
 }
 
