@@ -38,6 +38,8 @@ function _mobCacheDom() {
   _mobEls.timeStart = document.getElementById("mob-time-start");
   _mobEls.timeEnd = document.getElementById("mob-time-end");
   _mobEls.timeDur = document.getElementById("mob-time-dur");
+  _mobEls.inputStart = document.getElementById("mob-input-start");
+  _mobEls.inputEnd = document.getElementById("mob-input-end");
   _mobEls.overviewFill = document.getElementById("mob-overview-fill");
   _mobEls.overviewHead = document.getElementById("mob-overview-head");
   _mobEls.btnDownload = document.getElementById("mob-btn-download");
@@ -67,6 +69,8 @@ function _mobCacheDom() {
 function initMobileDetail(item) {
   _mobCacheDom();
   if (_mobFlashTimer) { clearTimeout(_mobFlashTimer); _mobFlashTimer = null; }
+  _mobBindEdgeInputs();
+  _mobRenderEdgeInputs(true);
 
   _mobLast = null;  // force full render on entry
   _mobHideSnap("start");
@@ -258,6 +262,95 @@ function mobUnsetEnd() {
   _mobHideSnap("end");
 }
 
+// ── Editable edge times (control row) ──────────────────────────────────
+// The fields under Set Start / Set End are the numbers the bar used to print as
+// IN / OUT, made editable: type a time and that edge moves there. m:ss.ff (and
+// h:mm:ss.ff past an hour) so one frame is visible in the number.
+
+/** 0 -> "0:00.00", 75.25 -> "1:15.25", 3725.5 -> "1:02:05.50" */
+function _mobFmtEdge(t) {
+  if (t == null || isNaN(t)) return "";
+  t = Math.max(0, t);
+  var h = Math.floor(t / 3600);
+  var m = Math.floor((t % 3600) / 60);
+  var s = t - h * 3600 - m * 60;
+  var ss = (s < 10 ? "0" : "") + s.toFixed(2);
+  return (h ? h + ":" + (m < 10 ? "0" : "") + m : m) + ":" + ss;
+}
+
+/** "1:15.25" / "75.25" / "1:02:05.5" -> seconds, or null if it is not a time. */
+function _mobParseEdge(str) {
+  var s = String(str == null ? "" : str).trim().replace(",", ".");
+  if (!s) return null;
+  var parts = s.split(":");
+  if (parts.length > 3) return null;
+  var total = 0;
+  for (var i = 0; i < parts.length; i++) {
+    if (!/^(\d+(\.\d*)?|\.\d+)$/.test(parts[i])) return null;
+    total = total * 60 + parseFloat(parts[i]);
+  }
+  return isNaN(total) ? null : total;
+}
+
+/** Paint both fields from the selection, skipping whichever one is being typed
+ *  in. `force` is for the commit path, where the field is being rewritten with
+ *  the value that was accepted (or reverted). */
+function _mobRenderEdgeInputs(force) {
+  var active = document.activeElement;
+  var s = _mobEls.inputStart, e = _mobEls.inputEnd;
+  if (s && (force || active !== s)) s.value = sel.startPinned ? _mobFmtEdge(sel.start) : "";
+  if (e && (force || active !== e)) e.value = sel.endPinned ? _mobFmtEdge(sel.end) : "";
+}
+
+/** Commit a typed edge time. Out-of-range or inverted input is rejected with a
+ *  reason and the field reverts: never silently seeds the other edge (which is
+ *  what applySelection does with end <= start). */
+function mobApplyEdgeInput(which) {
+  var input = which === "start" ? _mobEls.inputStart : _mobEls.inputEnd;
+  if (!input) return;
+  var raw = input.value.trim();
+  if (!raw) { _mobRenderEdgeInputs(true); return; }
+  var t = _mobParseEdge(raw);
+  var dur = state.mediaDuration > 0 ? state.mediaDuration : 0;
+  var bad = "";
+  if (t == null) bad = "Time not understood — use m:ss.ff";
+  else if (t < 0 || (dur && t > dur + 0.5)) bad = "Outside the film";
+  else if (which === "start" && sel.endPinned && t > sel.end - 0.04) bad = "Start must be before End";
+  else if (which === "end" && sel.startPinned && t < sel.start + 0.04) bad = "End must be after Start";
+  if (bad) {
+    if (_mobEls.status) _mobEls.status.textContent = bad;
+    _mobRenderEdgeInputs(true);
+    return;
+  }
+  var t2 = Math.round(t * 100) / 100;
+  if (which === "start") {
+    applySelection({ start: t2, startPinned: true, source: "marks" });
+    _mobRefreshSnap("start");
+  } else {
+    applySelection({ end: t2, endPinned: true, source: "marks" });
+    _mobRefreshSnap("end");
+  }
+  if (_mobEls.status) _mobEls.status.textContent = "";
+  seekVideoTo(t2);
+  _mobRenderEdgeInputs(true);
+}
+
+/** Enter commits, blur commits. Bound once per node. */
+function _mobBindEdgeInputs() {
+  var pairs = [["inputStart", "start"], ["inputEnd", "end"]];
+  for (var i = 0; i < pairs.length; i++) {
+    var el = _mobEls[pairs[i][0]];
+    if (!el || el._mobBound) continue;
+    el._mobBound = true;
+    (function (node, which) {
+      node.addEventListener("blur", function () { mobApplyEdgeInput(which); });
+      node.addEventListener("keydown", function (ev) {
+        if (ev.key === "Enter") { ev.preventDefault(); node.blur(); }
+      });
+    })(el, pairs[i][1]);
+  }
+}
+
 // ── Frame snapshots (marked edge previews) ─────────────────────────────
 
 /** Fetch and show the frame at a marked edge via api/frame (server-side
@@ -438,7 +531,8 @@ function _mobRender() {
   if (!_mobLast) {
     _mobLast = { start: "", end: "", dur: "", ovL: null, ovW: null,
                  dl: null, dlDisabled: null, preset: -1, loop: null,
-                 loopArmed: null, us: null, ue: null, rs: null };
+                 loopArmed: null, us: null, ue: null, rs: null,
+                 si: null, ei: null };
   }
 
   // Range summary: the resulting clip shown once both edges are set.
@@ -474,6 +568,23 @@ function _mobRender() {
   if (_mobEls.timeDur && d !== _mobLast.dur) {
     _mobEls.timeDur.textContent = d;
     _mobLast.dur = d;
+  }
+
+  // The control row's editable edge times. Same dirty check as the readouts:
+  // this runs on every 4 Hz tick while an edge rides the playhead, and the
+  // field being typed in is left alone.
+  if (_mobEls.inputStart || _mobEls.inputEnd) {
+    var activeEl = document.activeElement;
+    var si = sel.startPinned ? _mobFmtEdge(sel.start) : "";
+    var ei = sel.endPinned ? _mobFmtEdge(sel.end) : "";
+    if (_mobEls.inputStart && si !== _mobLast.si && activeEl !== _mobEls.inputStart) {
+      _mobEls.inputStart.value = si;
+      _mobLast.si = si;
+    }
+    if (_mobEls.inputEnd && ei !== _mobLast.ei && activeEl !== _mobEls.inputEnd) {
+      _mobEls.inputEnd.value = ei;
+      _mobLast.ei = ei;
+    }
   }
 
   var md = state.mediaDuration > 0 ? state.mediaDuration : 0;

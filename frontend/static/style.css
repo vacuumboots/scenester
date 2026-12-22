@@ -2078,10 +2078,10 @@ main {
   border-color: var(--line);
 }
 
-/* The mark pair sticks under the pinned head. Scrolling into a long beat list
-   used to carry Set Start / Set End off the top of the screen, so setting an
-   edge meant scrolling back to the top of the panel every time; --head-h is the
-   pinned head's measured height, set by syncHeadHeight(). */
+/* The control row and its unset pills stick under the pinned head. Scrolling
+   into a long beat list used to carry Set Start / Set End off the top of the
+   screen, so setting an edge meant scrolling back to the top of the panel every
+   time; --head-h is the pinned head's measured height, set by syncHeadHeight(). */
 .mark-block {
   margin: 0 0 4px;
   padding: 8px 0 6px;
@@ -2120,6 +2120,105 @@ main {
 .mark-btn.just-marked {
   border-color: var(--accent);
   animation: mob-mark-flash 0.6s ease;
+}
+
+/* ── Control row: the selection on one line ────────────────────────────
+   -30s · Set Start over its own time · frame at over clip length · Set End
+   over its time · +30s. It replaces three stacked blocks (playhead + 10s
+   skips, the mark pair, the IN/OUT readouts) that said the same numbers in
+   different places. The whole row rides inside .mark-block, so it stays stuck
+   under the pinned head on a phone. */
+.ctrl-row {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.ctrl-skip {
+  flex: 0 0 auto;
+  min-width: 44px;
+  min-height: 80px;
+  padding: 0 2px;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-dim);
+  background: var(--raised-2);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.ctrl-skip:active {
+  color: var(--text);
+  border-color: var(--line);
+}
+
+.ctrl-cell {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ctrl-cell .mark-btn {
+  min-height: 44px;
+  border-radius: var(--radius-sm);
+}
+
+/* The edge time. 13px mono: a one-frame change has to be visible in the
+   number, so it cannot be smaller. */
+.ctrl-time {
+  width: 100%;
+  min-width: 0;
+  min-height: 32px;
+  padding: 0 3px;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  color: var(--text);
+  background: var(--raised-2);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-sm);
+}
+
+.ctrl-time::placeholder {
+  color: var(--text-dim);
+}
+
+.ctrl-time:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.ctrl-mid {
+  flex: 0 0 auto;
+  min-width: 50px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  padding: 0 2px;
+}
+
+.ctrl-now {
+  font-family: var(--font-sans);
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.ctrl-len {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-dim);
+  white-space: nowrap;
 }
 
 /* ── Duration presets: one segmented control ─────────────────────────── */
