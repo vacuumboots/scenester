@@ -40,6 +40,8 @@ function _mobCacheDom() {
   _mobEls.timeDur = document.getElementById("mob-time-dur");
   _mobEls.inputStart = document.getElementById("mob-input-start");
   _mobEls.inputEnd = document.getElementById("mob-input-end");
+  _mobEls.nudgeStart = document.getElementById("nudge-group-start");
+  _mobEls.nudgeEnd = document.getElementById("nudge-group-end");
   _mobEls.overviewFill = document.getElementById("mob-overview-fill");
   _mobEls.overviewHead = document.getElementById("mob-overview-head");
   _mobEls.btnDownload = document.getElementById("mob-btn-download");
@@ -108,8 +110,6 @@ function initMobileDetail(item) {
   // the viewport and on whether the film strip is open.
   if (typeof watchHeadHeight === "function") watchHeadHeight();
   _mobRender();
-  // v=67+: fine-tune is a collapsed chip in the collapse row — no auto-open
-  // (the old mobile bottom-sheet default fought the collapsed design).
 }
 
 /** Called from app.js goBack()/goHome(). Removes listeners, clears timers. */
@@ -554,7 +554,7 @@ function _mobRender() {
     _mobLast = { start: "", end: "", dur: "", ovL: null, ovW: null,
                  dl: null, dlDisabled: null, preset: -1, loop: null,
                  loopArmed: null, us: null, ue: null, rs: null,
-                 si: null, ei: null };
+                 si: null, ei: null, ns: null, ne: null };
   }
 
   // Range summary: the resulting clip shown once both edges are set.
@@ -590,6 +590,17 @@ function _mobRender() {
   if (_mobEls.timeDur && d !== _mobLast.dur) {
     _mobEls.timeDur.textContent = d;
     _mobLast.dur = d;
+  }
+
+  // A nudge group is dead while its edge is unset: there is nothing to move,
+  // and leaving it live reads as a button that did nothing.
+  if (_mobEls.nudgeStart && _mobLast.ns !== sel.startPinned) {
+    _mobEls.nudgeStart.classList.toggle("is-off", !sel.startPinned);
+    _mobLast.ns = sel.startPinned;
+  }
+  if (_mobEls.nudgeEnd && _mobLast.ne !== sel.endPinned) {
+    _mobEls.nudgeEnd.classList.toggle("is-off", !sel.endPinned);
+    _mobLast.ne = sel.endPinned;
   }
 
   // The control row's editable edge times. Same dirty check as the readouts:
@@ -711,7 +722,6 @@ function _mobRender() {
     if (rowShown === unsetRow.hidden) unsetRow.hidden = !rowShown;
   }
 
-  // v=67: fine-tune is a collapsed chip in the collapse row — no auto-open
   // (the old mobile bottom-sheet default fought the collapsed design).
 
   // Cheap + dirty-checked inside: keeps the "Add current range" button in step

@@ -2232,6 +2232,67 @@ main {
   }
 }
 
+/* ── Nudge row: 1s / 1f for each edge, named ───────────────────────────
+   These were four unlabelled buttons in the footer: −1f and −1s moved the
+   start, +1s and +1f the end, and nothing on screen said so. Two labelled
+   rows instead, and a group dims while its edge is unset. */
+.nudge-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 6px 0 0;
+}
+
+.nudge-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.nudge-group.is-off {
+  opacity: 0.35;
+  pointer-events: none;
+}
+
+.nudge-label {
+  flex: 0 0 34px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+
+.nudge-btn {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 2px;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-dim);
+  background: var(--raised-2);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.nudge-btn:active {
+  color: var(--text);
+  border-color: var(--line);
+}
+
+@media (min-width: 769px) {
+  .nudge-row {
+    max-width: 560px;
+    margin-left: auto;
+    margin-right: auto;
+  }
+}
+
 /* ── Duration presets: one segmented control ─────────────────────────── */
 
 .mob-presets {
@@ -2333,45 +2394,6 @@ main {
   background: var(--panel);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-}
-
-.mob-finetune {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 4px 12px 12px;
-}
-
-/* Rows: label spans the full width, 8 buttons wrap; every button keeps
-   the fat-thumb minimum (>=44px), just wraps instead of squeezing. */
-.mob-ft-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.mob-ft-label {
-  flex-basis: 100%;
-  font-size: 11px;
-  color: var(--text-dim);
-  padding: 4px 2px 0;
-}
-
-.mob-ft-btn {
-  min-height: 44px;
-  min-width: 48px;
-  padding: 0 8px;
-  font-size: 12px;
-  background: #222;
-  color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.mob-ft-btn:active {
-  background: #2c2c2c;
 }
 
 /* ── Lines (transcript) + export options: content inside collapse chips ─ */
@@ -2698,10 +2720,6 @@ main {
     min-height: 36px;
     font-size: 12px;
   }
-  .mob-ft-btn {
-    min-height: 36px;
-    font-size: 12px;
-  }
   .seg-btn {
     min-height: 34px;
     padding: 0 10px;
@@ -2831,17 +2849,6 @@ main {
   .mob-skip-btn {
     min-width: 46px;
     min-height: 42px;
-  }
-
-  /* Fine-tune: START | END side by side; compact precision buttons */
-  .mob-finetune {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 8px 24px;
-  }
-  .mob-ft-btn {
-    min-height: 34px;
-    min-width: 52px;
   }
 
   /* Mark row: all four controls in one line at a comfortable width */
@@ -3635,27 +3642,6 @@ main {
   display: flex;
   align-items: center;
   gap: 6px;
-}
-
-.bar-nudge {
-  flex: 1 1 0;
-  min-width: 0;
-  min-height: 44px;
-  padding: 0 4px;
-  font-family: var(--font-sans);
-  font-size: 13px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  color: var(--text);
-  background: var(--raised-2);
-  border: 1px solid var(--line-soft);
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.bar-nudge:active {
-  border-color: var(--line);
 }
 
 .editor-bar .mob-loop-btn {

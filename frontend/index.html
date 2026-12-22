@@ -13,7 +13,7 @@
   <link rel="apple-touch-icon" href="static/trans.png">
   <link rel="manifest" href="manifest.json">
   <title>Scenester</title>
-  <link rel="stylesheet" href="static/style.css?v=123">
+  <link rel="stylesheet" href="static/style.css?v=124">
 </head>
 <body>
 
@@ -285,6 +285,26 @@
       <button class="mob-unset-btn" id="mob-btn-unset-end" type="button"
               onclick="mobUnsetEnd()" style="display:none">Unset End</button>
     </div>
+
+    <!-- NUDGE ROW: the footer's four unlabelled 1s/1f buttons, which moved an
+         edge you could not tell from the label. Here the two edges are named,
+         and a group is dimmed while its edge is unset (nothing to nudge). -->
+    <div class="nudge-row" id="nudge-row">
+      <div class="nudge-group" id="nudge-group-start">
+        <span class="nudge-label">Start</span>
+        <button class="nudge-btn" type="button" onclick="mobNudgeStart(-1)" aria-label="Start back one second">−1s</button>
+        <button class="nudge-btn" type="button" onclick="mobNudgeStart(-0.04)" aria-label="Start back one frame">−1f</button>
+        <button class="nudge-btn" type="button" onclick="mobNudgeStart(0.04)" aria-label="Start forward one frame">+1f</button>
+        <button class="nudge-btn" type="button" onclick="mobNudgeStart(1)" aria-label="Start forward one second">+1s</button>
+      </div>
+      <div class="nudge-group" id="nudge-group-end">
+        <span class="nudge-label">End</span>
+        <button class="nudge-btn" type="button" onclick="mobNudgeEnd(-1)" aria-label="End back one second">−1s</button>
+        <button class="nudge-btn" type="button" onclick="mobNudgeEnd(-0.04)" aria-label="End back one frame">−1f</button>
+        <button class="nudge-btn" type="button" onclick="mobNudgeEnd(0.04)" aria-label="End forward one frame">+1f</button>
+        <button class="nudge-btn" type="button" onclick="mobNudgeEnd(1)" aria-label="End forward one second">+1s</button>
+      </div>
+    </div>
     </div>
 
     <!-- Panels, one visible at a time. A tab switch is visibility only: it never
@@ -435,46 +455,6 @@
         <span>Film strip</span>
       </button>
     </div>
-    <!-- Settings that are not content: still disclosures, now compact chips
-         under the panel instead of a stack above it. -->
-    <div class="collapse-row">
-      <!-- Fine tune: frame-precise nudge rows -->
-      <details class="fine-tune" id="fine-tune">
-        <summary>✂ Fine tune</summary>
-        <div class="collapse-body">
-          <div class="mob-finetune">
-            <div class="mob-ft-row">
-              <span class="mob-ft-label">Start</span>
-              <button class="mob-ft-btn" onclick="mobNudgeStart(-30)">−30s</button>
-              <button class="mob-ft-btn" onclick="mobNudgeStart(-10)">−10s</button>
-              <button class="mob-ft-btn" onclick="mobNudgeStart(-5)">−5s</button>
-              <button class="mob-ft-btn" onclick="mobNudgeStart(-1)">−1s</button>
-              <button class="mob-ft-btn" onclick="mobNudgeStart(-0.04)">−1f</button>
-              <button class="mob-ft-btn" onclick="mobNudgeStart(0.04)">+1f</button>
-              <button class="mob-ft-btn" onclick="mobNudgeStart(1)">+1s</button>
-              <button class="mob-ft-btn" onclick="mobNudgeStart(5)">+5s</button>
-              <button class="mob-ft-btn" onclick="mobNudgeStart(10)">+10s</button>
-              <button class="mob-ft-btn" onclick="mobNudgeStart(30)">+30s</button>
-            </div>
-            <div class="mob-ft-row">
-              <span class="mob-ft-label">End</span>
-              <button class="mob-ft-btn" onclick="mobNudgeEnd(-30)">−30s</button>
-              <button class="mob-ft-btn" onclick="mobNudgeEnd(-10)">−10s</button>
-              <button class="mob-ft-btn" onclick="mobNudgeEnd(-5)">−5s</button>
-              <button class="mob-ft-btn" onclick="mobNudgeEnd(-1)">−1s</button>
-              <button class="mob-ft-btn" onclick="mobNudgeEnd(-0.04)">−1f</button>
-              <button class="mob-ft-btn" onclick="mobNudgeEnd(0.04)">+1f</button>
-              <button class="mob-ft-btn" onclick="mobNudgeEnd(1)">+1s</button>
-              <button class="mob-ft-btn" onclick="mobNudgeEnd(5)">+5s</button>
-              <button class="mob-ft-btn" onclick="mobNudgeEnd(10)">+10s</button>
-              <button class="mob-ft-btn" onclick="mobNudgeEnd(30)">+30s</button>
-            </div>
-          </div>
-        </div>
-      </details>
-
-    </div>
-
     <!-- Progress + status (IDs stable — downloadClip mirroring relies on them) -->
     <div class="clip-progress" id="mob-clip-progress" style="display:none">
       <div class="progress-bar"><div class="progress-fill" id="mob-clip-progress-fill"></div></div>
@@ -501,10 +481,6 @@
         </button>
       </div>
       <div class="bar-trim">
-        <button class="bar-nudge" type="button" onclick="mobNudgeStart(-0.04)" aria-label="In point back one frame">−1f</button>
-        <button class="bar-nudge" type="button" onclick="mobNudgeStart(-1)" aria-label="In point back one second">−1s</button>
-        <button class="bar-nudge" type="button" onclick="mobNudgeEnd(1)" aria-label="Out point forward one second">+1s</button>
-        <button class="bar-nudge" type="button" onclick="mobNudgeEnd(0.04)" aria-label="Out point forward one frame">+1f</button>
         <button class="mob-loop-btn" id="mob-btn-loop" type="button" onclick="mobLoop()">Loop</button>
       </div>
       <button class="bar-export" id="mob-btn-download" type="button" onclick="mobDownload()" disabled>Set a clip range</button>
@@ -555,7 +531,7 @@
 </div>
 
 <script src="static/app.js?v=116"></script>
-<script src="static/mobile.js?v=92"></script>
+<script src="static/mobile.js?v=93"></script>
 <script>
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("sw.js");
