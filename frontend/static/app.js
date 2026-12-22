@@ -933,6 +933,11 @@ function showDetailView() {
   setPanelAvailable(_staleBeats, false);
   var _staleBeatList = document.getElementById("mob-beats-list");
   if (_staleBeatList) _staleBeatList.innerHTML = "";
+  // Both content tabs are unavailable for a moment while the new film's beats
+  // and lines load, and Settings is the one panel that never goes away — so
+  // hiding the stale ones above left the editor on Settings. Every film opens
+  // on Beats; setPanelAvailable re-applies it when the beats land.
+  _editorTab = "beats";
   if (!item) return;
 
   // Remember where the gallery was. Swapping views clamps #main's scrollTop to
@@ -2008,7 +2013,11 @@ function setPanelAvailable(panel, on) {
     btn.disabled = !on;
   }
   if (!on && _editorTab === panel.dataset.tab) {
-    var other = document.querySelector(".tab-panel:not(.tab-off)");
+    // Never fall through to Settings by preference: it is always available, so
+    // a plain "first available panel" query lands there whenever beats and
+    // lines are both briefly off. A content tab first, Settings only if alone.
+    var other = document.querySelector('.tab-panel:not(.tab-off):not([data-tab="settings"])') ||
+                document.querySelector(".tab-panel:not(.tab-off)");
     if (other) setEditorTab(other.dataset.tab);
   }
   // A panel that just became available may be the one the user is on: the
@@ -2470,7 +2479,14 @@ function fetchBeats(mediaId) {
     .then(function(r) { return r.ok ? r.json() : null; })
     .then(function(data) {
       // Ignore a slow answer for a film the user has already left.
-      if (!data || _beatsMediaId !== mediaId) return;
+      if (_beatsMediaId !== mediaId) return;
+      if (!data) {
+        setPanelAvailable(panel, true);
+        _beatState("Could not read the beat index. Reopen the film to try again.",
+                   "Could not read the beat index.");
+        _beatShowBuild(true);
+        return;
+      }
       setPanelAvailable(panel, true);
       if (data.status === "ready") {
         _beats = data.beats || [];
@@ -2499,8 +2515,13 @@ function fetchBeats(mediaId) {
       }
     })
     .catch(function() {
-      // Nothing useful to say and nothing lost: the rest of the editor works.
-      setPanelAvailable(panel, false);
+      // A failed read is not "this film has no beats". Hiding the tab left a
+      // film with Settings as the only tab and no way back: keep the tab, say
+      // what happened, and let the next open retry.
+      setPanelAvailable(panel, true);
+      _beatState("Could not read the beat index. Reopen the film to try again.",
+                 "Could not read the beat index.");
+      _beatShowBuild(true);
     });
 }
 

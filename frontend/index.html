@@ -13,7 +13,7 @@
   <link rel="apple-touch-icon" href="static/trans.png">
   <link rel="manifest" href="manifest.json">
   <title>Scenester</title>
-  <link rel="stylesheet" href="static/style.css?v=120">
+  <link rel="stylesheet" href="static/style.css?v=121">
 </head>
 <body>
 
@@ -352,19 +352,21 @@
           </div>
         </div>
 
-        <div class="set-group">
-          <div class="set-label">Video ratio</div>
-          <label class="mob-option">
-            <input type="checkbox" id="mob-chk-vertical" onchange="toggleVertical()">
-            Vertical 9:16
-          </label>
-        </div>
+        <div class="set-row">
+          <div class="set-group">
+            <div class="set-label">Video ratio</div>
+            <label class="mob-option">
+              <input type="checkbox" id="mob-chk-vertical" onchange="toggleVertical()">
+              Vertical 9:16
+            </label>
+          </div>
 
-        <div class="set-group">
-          <div class="set-label">Output format</div>
-          <div class="seg mob-format" role="group" aria-label="Clip format">
-            <button type="button" class="mob-format-btn seg-btn active" data-format="mp4" onclick="setFormat('mp4')">MP4</button>
-            <button type="button" class="mob-format-btn seg-btn" data-format="gif" onclick="setFormat('gif')">GIF</button>
+          <div class="set-group">
+            <div class="set-label">Output format</div>
+            <div class="seg mob-format" role="group" aria-label="Clip format">
+              <button type="button" class="mob-format-btn seg-btn active" data-format="mp4" onclick="setFormat('mp4')">MP4</button>
+              <button type="button" class="mob-format-btn seg-btn" data-format="gif" onclick="setFormat('gif')">GIF</button>
+            </div>
           </div>
         </div>
       </div>
@@ -542,7 +544,7 @@
   </div>
 </div>
 
-<script src="static/app.js?v=114"></script>
+<script src="static/app.js?v=115"></script>
 <script src="static/mobile.js?v=90"></script>
 <script>
   if ("serviceWorker" in navigator) {
