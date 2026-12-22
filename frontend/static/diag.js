@@ -20,6 +20,7 @@
 (function () {
   "use strict";
 
+  var WANTED = ["pointerdown", "click", "touchstart", "touchend", "keydown", "input", "focus"];
   var MAX_EVENTS = 8;
   var MAX_LONGTASKS = 12;
   var events = [];
@@ -60,6 +61,9 @@
   try {
     new PerformanceObserver(function (list) {
       list.getEntries().forEach(function (e) {
+        // Hover churn from the poster grid would fill the list: keep the
+        // events a tap actually produces.
+        if (WANTED.indexOf(e.name) === -1) return;
         events.push({
           name: e.name,
           start: e.startTime,
