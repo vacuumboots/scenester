@@ -99,6 +99,29 @@
     }).observe({ type: "longtask", buffered: true });
   } catch (err) { /* longtask unavailable */ }
 
+  // Long animation frames decompose a long task into script, render and
+  // style+layout, which is exactly the split we are missing.
+  var loaf = [];
+  try {
+    new PerformanceObserver(function (list) {
+      list.getEntries().forEach(function (e) {
+        var scripts = [];
+        (e.scripts || []).forEach(function (sc) {
+          scripts.push((sc.name || sc.invoker || "?") +
+            (sc.sourceFunctionName ? ":" + sc.sourceFunctionName : "") +
+            " " + ms(sc.duration) + "ms" +
+            (sc.forcedStyleAndLayoutDuration ? " (forced layout " + ms(sc.forcedStyleAndLayoutDuration) + "ms)" : ""));
+        });
+        loaf.push({
+          start: e.startTime, dur: e.duration, renderStart: e.renderStart,
+          styleStart: e.styleAndLayoutStart, blocking: e.blockingDuration, scripts: scripts
+        });
+        if (loaf.length > 6) loaf.shift();
+        schedule();
+      });
+    }).observe({ type: "long-animation-frame", buffered: true });
+  } catch (err) { /* long-animation-frame unavailable */ }
+
   // Which control was hit.
   ["pointerdown", "click", "focus"].forEach(function (kind) {
     document.addEventListener(kind, function (ev) {
@@ -288,7 +311,7 @@
   // ── Report ───────────────────────────────────────────────────────────
   function report() {
     var lines = [];
-    lines.push("TAP DIAG 5" + (NOROWS ? " [norows]" : "") + " — wait ~20s, then Copy report");
+    lines.push("TAP DIAG 6" + (NOROWS ? " [norows]" : "") + " — wait ~20s, then Copy report");
     lines.push("page: " + stats.cards + " cards, " + stats.elements + " elements, main " +
       stats.main + "px, dpr " + (window.devicePixelRatio || 1).toFixed(2) +
       ", cores " + (navigator.hardwareConcurrency || "?") + ", now " + ms(performance.now()) + "ms");
@@ -330,6 +353,18 @@
     lines.push("BISECT (synthetic, run once after load)");
     if (!bisect.length) lines.push("  (not run yet)");
     for (var b = 0; b < bisect.length; b++) lines.push("  " + bisect[b]);
+    lines.push("");
+    lines.push("LOAF (long animation frames: start | total | script | render [style+layout])");
+    if (!loaf.length) lines.push("  (none)");
+    for (var L = loaf.length - 1; L >= 0; L--) {
+      var e2 = loaf[L];
+      var sy = Math.max(0, e2.renderStart - e2.start);
+      var rd = Math.max(0, e2.dur - sy);
+      var sl = e2.styleStart ? Math.max(0, e2.dur - (e2.styleStart - e2.start)) : 0;
+      lines.push("  @" + ms(e2.start) + " | " + ms(e2.dur) + "ms | script " + ms(sy) +
+        "ms | render " + ms(rd) + "ms (style+layout " + ms(sl) + "ms)");
+      for (var q2 = 0; q2 < e2.scripts.length; q2++) lines.push("      " + e2.scripts[q2]);
+    }
     lines.push("");
     lines.push("REPAINT (synthetic, after BISECT)");
     if (!repaint.length) lines.push("  (not run yet)");
