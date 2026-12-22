@@ -113,8 +113,11 @@
     return function () {
       var t0 = performance.now();
       fn();
-      // Force style + layout so the cost lands inside the measurement.
-      var h = document.documentElement.offsetHeight;
+      // Force style + layout so the cost lands inside the measurement. The
+      // grid lives in #main (its own scroller), so read THAT scroller's height
+      // — the document height is just the viewport and forces nothing.
+      var main = document.getElementById("main");
+      var h = main ? main.scrollHeight : document.documentElement.offsetHeight;
       var lay = performance.now() - t0;
       requestAnimationFrame(function () {
         var frame = performance.now() - t0;
@@ -195,7 +198,7 @@
       ", card content-visibility: " + (function () {
         var c = document.querySelector("#library-grid .card");
         return c ? getComputedStyle(c).contentVisibility : "no card";
-      })() + ", doc " + document.documentElement.scrollHeight + "px");
+      })() + ", main scroller " + ((document.getElementById("main") || {}).scrollHeight || 0) + "px");
     if (!probes.length) lines.push("  (not run yet)");
     for (var m = 0; m < probes.length; m++) lines.push("  " + probes[m]);
     return lines.join("\n");
