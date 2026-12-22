@@ -1161,11 +1161,6 @@ main {
 }
 
 /* Timeline bar — the film-strip toggle, full width of the player */
-.timeline-bar {
-  padding: 7px 0;
-  background: #0d0d0d;
-  border-top: 1px solid var(--border);
-}
 
 .film-strip-chip {
   width: 100%;
@@ -2244,6 +2239,33 @@ main {
   white-space: nowrap;
 }
 
+/* Fine tune disclosure: a 44px chevron under the frame time and clip length.
+   It fits in the row's existing 80px height, so the row does not grow for it,
+   and the nudge rows it reveals cost nothing while collapsed. */
+.ctrl-fine {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  font-size: 14px;
+  line-height: 1;
+  color: var(--text-dim);
+  background: none;
+  border: 0;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.ctrl-fine:active {
+  color: var(--text);
+  background: var(--raised-2);
+}
+
+.ctrl-fine[aria-expanded="true"] {
+  color: var(--text);
+  transform: rotate(180deg);
+}
+
 /* Desktop: the row is wide, and two 480px Set buttons read as primary actions
    rather than a control pair. Cap the cells and centre the row. */
 @media (min-width: 769px) {
@@ -2264,6 +2286,11 @@ main {
   flex-direction: column;
   gap: 4px;
   margin: 6px 0 0;
+}
+
+/* display:flex above would otherwise beat the hidden attribute. */
+.nudge-row[hidden] {
+  display: none;
 }
 
 .nudge-group {
@@ -2697,16 +2724,6 @@ main {
     height: min(74dvh, calc((100vw - 32px) * 9 / 16));
   }
 
-  .timeline-bar {
-    padding: 0;
-    /* The one film motif in the app lives here, where the strip navigator is,
-       and the sprocket holes are cut out of the surface rather than painted
-       black on black. */
-    background:
-      radial-gradient(circle at 7px 7px, var(--ground) 0 3px, transparent 3.5px) 0 0 / 22px 14px repeat-x,
-      linear-gradient(180deg, var(--raised), var(--ground));
-    border-top-color: var(--line);
-  }
 
   .film-strip-chip {
     min-height: 44px;
@@ -3347,6 +3364,17 @@ main {
   gap: 4px;
   margin: 14px 0 0;
   border-bottom: 1px solid var(--line-soft);
+}
+
+/* The film strip switch lives at the end of the tab row. The tabs flex to fill
+   and the chip keeps its natural width, centred on the row's baseline. */
+.editor-tabs .film-strip-chip {
+  flex: 0 0 auto;
+  width: auto;
+  align-self: center;
+  min-height: 44px;
+  margin-bottom: 4px;
+  padding: 0 10px;
 }
 
 .editor-tab {

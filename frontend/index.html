@@ -13,7 +13,7 @@
   <link rel="apple-touch-icon" href="static/trans.png">
   <link rel="manifest" href="manifest.json">
   <title>Scenester</title>
-  <link rel="stylesheet" href="static/style.css?v=126">
+  <link rel="stylesheet" href="static/style.css?v=127">
 </head>
 <body>
 
@@ -226,6 +226,14 @@
         <button class="editor-tab" id="tab-lines" type="button" role="tab"
                 data-tab="lines" aria-selected="false" aria-controls="mob-lines"
                 onclick="setEditorTab('lines')">Lines</button>
+        <!-- The film strip switch sits in the tab row's spare width: it was a
+             full-width bar of its own above the tabs, which cost 30px of the
+             pinned head for one chip. -->
+        <button class="film-strip-chip" id="btn-film-strip" type="button"
+                aria-expanded="false" aria-controls="frame-strip" onclick="toggleFilmStrip()">
+          <span class="film-strip-icon" aria-hidden="true"></span>
+          <span>Film strip</span>
+        </button>
       </div>
 
     </div>
@@ -260,6 +268,13 @@
       <div class="ctrl-mid">
         <span class="ctrl-now" id="frame-time-value">0:00</span>
         <span class="ctrl-len" id="mob-time-dur">free</span>
+        <!-- Fine tune disclosure. The 1s / 1f nudge rows sit directly under
+             this cell and stay collapsed: most clips are cut from a beat or a
+             line, and a frame nudge is the rare case, not the default view. -->
+        <button class="ctrl-fine" id="btn-fine-toggle" type="button"
+                aria-expanded="false" aria-controls="nudge-row" onclick="toggleFineTune()"
+                aria-label="Fine tune: 1 second and 1 frame nudges"
+                title="Fine tune (1s / 1f)">▾</button>
       </div>
 
       <div class="ctrl-cell">
@@ -289,7 +304,7 @@
     <!-- NUDGE ROW: the footer's four unlabelled 1s/1f buttons, which moved an
          edge you could not tell from the label. Here the two edges are named,
          and a group is dimmed while its edge is unset (nothing to nudge). -->
-    <div class="nudge-row" id="nudge-row">
+    <div class="nudge-row" id="nudge-row" hidden>
       <div class="nudge-group" id="nudge-group-start">
         <span class="nudge-label">Start</span>
         <button class="nudge-btn" type="button" onclick="mobNudgeStart(-1)" aria-label="Start back one second">−1s</button>
@@ -352,15 +367,6 @@
     </section>
 
 
-    <!-- Film strip lives in the pinned player under the ribbon now; this is
-         only the switch for it, and the switch is a setting, so it scrolls. -->
-    <div class="timeline-bar">
-      <button class="film-strip-chip" id="btn-film-strip" type="button"
-              aria-expanded="false" aria-controls="frame-strip" onclick="toggleFilmStrip()">
-        <span class="film-strip-icon" aria-hidden="true"></span>
-        <span>Film strip</span>
-      </button>
-    </div>
     <!-- Progress + status (IDs stable — downloadClip mirroring relies on them) -->
     <div class="clip-progress" id="mob-clip-progress" style="display:none">
       <div class="progress-bar"><div class="progress-fill" id="mob-clip-progress-fill"></div></div>
@@ -506,7 +512,7 @@
 </div>
 
 <script src="static/app.js?v=118"></script>
-<script src="static/mobile.js?v=96"></script>
+<script src="static/mobile.js?v=97"></script>
 <script>
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("sw.js");

@@ -522,6 +522,17 @@ function mobLoop() {
   _mobRender();
 }
 
+/** Show or hide the 1s / 1f nudge rows (the button under the two readouts).
+ *  Collapsed by default: a beat or a line already lands on the edges, and the
+ *  nudges cost two rows of the pinned head while they are open. */
+function toggleFineTune() {
+  var row = document.getElementById("nudge-row");
+  var btn = document.getElementById("btn-fine-toggle");
+  if (!row) return;
+  row.hidden = !row.hidden;
+  if (btn) btn.setAttribute("aria-expanded", row.hidden ? "false" : "true");
+}
+
 function mobDownload() {
   _mobShowProgress();
   downloadClip(); // app.js writes progress directly to #mob-clip-progress*
