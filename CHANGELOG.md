@@ -1,5 +1,25 @@
 # Scenester Changelog
 
+## 2026-12-21 · v2.6.1: the gallery fills in slices
+
+Tapping Search or the filter button in the header could take three to five
+seconds to do anything the first time on a phone. The cause was not the header:
+the grid was built with one `innerHTML` call for all 2,119 cards — about 12,000
+elements — which kept the main thread busy long enough that a tap arriving
+during the build simply queued behind it. A throttled-CPU run reproduced it
+(20x: tap at 900ms answered 1.5s later, long tasks of 620ms and 1.27s at load).
+
+- **The grid is appended in time-boxed slices.** `_fillGrid` renders cards for
+  up to 8ms (hard cap 120 cards) and then yields a frame, so a tap is answered
+  in a frame instead of after the whole grid exists. On a slow device at least
+  one card goes in per slice, so it always makes progress.
+- **A newer render supersedes the one in flight.** Typing, a sort change or a
+  beat-filter change bumps `_gridRenderToken`; slices holding an old token stop,
+  so a query entered mid-fill never gets cards from the previous set appended
+  underneath it.
+- **Beat badges are painted once the last slice lands** (it rescans every card);
+  counts and the chip row are still updated synchronously, as before.
+
 ## 2026-12-21 · v2.6.0: the editor rework
 
 The clip editor was rebuilt top-down against the parts that had grown wrong: the

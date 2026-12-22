@@ -575,6 +575,9 @@ function _setCount(n) {
 
 function renderLibrary(filterText) {
   filterText = filterText || "";
+  // This call owns the grid from here: anything a previous call is still
+  // filling (see _fillGrid) sees the new token and stops.
+  _gridRenderToken++;
   var query = filterText.toLowerCase().trim();
   var sorted = sortItems(state.items, currentSort);
   var filtered = query
@@ -628,10 +631,45 @@ function renderLibrary(filterText) {
   }
 
   if (dom.emptyState) dom.emptyState.style.display = "none";
-  if (dom.libraryGrid) dom.libraryGrid.innerHTML = filtered.map(renderCard).join("");
-  // Cards are rebuilt wholesale, so their beat marks have to be re-applied.
-  paintBeatBadges();
   _renderChips();
+  _fillGrid(filtered);
+}
+
+// ── Library grid: filled in slices ──────────────────────────────────────
+// 2,119 cards is ~12,000 elements. One innerHTML call for the lot blocked the
+// main thread for ~0.5s on a laptop and seconds on a phone, and a tap on
+// Search or the filter button that arrived during the fill had to wait for it,
+// which read as the header taking 3-5s to respond. The grid is appended in
+// time-boxed slices instead, so the browser gets a frame between them. A newer
+// render (typing, a sort or beat-filter change) supersedes the one in flight
+// through _gridRenderToken. Badges are painted once the last slice lands —
+// they are decoration, and paintBeatBadges rescans every card.
+var _gridRenderToken = 0;
+var _GRID_SLICE_MS = 8;     // budget per slice before yielding a frame
+var _GRID_SLICE_MAX = 120;  // hard cap per slice, for slow devices
+
+function _fillGrid(items) {
+  var grid = dom.libraryGrid;
+  if (!grid) return;
+  var token = _gridRenderToken;
+  grid.innerHTML = "";
+  var next = 0;
+  function slice() {
+    if (token !== _gridRenderToken) return;
+    var t0 = performance.now();
+    var html = "";
+    var n = 0;
+    // At least one card per slice, so a slow device still makes progress.
+    while (next < items.length && n < _GRID_SLICE_MAX &&
+           (n === 0 || performance.now() - t0 < _GRID_SLICE_MS)) {
+      html += renderCard(items[next++]);
+      n++;
+    }
+    if (html) grid.insertAdjacentHTML("beforeend", html);
+    if (next < items.length) requestAnimationFrame(slice);
+    else paintBeatBadges();
+  }
+  slice();
 }
 
 // A title can arrive as "(1987) The Sleeping Flower - https://archive.org/…".
