@@ -293,8 +293,11 @@
     if (!document.body) { setTimeout(mount, 50); return; }
     if (NOROWS) {
       // Same page, small DOM: the first-focus cost with and without the grid.
-      var g = document.getElementById("library-grid");
-      if (g) g.style.display = "none";
+      // A stylesheet rule, because the app itself resets style.display = ""
+      // in a couple of places while it loads.
+      var st = document.createElement("style");
+      st.textContent = "#library-grid{display:none!important}";
+      document.head.appendChild(st);
     }
     document.body.appendChild(el);
     readStats();
