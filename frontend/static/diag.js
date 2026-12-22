@@ -118,9 +118,16 @@
       var lay = performance.now() - t0;
       requestAnimationFrame(function () {
         var frame = performance.now() - t0;
-        probes.push(label + ": layout " + ms(lay) + "ms, to frame " + ms(frame) + "ms (doc " + h + "px)");
-        render();
-        runNext();
+        // A task queued inside the frame callback runs after the frame's
+        // style/layout/paint recording is done, so this is the closest a page
+        // can get to "the frame was produced".
+        setTimeout(function () {
+          var done = performance.now() - t0;
+          probes.push(label + ": layout " + ms(lay) + "ms, frame " + ms(frame) +
+            "ms, frame done " + ms(done) + "ms");
+          render();
+          runNext();
+        }, 0);
       });
     };
   }
