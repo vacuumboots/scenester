@@ -259,6 +259,7 @@
     var total = (window.state && state.items && state.items.length) || 0;
     var grid = document.getElementById("library-grid");
     if (!grid || (total && grid.children.length < total)) { setTimeout(startRepaint, 250); return; }
+    grid.style.display = "";   // BISECT leaves the grid hidden; put it back
     rSteps = [
       rTimed("R1 paint all cards (poster background)", function () {
         styleSheet("#library-grid .card-poster{background:#010203}");
