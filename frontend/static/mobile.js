@@ -652,10 +652,6 @@ function _mobRender() {
       // A populated cut is exportable on its own, whatever the current marks.
       dlDisabled = false;
       dlLabel = "Make cut (" + cutN + ")";
-      var cparts = [];
-      if (_captionsEnabled) cparts.push("captions");
-      if (_verticalEnabled) cparts.push("vertical");
-      if (cparts.length) dlLabel = "Make cut (" + cutN + ", " + cparts.join(" + ") + ")";
     } else if (dur < minClip || !_mobStartSet || !_mobEndSet) {
       dlDisabled = true;
       // Same words as the live button: the disabled colour is what says there
@@ -663,13 +659,11 @@ function _mobRender() {
       // on a bar that exists to be short.
       dlLabel = "Set clip";
     } else {
+      // No "(captions + vertical)" suffix any more: the footer pills beside
+      // this button are lit for exactly that state, so repeating it here only
+      // stole width from the label.
       dlDisabled = false;
       dlLabel = "Set clip";
-      var parts = [];
-      if (_captionsEnabled) parts.push("captions");
-      if (_verticalEnabled) parts.push("vertical");
-      if (_clipFormat === "gif") parts.push("gif");
-      if (parts.length) dlLabel = "Set clip (" + parts.join(" + ") + ")";
     }
     if (dlDisabled !== _mobLast.dlDisabled) {
       _mobEls.btnDownload.disabled = dlDisabled;

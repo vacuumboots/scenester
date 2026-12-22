@@ -2323,102 +2323,6 @@ main {
   justify-content: center;
 }
 
-/* ── Collapsed control row: fine tune · duration · export · lines ───── */
-
-.collapse-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: 4px 0 12px;
-}
-
-/* Chips sit 2×2 on phones, one row on desktop. The open body expands
-   in-flow on mobile; on desktop it drops down as an overlay panel. */
-.collapse-row > details {
-  flex: 1 1 calc(50% - 4px);
-  min-width: 0;
-}
-
-.collapse-row > details[open] {
-  flex-basis: 100%;
-}
-
-.collapse-row summary {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-height: 44px;
-  padding: 8px 10px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-dim);
-  background: var(--raised-2);
-  border: 1px solid var(--line-soft);
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  list-style: none;
-  -webkit-tap-highlight-color: transparent;
-  user-select: none;
-  transition: border-color 0.15s, color 0.15s;
-}
-
-.collapse-row summary::-webkit-details-marker {
-  display: none;
-}
-
-/* CSS caret instead of the "▾" glyph, so it matches the Customize disclosure
-   and does not depend on a font having the character. */
-.collapse-row summary::after {
-  content: "";
-  margin-left: auto;
-  width: 7px;
-  height: 7px;
-  border-right: 1.5px solid currentColor;
-  border-bottom: 1.5px solid currentColor;
-  transform: rotate(45deg) translateY(-2px);
-  transition: transform 0.15s;
-}
-
-.collapse-row details[open] summary::after {
-  transform: rotate(225deg) translateY(-2px);
-}
-
-.collapse-row summary:hover,
-.collapse-row details[open] summary {
-  color: var(--text);
-  border-color: var(--line);
-}
-
-/* The export summary is a sentence, not a label, so it reads from the left with
-   the caret at the far right. */
-#mob-options > summary {
-  justify-content: flex-start;
-}
-
-/* Wraps rather than truncates. A summary that reads "Captions, bottom, ..." is
-   exactly as uninformative as the sheet it replaced, so this row is allowed two
-   lines instead of an ellipsis. */
-.opt-summary {
-  font-weight: 500;
-  color: var(--text-dim);
-  line-height: 1.35;
-  white-space: normal;
-  padding: 2px 0;
-}
-
-#mob-options[open] > summary .opt-summary {
-  color: var(--text);
-}
-
-.collapse-body {
-  margin-top: 4px;
-  padding: 12px 14px;
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-}
-
 /* ── Lines (transcript) + export options: content inside collapse chips ─ */
 
 .mob-lines-list {
@@ -2515,26 +2419,6 @@ main {
   color: var(--text-dim);
   text-align: center;
   font-size: 13px;
-}
-
-/* ── Export options ──────────────────────────────────────────────────── */
-
-.mob-option {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 40px;
-  padding: 0 14px;
-  font-size: 13px;
-  color: var(--text);
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.mob-option input[type="checkbox"] {
-  width: 18px;
-  height: 18px;
-  accent-color: var(--accent);
 }
 
 /* ── Caption presets (position / size / colour / style) ─────────────────
@@ -3500,24 +3384,13 @@ main {
   display: none;
 }
 
-/* ── Settings tab ──────────────────────────────────────────────────────
-   Compact by design: this is a list of choices, not content, and every 20px it
-   saves is a beat row visible below the fold. The uppercase label is the whole
-   separator — no dividers, no accordion, 44px targets kept.
-   Two groups sit side by side in .set-row (ratio + format) because both are
-   one control tall and would otherwise cost two rows of height. */
+/* ── Clip options sheet ────────────────────────────────────────────────
+   Caption style, clip duration, beat index. Compact by design: a list of
+   choices, not content, and every 20px it saves is a beat row visible below
+   the fold. The uppercase label is the whole separator — no dividers, no
+   accordion, 44px targets kept. */
 .set-group {
   padding: 5px 0;
-}
-
-.set-row {
-  display: flex;
-  gap: 10px;
-}
-
-.set-row > .set-group {
-  flex: 1 1 0;
-  min-width: 0;
 }
 
 .set-label {
@@ -3551,10 +3424,6 @@ main {
   padding: 0 0 4px;
 }
 
-.set-group .mob-format {
-  width: 100%;
-}
-
 /* Six duration chips on one line instead of wrapping to two */
 .set-group .mob-presets {
   flex-wrap: nowrap;
@@ -3567,20 +3436,18 @@ main {
   padding: 0 2px;
 }
 
-/* One chip left in the collapse row while the rest of the rework lands: the
-   half-width slot it shared with a sibling would leave it dangling. */
-.collapse-row > details:only-child {
-  flex-basis: 100%;
-}
-
 /* Bottom bar. Sticky, not fixed: it belongs to the editor, so leaving the
    editor takes it away, and it never covers the library. */
+/* One row: the three option pills, the ⋯ sheet button, then Set clip takes
+   whatever is left. The pills are states you change mid-trim (captions, 9:16,
+   MP4/GIF) — each is lit when it is doing something, so the export button no
+   longer has to spell them out. */
 .editor-bar {
   position: sticky;
   bottom: 0;
   z-index: 30;
   display: flex;
-  flex-direction: column;
+  align-items: stretch;
   gap: 6px;
   margin: 10px -16px -24px;
   padding: 6px 16px 8px;
@@ -3588,10 +3455,47 @@ main {
   border-top: 1px solid var(--line);
 }
 
+.opt-pill {
+  flex: 0 0 auto;
+  min-width: 46px;
+  min-height: 48px;
+  padding: 0 10px;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-dim);
+  background: var(--raised-2);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.opt-pill:active {
+  color: var(--text);
+  border-color: var(--line);
+}
+
+/* Lit = this option will be applied. Same gold as an armed Loop, because it is
+   the same kind of fact: something is switched on for the next export. */
+.opt-pill.on {
+  color: #111;
+  background: var(--gold);
+  border-color: var(--gold);
+}
+
+.opt-pill.opt-more {
+  font-size: 16px;
+  padding: 0 12px;
+}
+
 .editor-bar .mob-download-btn,
 .bar-export {
-  width: 100%;
+  flex: 1 1 auto;
+  min-width: 0;
   min-height: 48px;
+  padding: 0 10px;
   font-family: var(--font-sans);
   font-size: 15px;
   font-weight: 600;

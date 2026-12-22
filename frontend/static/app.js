@@ -934,9 +934,9 @@ function showDetailView() {
   var _staleBeatList = document.getElementById("mob-beats-list");
   if (_staleBeatList) _staleBeatList.innerHTML = "";
   // Both content tabs are unavailable for a moment while the new film's beats
-  // and lines load, and Settings is the one panel that never goes away — so
-  // hiding the stale ones above left the editor on Settings. Every film opens
-  // on Beats; setPanelAvailable re-applies it when the beats land.
+  // and lines load, so hiding the stale ones above could leave no panel
+  // showing. Every film opens on Beats; setPanelAvailable re-applies it when
+  // the beats land.
   _editorTab = "beats";
   if (!item) return;
 
@@ -1558,8 +1558,6 @@ function updateStripPosition() {
   }
 }
 
-
-
 // ── Selection: the single owner ────────────────────────────────────────
 // Three paths pick a clip (playhead marks, a beat tap, a line tap) and a fourth
 // model — the cut tray — outranks all of them at export. Before this, seven
@@ -1821,6 +1819,30 @@ function setFormat(fmt) {
   _saveExportOpts();
 }
 
+// The footer pill is two-state, so one tap flips it. setFormat stays the
+// writer — the pill never sets _clipFormat itself.
+function cycleFormat() {
+  setFormat(_clipFormat === "gif" ? "mp4" : "gif");
+}
+
+// ── Clip options sheet ──────────────────────────────────────────────────
+// Same scrim/sheet pair as the library's sort and filter. Everything the
+// Settings tab used to hold that is not worth a permanent pill lives here.
+function openOptionsSheet() {
+  var sheet = document.getElementById("options-sheet");
+  if (!sheet) return;
+  sheet.hidden = false;
+  document.body.classList.add("sheet-open");
+}
+
+function closeOptionsSheet(ev) {
+  var sheet = document.getElementById("options-sheet");
+  if (!sheet) return;
+  if (ev && ev.target !== sheet) return;   // a tap inside the panel must not close it
+  sheet.hidden = true;
+  document.body.classList.remove("sheet-open");
+}
+
 // ── Export options: remembered, and summarised in one line ─────────────
 // The sheet is collapsed almost all the time, so the summary in its <summary>
 // is the only place the current state is visible without opening it. It is
@@ -1863,45 +1885,29 @@ function restoreExportOpts() {
   if (o.format === "gif" || o.format === "mp4") _clipFormat = o.format;
 }
 
-var _CAP_POSITION_LABELS = {
-  top: "top", middle: "middle", lower: "lower", bottom: "bottom",
-};
-
-function _exportSummary() {
-  var parts = [];
-  if (_captionsEnabled) {
-    parts.push("Captions");
-    parts.push(_CAP_POSITION_LABELS[_captionPosition] || "bottom");
-    parts.push(_captionSize);
-    if (_captionColor === "yellow") parts.push("yellow");
-    if (_captionStyle === "box") parts.push("box");
-  } else {
-    parts.push("No captions");
-  }
-  parts.push(_verticalEnabled ? "9:16" : "16:9");
-  parts.push(_clipFormat === "gif" ? "GIF" : "MP4");
-  return parts.join(", ");
-}
-
-function paintExportSummary() {
-  var el = document.getElementById("opt-summary-line");
-  if (el) el.textContent = _exportSummary();
-}
-
 function updateToggleButtons() {
-  // Sync the unified editor's option checkboxes
-  var mcc = document.getElementById("mob-chk-captions");
-  if (mcc) mcc.checked = _captionsEnabled;
-  var mcv = document.getElementById("mob-chk-vertical");
-  if (mcv) mcv.checked = _verticalEnabled;
-  // Sync the format segmented control (MP4 | GIF)
-  var fmtBtns = document.querySelectorAll(".mob-format-btn");
-  for (var fi = 0; fi < fmtBtns.length; fi++) {
-    fmtBtns[fi].classList.toggle("active", fmtBtns[fi].getAttribute("data-format") === _clipFormat);
+  // The footer pills are the only controls for these three now, so they must
+  // carry both the state (lit = on) and the screen-reader answer.
+  var pcc = document.getElementById("pill-captions");
+  if (pcc) {
+    pcc.classList.toggle("on", !!_captionsEnabled);
+    pcc.setAttribute("aria-pressed", _captionsEnabled ? "true" : "false");
+  }
+  var pv = document.getElementById("pill-vertical");
+  if (pv) {
+    pv.classList.toggle("on", !!_verticalEnabled);
+    pv.setAttribute("aria-pressed", _verticalEnabled ? "true" : "false");
+  }
+  var pf = document.getElementById("pill-format");
+  if (pf) {
+    // The pill reads as the format it will write; GIF is the non-default, so
+    // that is the one that lights. MP4 is the quiet resting state.
+    var gif = _clipFormat === "gif";
+    pf.textContent = gif ? "GIF" : "MP4";
+    pf.classList.toggle("on", gif);
   }
   // Sync caption look rows (logic lives in mobile.js)
   if (typeof _mobRenderCaptionOpts === "function") _mobRenderCaptionOpts();
-  paintExportSummary();
   renderCaptionPreview();
   updateDownloadButton();
 }
@@ -1954,10 +1960,10 @@ function updateSocialToggles() {
     _captionsManual = false;
     if (!item.subtitle_path) _captionsEnabled = false;
   }
-  var mobOpts = document.getElementById("mob-options");
-  if (mobOpts) mobOpts.style.display = inDetail ? "" : "none";
   var mobCaptions = document.getElementById("mob-opt-captions");
   if (mobCaptions) mobCaptions.style.display = (item && item.subtitle_path) ? "" : "none";
+  var pillCaptions = document.getElementById("pill-captions");
+  if (pillCaptions) pillCaptions.style.display = (item && item.subtitle_path) ? "" : "none";
   updateToggleButtons();
 }
 
@@ -2013,11 +2019,7 @@ function setPanelAvailable(panel, on) {
     btn.disabled = !on;
   }
   if (!on && _editorTab === panel.dataset.tab) {
-    // Never fall through to Settings by preference: it is always available, so
-    // a plain "first available panel" query lands there whenever beats and
-    // lines are both briefly off. A content tab first, Settings only if alone.
-    var other = document.querySelector('.tab-panel:not(.tab-off):not([data-tab="settings"])') ||
-                document.querySelector(".tab-panel:not(.tab-off)");
+    var other = document.querySelector(".tab-panel:not(.tab-off)");
     if (other) setEditorTab(other.dataset.tab);
   }
   // A panel that just became available may be the one the user is on: the
@@ -2509,15 +2511,15 @@ function fetchBeats(mediaId) {
         stopBeatPolling();
         _beatsTimer = setTimeout(function() { fetchBeats(mediaId); }, 3000);
       } else {
-        _beatState("No beats yet. Build the index in the Settings tab and its camera cuts become tappable places.",
+        _beatState("No beats yet. Build the index under ⋯ in the footer and its camera cuts become tappable places.",
                    "No beat index for this film yet.");
         _beatShowBuild(true);
       }
     })
     .catch(function() {
       // A failed read is not "this film has no beats". Hiding the tab left a
-      // film with Settings as the only tab and no way back: keep the tab, say
-      // what happened, and let the next open retry.
+      // film with no panel at all and no way back: keep the tab, say what
+      // happened, and let the next open retry.
       setPanelAvailable(panel, true);
       _beatState("Could not read the beat index. Reopen the film to try again.",
                  "Could not read the beat index.");
@@ -2555,14 +2557,14 @@ function buildBeats() {
     });
 }
 
-function _beatState(text, settingsText) {
+function _beatState(text, sheetText) {
   // Two readers, and the sentence is not the same for both: the Beats tab
-  // points at the rows ("tap one"), the Settings tab is where the build button
-  // lives. `settingsText` defaults to `text` when the sentence works in both.
+  // points at the rows ("tap one"), the ⋯ sheet is where the build button
+  // lives. `sheetText` defaults to `text` when the sentence works in both.
   var a = document.getElementById("mob-beats-state");
   if (a) a.textContent = text || "";
   var b = document.getElementById("mob-beats-state-set");
-  if (b) b.textContent = (settingsText == null ? text : settingsText) || "";
+  if (b) b.textContent = (sheetText == null ? text : sheetText) || "";
 }
 
 function _beatShowBuild(show) {
@@ -3542,8 +3544,6 @@ function showClipShortcut() {
   if (link) link.style.display = "inline-block";
 }
 
-
-
 // ── Event Wiring ───────────────────────────────────────────────────────
 
 function init() {
@@ -3618,7 +3618,9 @@ function init() {
   _paintSortChips();
 
   document.addEventListener("keydown", function(e) {
-    if (e.key === "Escape") closeLibrarySheet();
+    if (e.key !== "Escape") return;
+    closeLibrarySheet();
+    if (typeof closeOptionsSheet === "function") closeOptionsSheet();
   });
 
   // Download clip is wired via onclick="mobDownload()" in HTML (mobDownload
@@ -3626,25 +3628,6 @@ function init() {
 
   // Frame strip drag-to-select
   initStripDrag();
-
-  // The compact editor panels behave as one dropdown group: opening one
-  // closes any sibling that is already open. The native <details> behavior
-  // still handles toggling the selected panel itself.
-  var collapseRow = qs(".collapse-row");
-  if (collapseRow) {
-    collapseRow.addEventListener("toggle", function(e) {
-      var opened = e.target;
-      if (!opened.matches("details") || !opened.open) return;
-      // Only the row's own panels are mutually exclusive. A <details> nested
-      // inside a panel (the caption Customize disclosure) bubbles its toggle
-      // here too, and treating it as a sibling closed the panel it lives in.
-      if (opened.parentElement !== collapseRow) return;
-      var panels = collapseRow.querySelectorAll(":scope > details[open]");
-      for (var i = 0; i < panels.length; i++) {
-        if (panels[i] !== opened) panels[i].open = false;
-      }
-    }, true);
-  }
 
   // Keyboard shortcuts
   document.addEventListener("keydown", function(e) {
