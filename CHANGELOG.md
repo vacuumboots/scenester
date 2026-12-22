@@ -1,5 +1,33 @@
 # Scenester Changelog
 
+## 2026-12-21 · editor rework, row 1: the Settings tab
+
+In progress on the review lane (`/scenester-beta/`), shipped in rows rather
+than one release, so this entry carries no version yet — the bump and the tag
+come when the rework merges to main.
+
+The editor had two tabs and an accordion of chips under the panel, which meant
+the trim panel was sharing its height with settings that are not content.
+There are three tabs now: Beats, Lines, Settings.
+
+- **Settings is the third tab**, right of Lines. Captions (burn toggle, Bold
+  outline / Box, Customize for position, size and colour), video ratio (9:16)
+  and output format (MP4 / GIF) live on it, under a label each. Nothing needs a
+  second tap to open, and the accordion summaries that repeated the state are
+  gone with them.
+- **"Build beat index" moved to Settings** with the beat-index state above it
+  and one line of hint below. The Beats tab shows the state line only, and the
+  empty-state copy says where the build now lives, so a film with no index is
+  not a dead end.
+- **Fewer / Default / More is removed.** It regrouped the same index instead of
+  changing it; the default grouping is what gets tapped anyway. The count that
+  sat beside the segmented control went with it (it read "· 177" on its own, and
+  the state line under it already states the same number). The server side
+  presets and the API parameter stay, so this is a UI removal only.
+- **Clip duration (Free, 5–60s) came along** to the Settings tab: it is a choice
+  about the output in the same sense as the format, and it was the other half of
+  the accordion row.
+
 ## 2026-12-11 · v2.5.0: coverage in CI, and the tests the roadmap named
 
 The suite had 210 passing tests and no idea what they touched: 62% of the

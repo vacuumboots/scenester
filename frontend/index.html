@@ -13,7 +13,7 @@
   <link rel="apple-touch-icon" href="static/trans.png">
   <link rel="manifest" href="manifest.json">
   <title>Scenester</title>
-  <link rel="stylesheet" href="static/style.css?v=118">
+  <link rel="stylesheet" href="static/style.css?v=120">
 </head>
 <body>
 
@@ -226,6 +226,9 @@
         <button class="editor-tab" id="tab-lines" type="button" role="tab"
                 data-tab="lines" aria-selected="false" aria-controls="mob-lines"
                 onclick="setEditorTab('lines')">Lines</button>
+        <button class="editor-tab" id="tab-settings" type="button" role="tab"
+                data-tab="settings" aria-selected="false" aria-controls="mob-settings"
+                onclick="setEditorTab('settings')">Settings</button>
       </div>
 
     </div>
@@ -278,16 +281,7 @@
          tick would hand it fresh nodes to fight. -->
 
     <div class="tab-panel" id="mob-beats" role="tabpanel" data-tab="beats" aria-labelledby="tab-beats" hidden>
-      <div class="mob-beats-head">
-        <div class="seg mob-beats-presets" role="group" aria-label="Beat granularity">
-          <button type="button" class="seg-btn mob-beats-preset" data-preset="fewer" onclick="setBeatPreset('fewer')">Fewer</button>
-          <button type="button" class="seg-btn mob-beats-preset active" data-preset="default" onclick="setBeatPreset('default')">Default</button>
-          <button type="button" class="seg-btn mob-beats-preset" data-preset="more" onclick="setBeatPreset('more')">More</button>
-        </div>
-        <span class="mob-beats-count" id="mob-beats-count"></span>
-      </div>
       <div class="mob-beats-state" id="mob-beats-state"></div>
-      <button class="mob-beats-build" type="button" id="mob-beats-build" style="display:none" onclick="buildBeats()">Build beat index</button>
       <div class="mob-beats-list" id="mob-beats-list"></div>
     </div>
 
@@ -300,6 +294,98 @@
       <div class="mob-lines-empty" id="mob-lines-empty" style="display:none">No matching lines</div>
       <div class="mob-lines-actions" id="mob-lines-actions" style="display:none">
         <button class="mob-lines-add" type="button" id="mob-lines-add" onclick="addSelectionToCut()">Add selected lines to cut</button>
+      </div>
+    </div>
+
+    <!-- Settings: the choices about the output, not the content. Captions,
+         ratio, format, the beat index and the duration preset used to be
+         accordion chips under the panel; on their own tab the Beats list keeps
+         the whole panel and nothing competes with it for space. -->
+    <div class="tab-panel" id="mob-settings" role="tabpanel" data-tab="settings" aria-labelledby="tab-settings" hidden>
+      <div id="mob-options">
+        <div class="set-group">
+          <div class="set-label">Captions</div>
+          <label class="mob-option" id="mob-opt-captions" style="display:none">
+            <input type="checkbox" id="mob-chk-captions" onchange="toggleCaptions()">
+            Burn captions
+          </label>
+
+          <div class="cap-opts" id="mob-caption-opts" style="display:none">
+            <div class="cap-presets" role="group" aria-label="Caption style">
+              <button type="button" class="cap-preset cap-style-btn" data-style="outline" onclick="setCaptionStyle('outline')">
+                <span class="cap-preset-sample cap-sample-outline" aria-hidden="true">Aa</span>
+                <span class="cap-preset-name">Bold outline</span>
+              </button>
+              <button type="button" class="cap-preset cap-style-btn" data-style="box" onclick="setCaptionStyle('box')">
+                <span class="cap-preset-sample cap-sample-box" aria-hidden="true">Aa</span>
+                <span class="cap-preset-name">Box</span>
+              </button>
+            </div>
+
+            <details class="cap-customize" id="cap-customize">
+              <summary>Customize</summary>
+              <div class="cap-row">
+                <span class="cap-row-label">Position</span>
+                <div class="seg cap-seg" role="group" aria-label="Caption position">
+                  <button type="button" class="seg-btn cap-pos-btn" data-pos="top" onclick="setCaptionPosition('top')">Top</button>
+                  <button type="button" class="seg-btn cap-pos-btn" data-pos="middle" onclick="setCaptionPosition('middle')">Middle</button>
+                  <button type="button" class="seg-btn cap-pos-btn" data-pos="lower" onclick="setCaptionPosition('lower')">Lower</button>
+                  <button type="button" class="seg-btn cap-pos-btn" data-pos="bottom" onclick="setCaptionPosition('bottom')">Bottom</button>
+                </div>
+              </div>
+              <div class="cap-row">
+                <span class="cap-row-label">Size</span>
+                <div class="seg cap-seg" role="group" aria-label="Caption size">
+                  <button type="button" class="seg-btn cap-size-btn" data-size="small" onclick="setCaptionSize('small')">Small</button>
+                  <button type="button" class="seg-btn cap-size-btn" data-size="medium" onclick="setCaptionSize('medium')">Medium</button>
+                  <button type="button" class="seg-btn cap-size-btn" data-size="large" onclick="setCaptionSize('large')">Large</button>
+                </div>
+              </div>
+              <div class="cap-row">
+                <span class="cap-row-label">Colour</span>
+                <div class="seg cap-seg" role="group" aria-label="Caption colour">
+                  <button type="button" class="seg-btn cap-colour-btn" data-colour="white" onclick="setCaptionColour('white')">White</button>
+                  <button type="button" class="seg-btn cap-colour-btn" data-colour="yellow" onclick="setCaptionColour('yellow')">Yellow</button>
+                </div>
+              </div>
+            </details>
+          </div>
+        </div>
+
+        <div class="set-group">
+          <div class="set-label">Video ratio</div>
+          <label class="mob-option">
+            <input type="checkbox" id="mob-chk-vertical" onchange="toggleVertical()">
+            Vertical 9:16
+          </label>
+        </div>
+
+        <div class="set-group">
+          <div class="set-label">Output format</div>
+          <div class="seg mob-format" role="group" aria-label="Clip format">
+            <button type="button" class="mob-format-btn seg-btn active" data-format="mp4" onclick="setFormat('mp4')">MP4</button>
+            <button type="button" class="mob-format-btn seg-btn" data-format="gif" onclick="setFormat('gif')">GIF</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="set-group">
+        <div class="set-label">Beat index</div>
+        <div class="mob-beats-state" id="mob-beats-state-set"></div>
+        <button class="mob-beats-build" type="button" id="mob-beats-build" style="display:none" onclick="buildBeats()">Build beat index</button>
+        <div class="set-hint" id="mob-beats-set-hint">If no beat index exists for this film, build it here. Beats will then appear in the Beats tab.</div>
+      </div>
+
+      <div class="set-group">
+        <div class="set-label">Clip duration</div>
+        <div class="mob-presets seg" role="group" aria-label="Clip duration">
+          <button class="mob-preset-btn seg-btn" data-dur="0" onclick="mobPreset(0)">Free</button>
+          <button class="mob-preset-btn seg-btn" data-dur="5" onclick="mobPreset(5)">5s</button>
+          <button class="mob-preset-btn seg-btn" data-dur="10" onclick="mobPreset(10)">10s</button>
+          <button class="mob-preset-btn seg-btn" data-dur="15" onclick="mobPreset(15)">15s</button>
+          <button class="mob-preset-btn seg-btn" data-dur="45" onclick="mobPreset(45)">45s</button>
+          <button class="mob-preset-btn seg-btn" data-dur="60" onclick="mobPreset(60)">60s</button>
+        </div>
       </div>
     </div>
 
@@ -374,86 +460,6 @@
         </div>
       </details>
 
-      <!-- Duration presets: one segmented setting -->
-      <details class="mob-duration" id="mob-duration">
-        <summary>⏱ Duration</summary>
-        <div class="collapse-body">
-          <div class="mob-presets seg" role="group" aria-label="Clip duration">
-            <button class="mob-preset-btn seg-btn" data-dur="0" onclick="mobPreset(0)">Free</button>
-            <button class="mob-preset-btn seg-btn" data-dur="5" onclick="mobPreset(5)">5s</button>
-            <button class="mob-preset-btn seg-btn" data-dur="10" onclick="mobPreset(10)">10s</button>
-            <button class="mob-preset-btn seg-btn" data-dur="15" onclick="mobPreset(15)">15s</button>
-            <button class="mob-preset-btn seg-btn" data-dur="45" onclick="mobPreset(45)">45s</button>
-            <button class="mob-preset-btn seg-btn" data-dur="60" onclick="mobPreset(60)">60s</button>
-          </div>
-        </div>
-      </details>
-      <!-- Export options. Two presets and a Customize disclosure: four
-           segmented rows of eleven buttons made every export a decision, and
-           the previous choice was forgotten the moment the sheet closed. -->
-      <details class="mob-options" id="mob-options">
-        <summary>
-          <span class="opt-summary" id="opt-summary-line">No captions, 16:9, MP4</span>
-        </summary>
-        <div class="collapse-body">
-          <label class="mob-option" id="mob-opt-captions" style="display:none">
-            <input type="checkbox" id="mob-chk-captions" onchange="toggleCaptions()">
-            Burn captions
-          </label>
-
-          <div class="cap-opts" id="mob-caption-opts" style="display:none">
-            <div class="cap-presets" role="group" aria-label="Caption style">
-              <button type="button" class="cap-preset cap-style-btn" data-style="outline" onclick="setCaptionStyle('outline')">
-                <span class="cap-preset-sample cap-sample-outline" aria-hidden="true">Aa</span>
-                <span class="cap-preset-name">Bold outline</span>
-              </button>
-              <button type="button" class="cap-preset cap-style-btn" data-style="box" onclick="setCaptionStyle('box')">
-                <span class="cap-preset-sample cap-sample-box" aria-hidden="true">Aa</span>
-                <span class="cap-preset-name">Box</span>
-              </button>
-            </div>
-
-            <details class="cap-customize" id="cap-customize">
-              <summary>Customize</summary>
-              <div class="cap-row">
-                <span class="cap-row-label">Position</span>
-                <div class="seg cap-seg" role="group" aria-label="Caption position">
-                  <button type="button" class="seg-btn cap-pos-btn" data-pos="top" onclick="setCaptionPosition('top')">Top</button>
-                  <button type="button" class="seg-btn cap-pos-btn" data-pos="middle" onclick="setCaptionPosition('middle')">Middle</button>
-                  <button type="button" class="seg-btn cap-pos-btn" data-pos="lower" onclick="setCaptionPosition('lower')">Lower</button>
-                  <button type="button" class="seg-btn cap-pos-btn" data-pos="bottom" onclick="setCaptionPosition('bottom')">Bottom</button>
-                </div>
-              </div>
-              <div class="cap-row">
-                <span class="cap-row-label">Size</span>
-                <div class="seg cap-seg" role="group" aria-label="Caption size">
-                  <button type="button" class="seg-btn cap-size-btn" data-size="small" onclick="setCaptionSize('small')">Small</button>
-                  <button type="button" class="seg-btn cap-size-btn" data-size="medium" onclick="setCaptionSize('medium')">Medium</button>
-                  <button type="button" class="seg-btn cap-size-btn" data-size="large" onclick="setCaptionSize('large')">Large</button>
-                </div>
-              </div>
-              <div class="cap-row">
-                <span class="cap-row-label">Colour</span>
-                <div class="seg cap-seg" role="group" aria-label="Caption colour">
-                  <button type="button" class="seg-btn cap-colour-btn" data-colour="white" onclick="setCaptionColour('white')">White</button>
-                  <button type="button" class="seg-btn cap-colour-btn" data-colour="yellow" onclick="setCaptionColour('yellow')">Yellow</button>
-                </div>
-              </div>
-            </details>
-          </div>
-
-          <label class="mob-option">
-            <input type="checkbox" id="mob-chk-vertical" onchange="toggleVertical()">
-            Vertical 9:16
-          </label>
-          <div class="mob-option mob-option-format">Format
-            <div class="seg mob-format" role="group" aria-label="Clip format" style="margin-left:auto">
-              <button type="button" class="mob-format-btn seg-btn active" data-format="mp4" onclick="setFormat('mp4')">MP4</button>
-              <button type="button" class="mob-format-btn seg-btn" data-format="gif" onclick="setFormat('gif')">GIF</button>
-            </div>
-          </div>
-        </div>
-      </details>
     </div>
 
     <!-- Progress + status (IDs stable — downloadClip mirroring relies on them) -->
@@ -536,7 +542,7 @@
   </div>
 </div>
 
-<script src="static/app.js?v=111"></script>
+<script src="static/app.js?v=114"></script>
 <script src="static/mobile.js?v=90"></script>
 <script>
   if ("serviceWorker" in navigator) {

@@ -2481,8 +2481,6 @@ function fetchBeats(mediaId) {
       _beats = [];
       var list = document.getElementById("mob-beats-list");
       if (list) list.innerHTML = "";
-      var count = document.getElementById("mob-beats-count");
-      if (count) count.textContent = "";
       if (data.status === "building") {
         var pct = typeof data.progress === "number" ? data.progress : 0;
         // Scans are serialised server-side: one film at a time. A queued film
@@ -2495,7 +2493,8 @@ function fetchBeats(mediaId) {
         stopBeatPolling();
         _beatsTimer = setTimeout(function() { fetchBeats(mediaId); }, 3000);
       } else {
-        _beatState("No beats yet. One pass over the film turns its camera cuts into tappable places.");
+        _beatState("No beats yet. Build the index in the Settings tab and its camera cuts become tappable places.",
+                   "No beat index for this film yet.");
         _beatShowBuild(true);
       }
     })
@@ -2535,25 +2534,23 @@ function buildBeats() {
     });
 }
 
-function setBeatPreset(preset) {
-  if (preset === _beatPreset) return;
-  _beatPreset = preset;
-  var buttons = document.querySelectorAll(".mob-beats-preset");
-  for (var i = 0; i < buttons.length; i++) {
-    buttons[i].classList.toggle("active", buttons[i].dataset.preset === preset);
-  }
-  if (_beats.length) _beatState("Re-grouping…");
-  fetchBeats();
-}
-
-function _beatState(text) {
-  var el = document.getElementById("mob-beats-state");
-  if (el) el.textContent = text || "";
+function _beatState(text, settingsText) {
+  // Two readers, and the sentence is not the same for both: the Beats tab
+  // points at the rows ("tap one"), the Settings tab is where the build button
+  // lives. `settingsText` defaults to `text` when the sentence works in both.
+  var a = document.getElementById("mob-beats-state");
+  if (a) a.textContent = text || "";
+  var b = document.getElementById("mob-beats-state-set");
+  if (b) b.textContent = (settingsText == null ? text : settingsText) || "";
 }
 
 function _beatShowBuild(show) {
   var el = document.getElementById("mob-beats-build");
   if (el) el.style.display = show ? "" : "none";
+  // The hint explains the button, so it goes when the button does: once an
+  // index exists the group is a status line, not an instruction.
+  var hint = document.getElementById("mob-beats-set-hint");
+  if (hint) hint.style.display = show ? "" : "none";
 }
 
 
@@ -2750,13 +2747,14 @@ function _beatDur(seconds) {
 
 function _renderBeats(data) {
   var list = document.getElementById("mob-beats-list");
-  var count = document.getElementById("mob-beats-count");
   if (!list) return;
   var n = _beats.length;
-  if (count) count.textContent = n ? "· " + n : "";
   _beatState(n
-    ? n + " beats · median " + Math.round(data.median || 0) + "s · tap one to jump and mark it"
-    : "No beats at this granularity. Try More.");
+      ? n + " beats · median " + Math.round(data.median || 0) + "s · tap one to jump and mark it"
+      : "No beats in this film's index.",
+    n
+      ? n + " beats indexed · median " + Math.round(data.median || 0) + "s"
+      : "No beats in this film's index.");
   list.innerHTML = "";
   _thumbQueue.length = 0;  // stale nodes, nothing to load
   for (var i = 0; i < _beats.length; i++) {
