@@ -208,7 +208,7 @@
 
   function builds() {
     var out = [];
-    Array.prototype.forEach.call(document.querySelectorAll("link[href*=style],script[src*=app.js],script[src*=mobile]"), function (n) {
+    Array.prototype.forEach.call(document.querySelectorAll("link[href*='style.css'],script[src*='app.js'],script[src*='mobile.js']"), function (n) {
       var v = (n.href || n.src || "").split("?")[1];
       out.push((n.href ? "css " : (n.src.indexOf("app.js") >= 0 ? "app " : "mob ")) + (v || "?"));
     });
