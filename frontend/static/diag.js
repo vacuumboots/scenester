@@ -136,6 +136,67 @@
     });
   }, true);
 
+  // ── Bisect run (synthetic, once, ~6s after load) ─────────────────────
+  // Same trick as the probes: time a DOM change plus a forced layout (style +
+  // layout, synchronous), then a frame, then a task queued inside that frame
+  // (which runs after the frame's style/layout/paint recording).
+  // Each step mimics one piece of a real tap on the filter button:
+  //   B1 focus the button (no click)
+  //   B2 button.click() -> the real handler, sheet opens
+  //   B3 sheet.hidden = false directly (no handler, no focus)
+  //   B4 button.click() with the grid display:none (is the grid the weight?)
+  var bisect = [];
+  var bSteps = [];
+  var bRunning = false;
+
+  function bTimed(label, fn) {
+    return function () {
+      var t0 = performance.now();
+      try { fn(); } catch (err) { bisect.push(label + ": THREW " + err); runB(); return; }
+      var main = document.getElementById("main");
+      var h = main ? main.scrollHeight : 0;
+      var lay = performance.now() - t0;
+      requestAnimationFrame(function () {
+        var frame = performance.now() - t0;
+        setTimeout(function () {
+          var done = performance.now() - t0;
+          bisect.push(label + ": layout " + ms(lay) + "ms, frame " + ms(frame) +
+            "ms, frame done " + ms(done) + "ms" + (h ? " (main " + h + "px)" : ""));
+          schedule();
+          runB();
+        }, 0);
+      });
+    };
+  }
+
+  function runB() {
+    var fn = bSteps.shift();
+    if (fn) fn(); else { bRunning = false; schedule(); }
+  }
+
+  function startBisect() {
+    if (bRunning) return;
+    var btn = document.getElementById("btn-filter");
+    var sheet = document.getElementById("lib-sheet");
+    var grid = document.getElementById("library-grid");
+    if (!btn || !sheet || !grid) return;
+    var total = (window.state && state.items && state.items.length) || 0;
+    if (total && grid.children.length < total) { setTimeout(startBisect, 250); return; }
+    bRunning = true;
+    bSteps = [
+      bTimed("B1 focus button", function () { btn.focus(); }),
+      bTimed("B2 button.click() [grid shown]", function () { btn.click(); }),
+      bTimed("B3 close sheet", function () { if (typeof closeLibrarySheet === "function") closeLibrarySheet(); }),
+      bTimed("B4 sheet.hidden=false direct", function () { sheet.hidden = false; }),
+      bTimed("B5 close sheet", function () { sheet.hidden = true; }),
+      bTimed("B6 grid display:none", function () { grid.style.display = "none"; }),
+      bTimed("B7 button.click() [grid hidden]", function () { btn.click(); }),
+      bTimed("B8 close sheet", function () { if (typeof closeLibrarySheet === "function") closeLibrarySheet(); }),
+      bTimed("B9 grid back", function () { grid.style.display = ""; })
+    ];
+    runB();
+  }
+
   // ── Cached page stats (never inside an event handler) ────────────────
   function readStats() {
     var main = document.getElementById("main");
@@ -149,7 +210,7 @@
   // ── Report ───────────────────────────────────────────────────────────
   function report() {
     var lines = [];
-    lines.push("TAP DIAG 2 — tap Settings, then Copy report");
+    lines.push("TAP DIAG 3 — wait ~15s, tap Settings once, then Copy report");
     lines.push("page: " + stats.cards + " cards, " + stats.elements + " elements, main " +
       stats.main + "px, dpr " + (window.devicePixelRatio || 1).toFixed(2) +
       ", cores " + (navigator.hardwareConcurrency || "?") + ", now " + ms(performance.now()) + "ms");
@@ -186,6 +247,10 @@
     for (var k = longTasks.length - 1; k >= 0; k--) {
       lines.push("  @" + ms(longTasks[k].start) + " | " + ms(longTasks[k].dur) + "ms");
     }
+    lines.push("");
+    lines.push("BISECT (synthetic, run once after load)");
+    if (!bisect.length) lines.push("  (not run yet)");
+    for (var b = 0; b < bisect.length; b++) lines.push("  " + bisect[b]);
     return lines.join("\n");
   }
 
@@ -223,6 +288,7 @@
     readStats();
     setInterval(readStats, 2000);
     schedule();
+    setTimeout(startBisect, 6000);
   }
   mount();
 })();
