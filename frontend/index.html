@@ -13,7 +13,7 @@
   <link rel="apple-touch-icon" href="static/trans.png">
   <link rel="manifest" href="manifest.json">
   <title>Scenester</title>
-  <link rel="stylesheet" href="static/style.css?v=129">
+  <link rel="stylesheet" href="static/style.css?v=130">
 </head>
 <body>
 
@@ -268,13 +268,6 @@
       <div class="ctrl-mid">
         <span class="ctrl-now" id="frame-time-value">0:00</span>
         <span class="ctrl-len" id="mob-time-dur">free</span>
-        <!-- Fine tune disclosure. The 1s / 1f nudge rows sit directly under
-             this cell and stay collapsed: most clips are cut from a beat or a
-             line, and a frame nudge is the rare case, not the default view. -->
-        <button class="ctrl-fine" id="btn-fine-toggle" type="button"
-                aria-expanded="false" aria-controls="nudge-row" onclick="toggleFineTune()"
-                aria-label="Fine tune: 1 second and 1 frame nudges"
-                title="Fine tune (1s / 1f)">▾</button>
       </div>
 
       <div class="ctrl-cell">
@@ -304,6 +297,14 @@
       </div>
       <div class="edge-col edge-col-mid">
         <button class="mob-loop-btn" id="mob-btn-loop" type="button" onclick="mobLoop()">Loop</button>
+        <!-- Fine tune disclosure, under Loop in the same column: the 1s / 1f
+             nudge rows it opens act on a pinned edge, which is the same thing
+             this row only exists for. Collapsed by default: most clips are cut
+             from a beat or a line, and a frame nudge is the rare case. -->
+        <button class="ctrl-fine" id="btn-fine-toggle" type="button"
+                aria-expanded="false" aria-controls="nudge-row" onclick="toggleFineTune()"
+                aria-label="Fine tune: 1 second and 1 frame nudges"
+                title="Fine tune (1s / 1f)">▾</button>
       </div>
       <div class="edge-col">
         <div class="mob-snap" id="mob-snap-end" style="display:none">

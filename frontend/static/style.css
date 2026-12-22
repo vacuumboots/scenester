@@ -2250,9 +2250,9 @@ main {
   white-space: nowrap;
 }
 
-/* Fine tune disclosure: a 44px chevron under the frame time and clip length.
-   It fits in the row's existing 80px height, so the row does not grow for it,
-   and the nudge rows it reveals cost nothing while collapsed. */
+/* Fine tune disclosure: a 44px chevron under Loop in the edge row's middle
+   column. It rides with that row because the nudge rows it opens only act on a
+   pinned edge, and they cost nothing while collapsed. */
 .ctrl-fine {
   min-width: 44px;
   min-height: 44px;
