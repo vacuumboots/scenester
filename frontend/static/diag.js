@@ -323,7 +323,7 @@
   // ── Report ───────────────────────────────────────────────────────────
   function report() {
     var lines = [];
-    lines.push("TAP DIAG 7" + (NOROWS ? " [norows]" : "") + " f=" + VARIANT + " — wait ~20s, then Copy report");
+    lines.push("TAP DIAG 8" + (NOROWS ? " [norows]" : "") + (NOCV ? " [nocv]" : "") + " f=" + VARIANT + " — wait ~20s, then Copy report");
     lines.push("page: " + stats.cards + " cards, " + stats.elements + " elements, main " +
       stats.main + "px, dpr " + (window.devicePixelRatio || 1).toFixed(2) +
       ", cores " + (navigator.hardwareConcurrency || "?") + ", now " + ms(performance.now()) + "ms");
@@ -415,6 +415,7 @@
   var NOROWS = location.search.indexOf("norows=1") !== -1;
   var FM = location.search.match(/[?&]f=([a-z]+)/);
   var VARIANT = FM ? FM[1] : "btn";
+  var NOCV = location.search.indexOf("nocv=1") !== -1;
 
   function mount() {
     if (!document.body) { setTimeout(mount, 50); return; }
@@ -425,6 +426,13 @@
       var st = document.createElement("style");
       st.textContent = "#library-grid{display:none!important}";
       document.head.appendChild(st);
+    }
+    if (NOCV) {
+      // Is content-visibility: auto on the 2,119 cards what makes the first
+      // focus expensive? Same page without it.
+      var st2 = document.createElement("style");
+      st2.textContent = "#library-grid .card{content-visibility:visible!important}";
+      document.head.appendChild(st2);
     }
     document.body.appendChild(el);
     readStats();
