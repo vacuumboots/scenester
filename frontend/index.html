@@ -13,7 +13,7 @@
   <link rel="apple-touch-icon" href="static/trans.png">
   <link rel="manifest" href="manifest.json">
   <title>Scenester</title>
-  <link rel="stylesheet" href="static/style.css?v=128">
+  <link rel="stylesheet" href="static/style.css?v=129">
 </head>
 <body>
 
@@ -289,16 +289,30 @@
               aria-label="Forward 30 seconds">+30s</button>
     </section>
 
-    <!-- Unset: only for an edge that is actually pinned, so an unpinned edge
-         never offers to undo nothing. -->
-    <div class="mob-unset-buttons" id="mob-unset-row" hidden>
-      <button class="mob-unset-btn" id="mob-btn-unset-start" type="button"
-              onclick="mobUnsetStart()" style="display:none">Unset Start</button>
-      <!-- Loop sits in the gap between the two unpins: the row is only up when
-           an edge is pinned, which is exactly when there is a range to loop. -->
-      <button class="mob-loop-btn" id="mob-btn-loop" type="button" onclick="mobLoop()">Loop</button>
-      <button class="mob-unset-btn" id="mob-btn-unset-end" type="button"
-              onclick="mobUnsetEnd()" style="display:none">Unset End</button>
+    <!-- EDGE ROW, one column per edge: the frame preview sits directly under
+         the Set button and its time field, the Unset button under the frame.
+         Loop keeps the middle column. The row (and so Loop) is only up while an
+         edge is pinned, which is the only time there is a range to loop. -->
+    <div class="edge-row" id="mob-unset-row" hidden>
+      <div class="edge-col">
+        <div class="mob-snap" id="mob-snap-start" style="display:none">
+          <img id="mob-snap-start-img" alt="Start frame" onclick="mobJumpToSnap('start')">
+          <span class="mob-snap-label">IN</span>
+        </div>
+        <button class="mob-unset-btn" id="mob-btn-unset-start" type="button"
+                onclick="mobUnsetStart()" style="display:none">Unset Start</button>
+      </div>
+      <div class="edge-col edge-col-mid">
+        <button class="mob-loop-btn" id="mob-btn-loop" type="button" onclick="mobLoop()">Loop</button>
+      </div>
+      <div class="edge-col">
+        <div class="mob-snap" id="mob-snap-end" style="display:none">
+          <img id="mob-snap-end-img" alt="End frame" onclick="mobJumpToSnap('end')">
+          <span class="mob-snap-label">OUT</span>
+        </div>
+        <button class="mob-unset-btn" id="mob-btn-unset-end" type="button"
+                onclick="mobUnsetEnd()" style="display:none">Unset End</button>
+      </div>
     </div>
 
     <!-- NUDGE ROW: the footer's four unlabelled 1s/1f buttons, which moved an
@@ -340,18 +354,6 @@
       <div class="mob-lines-empty" id="mob-lines-empty" style="display:none">No matching lines</div>
       <div class="mob-lines-actions" id="mob-lines-actions" style="display:none">
         <button class="mob-lines-add" type="button" id="mob-lines-add" onclick="addSelectionToCut()">Add selected lines to cut</button>
-      </div>
-    </div>
-
-    <!-- Frame snapshots: the exact frame at each marked edge (tap to jump) -->
-    <div class="mob-frame-snaps">
-      <div class="mob-snap" id="mob-snap-start" style="display:none">
-        <img id="mob-snap-start-img" alt="Start frame" onclick="mobJumpToSnap('start')">
-        <span class="mob-snap-label">IN</span>
-      </div>
-      <div class="mob-snap" id="mob-snap-end" style="display:none">
-        <img id="mob-snap-end-img" alt="End frame" onclick="mobJumpToSnap('end')">
-        <span class="mob-snap-label">OUT</span>
       </div>
     </div>
 

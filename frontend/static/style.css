@@ -1974,15 +1974,10 @@ main {
 
 /* ── Frame snapshots (IN/OUT previews under the mark buttons) ────────── */
 
-.mob-frame-snaps {
-  display: flex;
-  gap: 10px;
-  margin: 8px 0 4px;
-}
-
 .mob-snap {
   position: relative;
-  flex: 1;
+  width: 100%;
+  flex: none;
   aspect-ratio: 16 / 9;
   border-radius: 10px;
   overflow: hidden;
@@ -2044,11 +2039,27 @@ main {
 
 /* ── Unset buttons — contextually shown when an edge is pinned ───────── */
 
-.mob-unset-buttons {
-  display: flex;
+/* One column per edge, under the control row: frame preview, then its Unset
+   button. Loop keeps the middle column so it stays between the two unpins. */
+.edge-row {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
   gap: 8px;
-  justify-content: center;
-  margin: 0 0 4px;
+  align-items: start;
+  margin: 6px 0 4px;
+}
+
+.edge-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.edge-col-mid {
+  justify-content: flex-start;
+  padding-top: 2px;
 }
 
 /* Natural width, centred. Stretching meant a single pinned edge produced one
@@ -2076,7 +2087,7 @@ main {
 /* Loop lives in this row now, between the two unpins — the gap it fills is only
    there when an edge is pinned, which is also the only time a range can loop.
    Same pill shape as its neighbours, gold when armed (.armed, set in app.js). */
-.mob-unset-buttons .mob-loop-btn {
+.edge-row .mob-loop-btn {
   flex: 0 0 auto;
   min-height: 44px;
   margin: 0;
@@ -2090,7 +2101,7 @@ main {
   border-radius: var(--radius-sm);
 }
 
-.mob-unset-buttons .mob-loop-btn.armed {
+.edge-row .mob-loop-btn.armed {
   background: var(--gold);
   color: #111;
   border-color: var(--gold);
@@ -2823,8 +2834,7 @@ main {
     padding: 6px 0 2px;
   }
 
-  .mob-frame-snaps,
-  .mob-unset-buttons {
+  .edge-row {
     max-width: 720px;
     margin-left: auto;
     margin-right: auto;
