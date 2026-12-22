@@ -623,10 +623,12 @@ main {
 .card {
   position: relative;            /* anchor for .card-beats */
   cursor: pointer;
-  /* 2,106 cards: the browser skips layout and paint for the offscreen ones, and
-     the intrinsic size stops the scrollbar jumping as they come in. */
-  content-visibility: auto;
-  contain-intrinsic-size: auto 320px;
+  /* No content-visibility here. It was there to skip layout and paint for the
+     offscreen cards, but with 2,119 of them the display-lock bookkeeping made
+     the first focus anywhere on the page take about five seconds on a phone
+     (tap Settings on a fresh load and the sheet arrives seconds later).
+     Measured with ?diag=1 on a Pixel: first focus 5,223ms with
+     content-visibility: auto, 57ms with it forced to visible. */
 }
 
 /* The poster keeps its 2:3 box even while the image is loading or missing, so
