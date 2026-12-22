@@ -1,5 +1,31 @@
 # Scenester Changelog
 
+## 2026-12-21 · v2.6.2: the gallery no longer stalls the first tap
+
+The first tap on anything in the gallery header (the filter button, the
+Dialogue toggle, the search field) took about five seconds to do anything on a
+phone with the full library, and only the first one — later taps were instant,
+and a tap on a poster always was. It was not the handler (1ms), not layout
+(3ms), not paint (a full grid repaint measures ~100ms), not a frame at all:
+Chrome's long-animation-frame record has no entry for the five seconds even
+though the frame around it finishes in 12ms. The culprit was
+`content-visibility: auto` on the 2,119 cards. With it, the first focus
+anywhere on the page costs a synchronous style/layout pass that manages the
+display-lock state of every card; with it forced to `visible` on the same
+page, same cards, same elements, the first focus measures 57ms.
+
+- **`content-visibility: auto` (and its `contain-intrinsic-size`) is gone from
+  `.card`.** Measured on a Pixel with the ?diag=1 overlay: first focus
+  5,223ms with it, 57ms without; hiding the grid drops it to 30ms either way,
+  and a second focus is 70ms either way, which is what narrowed it down.
+- **The cost it was there to avoid is small.** Without it the grid still fills
+  in slices (the largest slice at 20x CPU throttle is ~190ms, ~10ms real), a
+  full repaint of the grid costs ~250ms on the phone instead of ~100ms, and
+  Chrome keeps layout objects for the 2,119 cards (a little more memory).
+- **The phone-side diagnostic overlay is deleted** (`static/diag.js` and the
+  `?diag=1` loader), along with the probe and bisect code it carried. It was
+  the measuring tool for this bug only and never ran without the query param.
+
 ## 2026-12-21 · v2.6.1: the gallery fills in slices
 
 Tapping Search or the filter button in the header could take three to five

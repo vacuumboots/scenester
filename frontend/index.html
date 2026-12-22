@@ -523,13 +523,6 @@
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("sw.js");
   }
-  // ?diag=1 loads the tap-timing overlay (static/diag.js). Kept out of the
-  // bundle: it is a phone-side measuring tool, not app code.
-  if (location.search.indexOf("diag=1") !== -1) {
-    var _diag = document.createElement("script");
-    _diag.src = "static/diag.js?v=12";
-    document.body.appendChild(_diag);
-  }
 </script>
 </body>
 </html>
