@@ -2078,6 +2078,29 @@ main {
   border-color: var(--line);
 }
 
+/* Loop lives in this row now, between the two unpins — the gap it fills is only
+   there when an edge is pinned, which is also the only time a range can loop.
+   Same pill shape as its neighbours, gold when armed (.armed, set in app.js). */
+.mob-unset-buttons .mob-loop-btn {
+  flex: 0 0 auto;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 16px;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-dim);
+  background: none;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-sm);
+}
+
+.mob-unset-buttons .mob-loop-btn.armed {
+  background: var(--gold);
+  color: #111;
+  border-color: var(--gold);
+}
+
 /* The control row and its unset pills stick under the pinned head. Scrolling
    into a long beat list used to carry Set Start / Set End off the top of the
    screen, so setting an edge meant scrolling back to the top of the panel every
@@ -3559,113 +3582,16 @@ main {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  margin: 14px -16px -24px;
-  padding: 8px 16px 10px;
+  margin: 10px -16px -24px;
+  padding: 6px 16px 8px;
   background: var(--raised);
   border-top: 1px solid var(--line);
-}
-
-.bar-times {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.bar-time {
-  flex: 1 1 0;
-  min-width: 0;
-  min-height: 44px;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: center;
-  gap: 1px;
-  padding: 3px 10px;
-  background: var(--raised-2);
-  border: 1px solid var(--line-soft);
-  border-radius: var(--radius-sm);
-}
-
-/* A readout, not a control: the set/unset pair lives in the panel, so these
-   cells have nothing to press. */
-
-.bar-time-label {
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  color: var(--text-dim);
-}
-
-.bar-time-value {
-  font-size: 16px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  color: var(--text);
-  line-height: 1.1;
-}
-
-.bar-time.pinned {
-  border-color: var(--line);
-}
-
-.bar-time.pinned .bar-time-label {
-  color: var(--text);
-}
-
-.bar-dur {
-  flex: 0 0 auto;
-  font-size: 15px;
-  font-variant-numeric: tabular-nums;
-  color: var(--text-dim);
-}
-
-.bar-cut {
-  flex: 0 0 auto;
-  min-height: 44px;
-  padding: 0 12px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text);
-  background: var(--raised-2);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.bar-cut b {
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-
-.bar-trim {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.editor-bar .mob-loop-btn {
-  flex: 0 0 auto;
-  min-height: 44px;
-  margin: 0;
-  padding: 0 12px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-dim);
-  background: var(--raised-2);
-  border: 1px solid var(--line-soft);
-  border-radius: var(--radius-sm);
-}
-
-.editor-bar .mob-loop-btn.armed {
-  color: var(--text);
-  border-color: var(--accent);
 }
 
 .editor-bar .mob-download-btn,
 .bar-export {
   width: 100%;
-  min-height: 56px;
+  min-height: 48px;
   font-family: var(--font-sans);
   font-size: 15px;
   font-weight: 600;

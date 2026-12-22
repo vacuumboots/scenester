@@ -13,7 +13,7 @@
   <link rel="apple-touch-icon" href="static/trans.png">
   <link rel="manifest" href="manifest.json">
   <title>Scenester</title>
-  <link rel="stylesheet" href="static/style.css?v=124">
+  <link rel="stylesheet" href="static/style.css?v=125">
 </head>
 <body>
 
@@ -282,6 +282,9 @@
     <div class="mob-unset-buttons" id="mob-unset-row" hidden>
       <button class="mob-unset-btn" id="mob-btn-unset-start" type="button"
               onclick="mobUnsetStart()" style="display:none">Unset Start</button>
+      <!-- Loop sits in the gap between the two unpins: the row is only up when
+           an edge is pinned, which is exactly when there is a range to loop. -->
+      <button class="mob-loop-btn" id="mob-btn-loop" type="button" onclick="mobLoop()">Loop</button>
       <button class="mob-unset-btn" id="mob-btn-unset-end" type="button"
               onclick="mobUnsetEnd()" style="display:none">Unset End</button>
     </div>
@@ -462,28 +465,12 @@
     </div>
     <div class="clip-status-mob" id="mob-clip-status"></div>
 
-    <!-- Bottom bar: the state surface. The range, the four nudges, the unpins and
-         the primary action live in one place that does not scroll, so trimming
-         never means chasing a control that moved. IN and OUT are the mark buttons
-         now: tapping one pins that edge at the playhead. -->
+    <!-- Bottom bar: the primary action and nothing else. The range numbers and
+         the clip length are in the control row above the list, Loop is with the
+         unpins, and the nudges have their own labelled row, so everything the
+         footer used to repeat is now stated once, where it belongs. -->
     <div class="editor-bar" id="editor-bar">
-      <div class="bar-times">
-        <div class="bar-time">
-          <span class="bar-time-label">IN</span>
-          <span class="bar-time-value" id="mob-time-start">0:00</span>
-        </div>
-        <div class="bar-time">
-          <span class="bar-time-label">OUT</span>
-          <span class="bar-time-value" id="mob-time-end">0:00</span>
-        </div>
-        <button class="bar-cut" id="bar-cut" type="button" onclick="focusCutTray()" hidden>
-          Cut <b id="bar-cut-n">0</b>
-        </button>
-      </div>
-      <div class="bar-trim">
-        <button class="mob-loop-btn" id="mob-btn-loop" type="button" onclick="mobLoop()">Loop</button>
-      </div>
-      <button class="bar-export" id="mob-btn-download" type="button" onclick="mobDownload()" disabled>Set a clip range</button>
+      <button class="bar-export" id="mob-btn-download" type="button" onclick="mobDownload()" disabled>Set clip</button>
     </div>
 
   </div>
