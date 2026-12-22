@@ -26,7 +26,15 @@ There are three tabs now: Beats, Lines, Settings.
   presets and the API parameter stay, so this is a UI removal only.
 - **Clip duration (Free, 5–60s) came along** to the Settings tab: it is a choice
   about the output in the same sense as the format, and it was the other half of
-  the accordion row.
+  the accordion row. Ratio and format sit side by side there, and the six
+  duration chips stay on one line, so the whole tab is about two thirds of a
+  screen instead of a scroll.
+- **The editor opens on Beats.** Hiding the stale Beats and Lines panels while a
+  film's data loads used to fall through to the first available panel, and
+  Settings is the one panel that is never unavailable — so every film opened on
+  Settings. And a beats request that failed hid the Beats tab for the rest of the
+  session with no retry; it now keeps the tab and says the index could not be
+  read.
 
 ## 2026-12-11 · v2.5.0: coverage in CI, and the tests the roadmap named
 
