@@ -645,8 +645,10 @@ function renderLibrary(filterText) {
 // through _gridRenderToken. Badges are painted once the last slice lands —
 // they are decoration, and paintBeatBadges rescans every card.
 var _gridRenderToken = 0;
-var _GRID_SLICE_MS = 8;     // budget per slice before yielding a frame
-var _GRID_SLICE_MAX = 120;  // hard cap per slice, for slow devices
+var _GRID_SLICE_MS = 6;    // budget per slice before yielding a frame
+var _GRID_SLICE_MAX = 48;  // hard cap per slice: the layout that appending
+                           // triggers is charged to the same task, so a small
+                           // cap keeps a slice near one frame on a slow phone
 
 function _fillGrid(items) {
   var grid = dom.libraryGrid;
