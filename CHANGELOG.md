@@ -1,40 +1,63 @@
 # Scenester Changelog
 
-## 2026-12-21 · editor rework, row 1: the Settings tab
+## 2026-12-21 · v2.6.0: the editor rework
 
-In progress on the review lane (`/scenester-beta/`), shipped in rows rather
-than one release, so this entry carries no version yet — the bump and the tag
-come when the rework merges to main.
+The clip editor was rebuilt top-down against the parts that had grown wrong: the
+pinned chrome ate the trim panel, the settings were a tab away, and the nudges,
+timestamps and marks each had a home of their own. Everything below was built on
+a review lane beside the live app, row by row, and is what shipped.
 
-The editor had two tabs and an accordion of chips under the panel, which meant
-the trim panel was sharing its height with settings that are not content.
-There are three tabs now: Beats, Lines, Settings.
+**The pinned top is smaller.** Measured at 390x844 on film 19774, the beats list
+went from 35px visible above the bar to 256px — half a row to three and a bit.
 
-- **Settings is the third tab**, right of Lines. Captions (burn toggle, Bold
-  outline / Box, Customize for position, size and colour), video ratio (9:16)
-  and output format (MP4 / GIF) live on it, under a label each. Nothing needs a
-  second tap to open, and the accordion summaries that repeated the state are
-  gone with them.
-- **"Build beat index" moved to Settings** with the beat-index state above it
-  and one line of hint below. The Beats tab shows the state line only, and the
-  empty-state copy says where the build now lives, so a film with no index is
-  not a dead end.
-- **Fewer / Default / More is removed.** It regrouped the same index instead of
-  changing it; the default grouping is what gets tapped anyway. The count that
-  sat beside the segmented control went with it (it read "· 177" on its own, and
-  the state line under it already states the same number). The server side
-  presets and the API parameter stay, so this is a UI removal only.
-- **Clip duration (Free, 5–60s) came along** to the Settings tab: it is a choice
-  about the output in the same sense as the format, and it was the other half of
-  the accordion row. Ratio and format sit side by side there, and the six
-  duration chips stay on one line, so the whole tab is about two thirds of a
-  screen instead of a scroll.
-- **The editor opens on Beats.** Hiding the stale Beats and Lines panels while a
-  film's data loads used to fall through to the first available panel, and
-  Settings is the one panel that is never unavailable — so every film opened on
-  Settings. And a beats request that failed hid the Beats tab for the rest of the
-  session with no retry; it now keeps the tab and says the index could not be
-  read.
+- **The Settings tab is gone.** Three toggles that are worth a tap mid-trim now
+  sit in the footer row beside Set clip: **[CC] [9:16] [MP4] [⋯] [Set clip]**.
+  Each pill is lit when it will be applied and carries `aria-pressed`; MP4 is
+  two-state; CC only appears when the film has a subtitle file. The rest —
+  caption style (Bold outline / Box / Customize for position, size and colour),
+  clip duration chips (Free, 5-60s) and the beat index (state, Build, hint) —
+  live in a bottom sheet behind `⋯`, the same scrim/panel pair the library's
+  sort and filter uses. The footer bar is 63px, down from 175px.
+- **The film strip switch moved into the Beats / Lines tab row**, at its right
+  end, and its own full-width bar (one chip, ~30px of pinned head) is deleted.
+- **The export progress bar and status line live under the footer row**, inside
+  the same sticky block, and the status collapses to nothing while it is empty.
+- **Fewer / Default / More is removed** with the accordion chips that followed
+  it; the server-side presets and API parameter are untouched.
+
+**One control row for the whole selection.**
+
+- **`-30s | Set Start + its time | frame time over clip length | Set End + its
+  time | +30s`.** The 10s jumps are gone: a double-tap on the native player does
+  that. The middle readout is the frame under the playhead with the clip length
+  beneath it. The 30s buttons are text at the far ends.
+- **Each edge's time is editable under the button that sets it.** A time typed
+  as `m:ss.ff` (or `h:mm:ss.ff`) commits on Enter or blur, seeks the player, and
+  is refused — with a message — if it is not a time, is outside the film, or
+  would cross the other edge.
+- **The phone number pad has no colon**, so digits alone are read right-aligned:
+  `75` is 1:15, `105` is 1:05, `10525` is 1:05.25, `1051250` is 1:05:12.50. A
+  decimal means seconds (`65.25`), and `m:ss.ff` still parses where a colon is
+  easy to type. The field selects its contents on focus and the keyboard shows
+  Done.
+- **Each edge's frame preview sits under the button and time that made it**,
+  with that edge's Unset button under the preview. Loop keeps the middle column,
+  so it still reads as belonging to the range. An unpinned edge shows neither.
+- **The 1s / 1f nudges are a labelled row** — Start and End, four buttons each,
+  dimmed while that edge is unset — behind a 44px chevron under Loop. Collapsed
+  by default, and only up while an edge is pinned, which is the only time a nudge
+  can move something. The old ten-button "Fine tune" disclosure is gone.
+- **The footer is the Set clip button and nothing else** — no IN/OUT readouts, no
+  clip-length cell, no Cut chip — one 48px button whose label no longer repeats
+  the options the pills show.
+
+**State and behaviour are unchanged** where the old controls still exist: the
+selection still has one writer, loop still arms the range and turns gold, cuts
+still win over a single range, and the beats and dialogue rows behave exactly as
+they did.
+
+Verified on the lane with headless Chrome at 360, 390 and 1280 wide, and the
+suite at 311 tests.
 
 ## 2026-12-11 · v2.5.0: coverage in CI, and the tests the roadmap named
 
