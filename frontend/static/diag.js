@@ -100,6 +100,58 @@
     });
   }, true);
 
+  // ── Load-time probes ────────────────────────────────────────────────
+  // Run once, a few seconds after load, with no user action: each one times a
+  // DOM change plus a forced layout (style recalc + layout, the synchronous
+  // part) and then the time to the next animation frame (adds paint setup).
+  // The sheet is the thing a header tap flips, the grid is the thing that
+  // might be making that expensive — so the four runs cross the two.
+  var probes = [];
+  var probeDone = false;
+
+  function timed(label, fn) {
+    return function () {
+      var t0 = performance.now();
+      fn();
+      // Force style + layout so the cost lands inside the measurement.
+      var h = document.documentElement.offsetHeight;
+      var lay = performance.now() - t0;
+      requestAnimationFrame(function () {
+        var frame = performance.now() - t0;
+        probes.push(label + ": layout " + ms(lay) + "ms, to frame " + ms(frame) + "ms (doc " + h + "px)");
+        render();
+        runNext();
+      });
+    };
+  }
+
+  var steps = [];
+  function runNext() {
+    var fn = steps.shift();
+    if (fn) fn();
+    else if (!probeDone) { probeDone = true; render(); }
+  }
+
+  function startProbes() {
+    var sheet = document.getElementById("lib-sheet");
+    var grid = document.getElementById("library-grid");
+    if (!sheet || !grid) return;
+    // Wait for the grid to stop growing (the sliced fill), so P2 tests a
+    // settled document rather than one mid-append.
+    var total = (window.state && state.items && state.items.length) || 0;
+    if (total && grid.children.length < total) { setTimeout(startProbes, 250); return; }
+    steps = [
+      timed("P1 doc layout only", function () {}),
+      timed("P2 sheet open (grid shown)", function () { sheet.hidden = false; }),
+      timed("P3 sheet close", function () { sheet.hidden = true; }),
+      timed("P4 grid display none", function () { grid.style.display = "none"; }),
+      timed("P5 sheet open (grid hidden)", function () { sheet.hidden = false; }),
+      timed("P6 sheet close", function () { sheet.hidden = true; }),
+      timed("P7 grid back", function () { grid.style.display = ""; })
+    ];
+    runNext();
+  }
+
   // ── Report ───────────────────────────────────────────────────────────
   function report() {
     var lines = [];
@@ -130,6 +182,15 @@
     for (var k = longTasks.length - 1; k >= 0; k--) {
       lines.push("  @" + ms(longTasks[k].start) + " | " + ms(longTasks[k].dur) + "ms");
     }
+    lines.push("");
+    lines.push("PROBES (auto, after load)");
+    lines.push("  cv " + (window.CSS && CSS.supports && CSS.supports("content-visibility", "auto") ? "supported" : "NOT supported") +
+      ", card content-visibility: " + (function () {
+        var c = document.querySelector("#library-grid .card");
+        return c ? getComputedStyle(c).contentVisibility : "no card";
+      })() + ", doc " + document.documentElement.scrollHeight + "px");
+    if (!probes.length) lines.push("  (not run yet)");
+    for (var m = 0; m < probes.length; m++) lines.push("  " + probes[m]);
     return lines.join("\n");
   }
 
@@ -159,6 +220,7 @@
     if (!document.body) { setTimeout(mount, 50); return; }
     document.body.appendChild(el);
     render();
+    setTimeout(startProbes, 4000);
   }
   mount();
 })();
