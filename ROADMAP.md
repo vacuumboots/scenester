@@ -4,7 +4,8 @@ Scenester is a tool I actually use to clip films out of my Plex library, not a
 demo built to look like one. This roadmap is ordered by what a stranger hits
 first: the repo, the README, the code, then the details.
 
-Last updated 2026-12-10. Current state: P0 and P1 are shipped (unprivileged
+Last updated 2026-12-22 (added P2.6 from the read-only audit at
+`docs/audits/2026-12-22-optimization-audit.md`). Current state: P0 and P1 are shipped (unprivileged
 container, no published port, shared-secret API gate, pinned build inputs, a
 shipped compose file, a generated demo loop, a rebuilt README and tagged
 releases through v2.1.0), and P3 is most of the way: the write-up is live, the
@@ -301,6 +302,86 @@ because each one is a defect class rather than a feature.
       once a 22x20px unlabelled x next to Download; that was found by review,
       not by a test, which is the point of adding one.
 
+## P2.6 · Performance (audit 2026-12-22, not started)
+
+Every number below was measured on the live v2.6.2 container on 2026-12-22 and
+the full evidence is in `docs/audits/2026-12-22-optimization-audit.md` (route
+p50/p90/p99 from 4,695 structured-log records over 22.9 h, `/metrics`, two
+in-container probes, host pressure). Nothing here changes the UI, the clip
+engine or the no-AI beat index. One item per sitting, tests green in the same
+commit, and any new setting goes through `_env()` and lands in the README
+config table in the same phase. No frontend files are touched, so no
+cache-busters move.
+
+- [ ] **Run beat scans politely (F1).** During a scan the host sits at load
+      11.83 on 4 cores, `/proc/pressure/io` some avg10 17.7 %, and
+      `/api/frame` p99 is 4.26 s against a p50 of 11 ms, because scan ffmpeg is
+      a child of the same cgroup and reads the same spinners. Fix: `os.nice(10)`
+      plus idle I/O class on the `_run_pass` child, and an optional
+      `SCENESTER_BEAT_FFMPEG_THREADS` knob beside the other `_env()` settings.
+      Done when: a scan is running and `/api/frame` p95 stays under 1 s while
+      host load stays under 6; the saved beat output is unchanged; tests green.
+      If there is no measurable difference, revert it. ~30 min.
+- [ ] **Cache the encoded library body (F4).** `/api/library` re-encodes and
+      re-gzips 532 KB on every load (gzip alone 46.6 ms of CPU; p50 80 ms, max
+      1.14 s). Keep the gzipped bytes beside the cached list in
+      `_library_cache`, rebuilt in `_refresh_library`, served with
+      `Content-Encoding: gzip` and `Vary: Accept-Encoding`. The list stays the
+      one source of truth; the bytes are a derived value. Done when: p50 under
+      20 ms, the body byte-identical to what the middleware produced, library
+      tests green. ~1 h.
+- [ ] **Polls and retries (F6).** `/api/sessions` is called 495 times in 22.9 h
+      and hits Plex each time: give it `SCENESTER_SESSIONS_TTL` (default 15 s).
+      `plex.fetch_image` has no retry and `/api/thumb` answered 502 twice on
+      Plex blips: one retry after 0.2 s. `/api/subtitle/{id}` re-reads an .srt
+      the quote index already parsed (p50 78 ms): serve from the index or a
+      cached .vtt. Done when: session calls down more than 90 %, no 502 in a
+      week, subtitle route p50 under 20 ms. ~1 h.
+- [ ] **Frame single-flight and beat prewarm (F3).** Cold frame extraction is
+      p90 2.05 s, p99 4.26 s (111 misses averaging 1.36 s). Two fixes, both
+      backend: an in-flight map keyed on the cache filename so a strip request
+      and a beat-row request for the same `(media_id, t)` share one ffmpeg;
+      and a sequential background prewarm of beat-start frames after a beat
+      build, inside `_FRAME_SEM`. Done when: logs show one spawn per
+      `(media_id, t)` under a race, the beat panel's second open reads the
+      frame cache (`/metrics` hit counter moves), and a failed prewarm never
+      fails the build. Do not change `FRAME_WIDTH` or the seek form. ~1
+      evening.
+- [ ] **Beat scan throughput, measured (F2).** 3.3x realtime today (196 s for a
+      10.7 min film); a 135 min film projects to ~30 min. One experiment at a
+      time, each compared against the saved index for the same film: hardware
+      decode for passes 1 and 2 (`-hwaccel vaapi`, decode only); a `scale`
+      before `select='gt(scene,0.30)'` **only if** the ground truth still holds
+      (17 beats, median 34.5 s on the reviewed episode; 11 beats, median 44.5 s
+      on the slow film), because 0.30 is calibrated at full resolution;
+      merging passes 1 and 2 only if peak RSS stays under 1.5 GB (the
+      single-pass build died at 2.7 GB inside the 3 GB cap); `SAMPLE_FPS` 3 to
+      2. A faster scan that returns different beats is a regression. Commit the
+      bench script beside `scripts/bench_encode.sh`. Done when: one experiment
+      gives at least 1.5x realtime on the same film with identical beats, or
+      each is reverted with its numbers written into the audit. ~1 evening.
+- [ ] **Quote store on SQLite + FTS5, behind a flag (F5).** 76 MB JSON, 4.38 s
+      cold load, ~300 MB of the 681 MB RSS for 1.48 M lines, and a 6 h TTL that
+      stats 1,534 subtitle files. Add `SCENESTER_QUOTE_STORE=json|sqlite` with
+      json as the default, endpoint and response shape unchanged, parity proven
+      by a recorded-query harness against `_search_quote_index` (word-boundary,
+      2-character minimum, per-movie cap 3, global cap 1000). Done when: cold
+      load under 0.5 s, RSS down ~300 MB, parity green for every recorded
+      query, the JSON path still answers. This is deliberately ahead of the
+      AI items: the same file is where an embeddings table goes. ~1-2
+      evenings.
+
+**Not in this phase:** cold frame seeks (spinner physics, 1.36 s mean, roughly
+double while Plex transcodes), the library payload size (532 KB to 98 KB gzip
+is already the fix), and anything that replaces the deterministic beat index
+with a model.
+
+**AI items stay where they are.** P4 semantic beats is not pulled forward by
+this phase. The pre-condition for any model call remains the pre-registered
+blind evaluation (40 taps, three outcomes, a novelty measure) described in
+`docs/audits/` and the skill's `references/suggested-moments.md`; the JSONL
+scorer for it is the first deliverable, before a single API call.
+
 ## P3 — Distribution
 
 - [x] **Write it up on returnspace.net.** Live at
@@ -414,6 +495,7 @@ Written to be pasted, with numbers that are measured rather than estimated:
 | P1 first 90 seconds | ~6-10 h | Done 2026-11-11 |
 | P2.5 scene index | ~2-3 evenings | Done, v1.3.0 |
 | P2 depth | ~3-4 evenings | Ongoing, one item per sitting |
+| P2.6 performance | ~3 evenings | After the 2026-12-22 audit, cheapest item first |
 | P3 distribution | ~2-3 h plus publishing | After P1 |
 | P4 semantic beats | ~1-2 evenings | Not doing: the direction it belonged to was declined |
 
