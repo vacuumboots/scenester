@@ -5,7 +5,9 @@ a path passed to it). The tests lock in *current* behavior so future refactors
 don't silently change clip naming, subtitle parsing, or the video MIME map.
 """
 
+import captions
 import main
+import naming
 
 
 # ── _video_mime ────────────────────────────────────────────────────────────
@@ -29,20 +31,20 @@ def test_video_mime_case_insensitive():
 
 
 def test_slugify_basic():
-    assert main._slugify("The Matrix") == "The_Matrix"
+    assert naming.slugify("The Matrix") == "The_Matrix"
 
 
 def test_slugify_collapses_separators():
-    assert main._slugify("  Star   Wars---Ep. IV  ") == "Star_Wars_Ep_IV"
+    assert naming.slugify("  Star   Wars---Ep. IV  ") == "Star_Wars_Ep_IV"
 
 
 def test_slugify_strips_punctuation():
-    assert main._slugify("Star Wars: Episode IV") == "Star_Wars_Episode_IV"
+    assert naming.slugify("Star Wars: Episode IV") == "Star_Wars_Episode_IV"
 
 
 def test_slugify_empty_or_symbols_returns_unknown():
-    assert main._slugify("") == "unknown"
-    assert main._slugify("!!!@@@") == "unknown"
+    assert naming.slugify("") == "unknown"
+    assert naming.slugify("!!!@@@") == "unknown"
 
 
 # ── _clip_basename ─────────────────────────────────────────────────────────
@@ -50,7 +52,7 @@ def test_slugify_empty_or_symbols_returns_unknown():
 
 def test_clip_basename_movie():
     meta = {"title": "Inception"}
-    assert main._clip_basename(meta, 5307.2, 5337.4) == "Inception_5307.2-5337.4"
+    assert naming.clip_basename(meta, 5307.2, 5337.4) == "Inception_5307.2-5337.4"
 
 
 def test_clip_basename_episode_with_show():
@@ -62,7 +64,7 @@ def test_clip_basename_episode_with_show():
         "episode": 2,
     }
     assert (
-        main._clip_basename(meta, 120.0, 150.0)
+        naming.clip_basename(meta, 120.0, 150.0)
         == "Breaking_Bad_Pilot_S01E02_120.0-150.0"
     )
 
@@ -71,14 +73,14 @@ def test_clip_basename_episode_without_show_title():
     # Current behavior: an episode with no show_title gets the "unknown" slug
     # (because _slugify("") returns "unknown"). Characterized, not idealized.
     meta = {"type": "episode", "title": "Pilot", "season": 3, "episode": 7}
-    assert main._clip_basename(meta, 1.5, 2.5) == "unknown_Pilot_S03E07_1.5-2.5"
+    assert naming.clip_basename(meta, 1.5, 2.5) == "unknown_Pilot_S03E07_1.5-2.5"
 
 
 def test_clip_basename_no_collision_on_subsecond_difference():
     # Same integer-second range, different sub-second → distinct filenames
     # (the Task 1.2 fix).
-    a = main._clip_basename({"title": "Inception"}, 30.2, 40.4)
-    b = main._clip_basename({"title": "Inception"}, 30.8, 40.4)
+    a = naming.clip_basename({"title": "Inception"}, 30.2, 40.4)
+    b = naming.clip_basename({"title": "Inception"}, 30.8, 40.4)
     assert a != b
     assert a == "Inception_30.2-40.4"
     assert b == "Inception_30.8-40.4"
@@ -86,41 +88,41 @@ def test_clip_basename_no_collision_on_subsecond_difference():
 
 def test_clip_basename_slugifies_title():
     meta = {"title": "The Matrix: Reloaded"}
-    assert main._clip_basename(meta, 10.0, 20.0) == "The_Matrix_Reloaded_10.0-20.0"
+    assert naming.clip_basename(meta, 10.0, 20.0) == "The_Matrix_Reloaded_10.0-20.0"
 
 
 # ── _clip_variant: the filename is the clip cache key ──────────────────────
 
 
 def test_clip_variant_plain_clip_keeps_legacy_name():
-    assert main._clip_variant(False, False, 3, "white", "bottom") == ""
+    assert naming.clip_variant(False, False, 3, "white", "bottom") == ""
 
 
 def test_clip_variant_captions_get_a_distinct_filename():
     meta = {"title": "Possible Love"}
-    plain = main._clip_basename(meta, 8807.9, 8886.3)
-    variant = main._clip_variant(True, False, 3, "white", "bottom")
+    plain = naming.clip_basename(meta, 8807.9, 8886.3)
+    variant = naming.clip_variant(True, False, 3, "white", "bottom")
     assert variant == "-cap3"
-    assert main._clip_basename(meta, 8807.9, 8886.3, variant) == "Possible_Love_8807.9-8886.3-cap3"
+    assert naming.clip_basename(meta, 8807.9, 8886.3, variant) == "Possible_Love_8807.9-8886.3-cap3"
     # A captioned export must never reuse the captionless file already on disk
-    assert plain != main._clip_basename(meta, 8807.9, 8886.3, variant)
+    assert plain != naming.clip_basename(meta, 8807.9, 8886.3, variant)
 
 
 def test_clip_variant_encodes_style_and_crop():
-    assert main._clip_variant(True, False, 1, "yellow", "middle") == "-cap1-middle-yellow"
-    assert main._clip_variant(False, True, 3, "white", "bottom") == "-v"
-    assert main._clip_variant(True, True, 3, "white", "bottom") == "-v-cap3"
+    assert naming.clip_variant(True, False, 1, "yellow", "middle") == "-cap1-middle-yellow"
+    assert naming.clip_variant(False, True, 3, "white", "bottom") == "-v"
+    assert naming.clip_variant(True, True, 3, "white", "bottom") == "-v-cap3"
 
 
 def test_clip_variant_names_the_audio_track_only_when_it_is_not_the_first():
     """The filename is the clip cache key, and a dual-language film produces a
     different clip per track, so the track has to be in the name. Track 0 is
     omitted so every filename written before this existed stays valid."""
-    assert main._clip_variant(False, False, 3, "white", "bottom", 0) == ""
-    assert main._clip_variant(False, False, 3, "white", "bottom", 1) == "-a1"
-    assert main._clip_variant(True, True, 3, "white", "bottom", 2) == "-v-cap3-a2"
+    assert naming.clip_variant(False, False, 3, "white", "bottom", 0) == ""
+    assert naming.clip_variant(False, False, 3, "white", "bottom", 1) == "-a1"
+    assert naming.clip_variant(True, True, 3, "white", "bottom", 2) == "-v-cap3-a2"
     # A source with no audio at all keeps the plain name.
-    assert main._clip_variant(False, False, 3, "white", "bottom", None) == ""
+    assert naming.clip_variant(False, False, 3, "white", "bottom", None) == ""
 
 
 # ── _build_clip_cmd ────────────────────────────────────────────────────────
@@ -245,12 +247,12 @@ def test_check_clip_range_rejects_backwards_ranges():
 
 
 def test_srt_timestamp_converts_to_seconds():
-    assert main._srt_timestamp("1", "2", "3", "456") == 3723.456
+    assert captions._srt_timestamp("1", "2", "3", "456") == 3723.456
 
 
 def test_fmt_srt_timestamp_formats():
-    assert main._fmt_srt_timestamp(3723.456) == "01:02:03,456"
-    assert main._fmt_srt_timestamp(0.0) == "00:00:00,000"
+    assert captions._fmt_srt_timestamp(3723.456) == "01:02:03,456"
+    assert captions._fmt_srt_timestamp(0.0) == "00:00:00,000"
 
 
 # ── parse_srt ──────────────────────────────────────────────────────────────
@@ -263,7 +265,7 @@ def test_parse_srt_comma_milliseconds(tmp_path):
         "2\n00:00:03,000 --> 00:00:04,000\n<i>Second</i> line\n\n",
         encoding="utf-8",
     )
-    entries = main.parse_srt(str(p))
+    entries = captions.parse_srt(str(p))
     assert entries == [
         {"start": 1.0, "end": 2.5, "text": "Hello world"},
         {"start": 3.0, "end": 4.0, "text": "Second line"},  # HTML stripped
@@ -273,7 +275,7 @@ def test_parse_srt_comma_milliseconds(tmp_path):
 def test_parse_srt_period_milliseconds(tmp_path):
     p = tmp_path / "period.srt"
     p.write_text("1\n00:00:01.000 --> 00:00:02.500\nHello\n\n", encoding="utf-8")
-    assert main.parse_srt(str(p)) == [
+    assert captions.parse_srt(str(p)) == [
         {"start": 1.0, "end": 2.5, "text": "Hello"}
     ]
 
@@ -283,26 +285,26 @@ def test_parse_srt_multiline_text_collapsed(tmp_path):
     p.write_text(
         "1\n00:00:01,000 --> 00:00:02,000\nLine one\nLine two\n\n", encoding="utf-8"
     )
-    entries = main.parse_srt(str(p))
+    entries = captions.parse_srt(str(p))
     assert entries[0]["text"] == "Line one Line two"
 
 
 def test_parse_srt_latin1_fallback(tmp_path):
     p = tmp_path / "latin1.srt"
     p.write_bytes("1\n00:00:01,000 --> 00:00:02,000\ncaf\xe9\n\n".encode("latin-1"))
-    entries = main.parse_srt(str(p))
+    entries = captions.parse_srt(str(p))
     assert entries == [{"start": 1.0, "end": 2.0, "text": "café"}]
 
 
 def test_parse_srt_missing_file_returns_empty():
-    assert main.parse_srt("/nonexistent/definitely-not-here.srt") == []
+    assert captions.parse_srt("/nonexistent/definitely-not-here.srt") == []
 
 
 # ── chunk_srt_for_social ───────────────────────────────────────────────────
 
 
 def test_chunk_word_grouping_and_uppercase():
-    out = main.chunk_srt_for_social(
+    out = captions.chunk_srt_for_social(
         [{"start": 0.0, "end": 2.0, "text": "one two three four"}],
         words_per_chunk=2,
     )
@@ -318,7 +320,7 @@ def test_short_entry_merges_chunks_instead_of_flashing_them():
     # readable floor. The entry re-balances into two chunks that fit its own
     # airtime (2 words + 1 word) instead of flashing three, and it never
     # borrows time from the next line.
-    out = main.chunk_srt_for_social(
+    out = captions.chunk_srt_for_social(
         [{"start": 0.0, "end": 1.0, "text": "a b c"}], words_per_chunk=1
     )
     assert out == (
@@ -365,7 +367,7 @@ def test_chunks_never_overlap():
         ],
     ]
     for entries in cases:
-        windows = _parse_chunk_windows(main.chunk_srt_for_social(entries, words_per_chunk=2))
+        windows = _parse_chunk_windows(captions.chunk_srt_for_social(entries, words_per_chunk=2))
         assert windows, entries
         for (_, prev_end), (next_start, _) in zip(windows, windows[1:]):
             # Touching is fine (no shared moment); overlapping is the bug.
@@ -374,7 +376,7 @@ def test_chunks_never_overlap():
 
 def test_chunk_sorts_by_start_time():
     # Entries given out of order come back sorted by start time.
-    out = main.chunk_srt_for_social(
+    out = captions.chunk_srt_for_social(
         [
             {"start": 2.0, "end": 3.0, "text": "later words"},
             {"start": 0.0, "end": 1.0, "text": "first words"},
@@ -387,7 +389,7 @@ def test_chunk_sorts_by_start_time():
 
 
 def test_chunk_skips_empty_entries():
-    assert main.chunk_srt_for_social([{"start": 0.0, "end": 1.0, "text": "   "}]) == ""
+    assert captions.chunk_srt_for_social([{"start": 0.0, "end": 1.0, "text": "   "}]) == ""
 
 
 # ── robustness (Phase 5): clip_jobs pruning + exception cage ───────────────

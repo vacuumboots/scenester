@@ -14,6 +14,7 @@ clip cache.
 import asyncio
 
 import main
+import naming
 import pytest
 from fastapi.testclient import TestClient
 
@@ -188,45 +189,45 @@ def test_a_media_file_missing_from_disk_is_a_404(client, clip_env, monkeypatch):
 # ── naming, which is the clip cache key ───────────────────────────────────
 
 def test_slugs_of_different_scripts_never_collide():
-    assert main._slugify("東京物語") != main._slugify("砂の女")
-    assert main._slugify("東京物語") == "東京物語"
+    assert naming.slugify("東京物語") != naming.slugify("砂の女")
+    assert naming.slugify("東京物語") == "東京物語"
 
 
 def test_slugify_strips_punctuation_and_keeps_words():
-    assert main._slugify("Little Forest: Summer/Autumn") == \
+    assert naming.slugify("Little Forest: Summer/Autumn") == \
         "Little_Forest_SummerAutumn"
-    assert main._slugify("  spaced   out  ") == "spaced_out"
+    assert naming.slugify("  spaced   out  ") == "spaced_out"
 
 
 def test_an_unspeakable_title_falls_back_to_unknown():
-    assert main._slugify("!!!") == "unknown"
-    assert main._slugify("") == "unknown"
+    assert naming.slugify("!!!") == "unknown"
+    assert naming.slugify("") == "unknown"
 
 
 def test_the_plain_clip_keeps_the_historical_name():
-    assert main._clip_variant(False, False, 3, "white", "bottom") == ""
+    assert naming.clip_variant(False, False, 3, "white", "bottom") == ""
 
 
 def test_each_pixel_option_changes_the_name():
-    base = main._clip_variant(False, False, 3, "white", "bottom")
-    assert main._clip_variant(True, False, 3, "white", "bottom") == "-cap3"
-    assert main._clip_variant(False, True, 3, "white", "bottom") == "-v"
-    assert main._clip_variant(True, True, 2, "white", "bottom") == "-v-cap2"
+    base = naming.clip_variant(False, False, 3, "white", "bottom")
+    assert naming.clip_variant(True, False, 3, "white", "bottom") == "-cap3"
+    assert naming.clip_variant(False, True, 3, "white", "bottom") == "-v"
+    assert naming.clip_variant(True, True, 2, "white", "bottom") == "-v-cap2"
 
 
 def test_caption_style_defaults_are_omitted_but_differences_are_not():
-    assert main._clip_variant(True, False, 3, "white", "bottom",
+    assert naming.clip_variant(True, False, 3, "white", "bottom",
                               caption_size="medium",
                               caption_style="outline") == "-cap3"
-    varied = main._clip_variant(True, False, 3, "yellow", "top",
+    varied = naming.clip_variant(True, False, 3, "yellow", "top",
                                 caption_size="large", caption_style="box")
     assert varied == "-cap3-top-yellow-szlarge-box"
 
 
 def test_the_first_audio_track_is_left_out_of_the_name():
-    assert main._clip_variant(False, False, 3, "white", "bottom",
+    assert naming.clip_variant(False, False, 3, "white", "bottom",
                               audio_track=0) == ""
-    assert main._clip_variant(False, False, 3, "white", "bottom",
+    assert naming.clip_variant(False, False, 3, "white", "bottom",
                               audio_track=1) == "-a1"
-    assert main._clip_variant(False, False, 3, "white", "bottom",
+    assert naming.clip_variant(False, False, 3, "white", "bottom",
                               audio_track=None) == ""

@@ -10,6 +10,7 @@ import json
 
 import pytest
 
+import captions
 import main
 import plex
 
@@ -46,13 +47,13 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setattr(plex, "_find_subtitle_path", lambda _fp: str(srt))
 
     calls = {"n": 0}
-    real_parse = main.parse_srt
+    real_parse = captions.parse_srt
 
     def counting(path):
         calls["n"] += 1
         return real_parse(path)
 
-    monkeypatch.setattr(main, "parse_srt", counting)
+    monkeypatch.setattr(captions, "parse_srt", counting)
     return {"cache": cache, "srt": srt, "calls": calls, "items": items}
 
 

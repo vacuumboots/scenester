@@ -1,5 +1,22 @@
 # Scenester Changelog
 
+## 2026-12-22 · v2.6.5: the pure rules leave main.py
+
+Structural, no behaviour change. `main.py` was 3,336 lines with six concerns in
+one namespace; the rules that do not need the app moved to modules of their own.
+
+- **`naming.py`** owns filenames: `slugify`, `clip_variant`, `clip_basename`,
+  `cut_tag`. A filename is the clip cache key, so those four rules have one
+  home and say so in the module docstring.
+- **`captions.py`** owns caption text and look: `parse_srt`,
+  `chunk_srt_for_social`, `force_style`, `caption_burn`, with the chunk timing
+  constants. Pure functions over text and numbers, so the cue clipping and the
+  style string are still asserted without an encode.
+- **`tests/openapi_snapshot.json`** pins the HTTP surface (27 paths, 5 models)
+  so every later extraction is proved against the generated schema rather than
+  by reading. Regenerate deliberately with `UPDATE_OPENAPI=1`.
+- `main.py` 3,336 to 3,022 lines. 320 tests, coverage 66.6 %.
+
 ## 2026-12-22 · v2.6.4: the library listing is encoded once, not per load
 
 `/api/library` is 532 KB of JSON and the client fetches it on every page load.

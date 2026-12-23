@@ -32,9 +32,11 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 import beats
+import captions
+import naming
 import plex
 
-APP_VERSION = "2.6.4"
+APP_VERSION = "2.6.5"
 
 
 def _env(suffix: str, default: str | None = None):
@@ -473,269 +475,6 @@ def _video_mime(path: str) -> str:
     """
     ext = os.path.splitext(path)[1].lower()
     return _VIDEO_MIME.get(ext, "video/mp4")
-
-def _slugify(text: str) -> str:
-    """Convert a title to a filename-safe slug, keeping letters in any script.
-
-    ASCII-only stripping turned every non-Latin title into "unknown": 東京物語
-    and 砂の女 slugged identically, so the same range from either film produced
-    the same filename and the second POST returned the first film's clip as
-    "ready" (the clip cache is keyed on the filename).
-    """
-    # \w is unicode-aware: letters survive, punctuation does not.
-    s = re.sub(r"[^\w _-]", "", text, flags=re.UNICODE)
-    s = re.sub(r"[ _-]+", "_", s).strip("_")
-    return s or "unknown"
-
-def _clip_variant(
-    captions: bool, vertical: bool, words_per_chunk: int,
-    caption_color: str, caption_position: str,
-    audio_track: int | None = 0,
-    caption_size: str = "medium", caption_style: str = "outline",
-) -> str:
-    """Filename suffix describing the render options, or "" for the plain clip.
-
-    The clip cache is keyed on the filename, so the filename MUST change when
-    anything that alters the pixels changes — otherwise toggling "Burn
-    subtitles" after a captionless export of the same range returns the old
-    file in the `ready` path and the captions silently never appear.
-
-    Audio counts too, and it is not only a pixel question: the same range of a
-    dual-language film is a different clip per track. Track 0 is left out of
-    the name so the historical filenames stay valid.
-
-    Plain clip (no captions, no crop, first track) keeps the historical name so
-    existing clips and their filenames stay valid.
-    """
-    parts: list[str] = []
-    if vertical:
-        parts.append("v")
-    if captions:
-        parts.append(f"cap{words_per_chunk}")
-        if caption_position != "bottom":
-            parts.append(caption_position)
-        if caption_color != "white":
-            parts.append(caption_color)
-        if caption_size != "medium":
-            parts.append(f"sz{caption_size}")
-        if caption_style != "outline":
-            parts.append(caption_style)
-    if audio_track is not None and audio_track != 0:
-        parts.append(f"a{audio_track}")
-    return "-" + "-".join(parts) if parts else ""
-
-
-def _clip_basename(
-    meta: dict, start_sec: float, end_sec: float, variant: str = "",
-) -> str:
-    """Build a human-friendly clip filename without extension.
-
-    Sub-second precision is kept to one decimal so distinct clips never
-    collide (same-integer-second ranges produce different filenames).
-    `variant` carries the render options (captions/crop) — see _clip_variant.
-
-    Movies:    Movie_Title_2014_19774_5307.2-5337.4
-    Episodes:  Show_Title_S01E03_12345_5307.2-5337.4
-    """
-    title = _slugify(meta.get("title", "Unknown"))
-    # The library holds same-titled films (three "Mother", two "Bottle Rocket")
-    # and duplicate copies. Year separates most of them; the media id is the
-    # only true unique key, because duplicates share a title AND a year.
-    year = meta.get("year")
-    if year:
-        title = f"{title}_{year}"
-    if meta.get("type") == "episode":
-        show = _slugify(meta.get("show_title", ""))
-        s = str(meta.get("season", 0)).zfill(2)
-        e = str(meta.get("episode", 0)).zfill(2)
-        prefix = f"{show}_{title}_S{s}E{e}" if show else f"{title}_S{s}E{e}"
-    else:
-        prefix = title
-    start = f"{start_sec:.1f}"
-    end = f"{end_sec:.1f}"
-    media_id = meta.get("media_id")
-    tag = f"_{media_id}" if media_id else ""
-    return f"{prefix}{tag}_{start}-{end}{variant}"
-
-
-def _cut_tag(ranges: list[tuple[float, float]]) -> str:
-    """Filename suffix that identifies one exact multi-range selection.
-
-    The clip cache is keyed on the filename, so two different cuts of the same
-    span must not collide. A digest of the ranges (to 0.01s) does that while
-    staying readable: `-cut4-93f21a0c`.
-    """
-    key = ";".join(f"{s:.2f}-{e:.2f}" for s, e in ranges)
-    digest = hashlib.sha1(key.encode("utf-8")).hexdigest()[:8]
-    return f"-cut{len(ranges)}-{digest}"
-
-# ── Subtitle utilities ────────────────────────────────────────────────────
-
-_SRT_RE = re.compile(
-    r"(\d+)\s*\n"                      # index
-    r"(\d{2}):(\d{2}):(\d{2})[.,](\d{3})\s*-->\s*"   # start timestamp
-    r"(\d{2}):(\d{2}):(\d{2})[.,](\d{3})\s*\n"       # end timestamp
-    r"((?:.+\n?)+?)(?=\n\n|\n*$)",                    # text (one or more lines)
-    re.MULTILINE,
-)
-
-_STRIP_HTML = re.compile(r"<[^>]+>")
-
-
-def _srt_timestamp(h: str, m: str, s: str, ms: str) -> float:
-    """Convert SRT timestamp components to seconds."""
-    return int(h) * 3600 + int(m) * 60 + int(s) + int(ms) / 1000
-
-
-def _fmt_srt_timestamp(total_sec: float) -> str:
-    """Format seconds as an SRT timestamp: HH:MM:SS,mmm."""
-    h = int(total_sec // 3600)
-    m = int((total_sec % 3600) // 60)
-    s = int(total_sec % 60)
-    ms = int((total_sec % 1) * 1000)
-    return f"{h:02d}:{m:02d}:{s:02d},{ms:03d}"
-
-
-def parse_srt(srt_path: str) -> list[dict]:
-    """Parse an .srt file into a list of {start, end, text} dicts.
-
-    start/end are in seconds. Blank lines and HTML tags are stripped.
-    """
-    try:
-        content = Path(srt_path).read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError):
-        try:
-            content = Path(srt_path).read_text(encoding="latin-1")
-        except OSError:
-            return []
-
-    entries: list[dict] = []
-    for match in _SRT_RE.finditer(content):
-        start = _srt_timestamp(match.group(2), match.group(3), match.group(4), match.group(5))
-        end = _srt_timestamp(match.group(6), match.group(7), match.group(8), match.group(9))
-        text = match.group(10).strip()
-        # Strip HTML tags, collapse whitespace
-        text = _STRIP_HTML.sub("", text)
-        text = re.sub(r"\s+", " ", text).strip()
-        if text:
-            entries.append({"start": start, "end": end, "text": text})
-    return entries
-
-
-def chunk_srt_for_social(srt_entries: list[dict], words_per_chunk: int = 3) -> str:
-    """Convert parsed SRT entries into a new SRT with word-chunked timing.
-
-    Each subtitle entry is split into groups of about `words_per_chunk` words,
-    with the entry's time span distributed across the groups, so the on-screen
-    line advances with the speech. Groups are re-balanced within the entry when
-    the naive split would flash each one for less than CAPTION_MIN_DISPLAY: a
-    short line shows two or three words with room to read them, rather than
-    four chunks nobody can see.
-    """
-    chunks: list[dict] = []
-    for entry in srt_entries:
-        words = entry["text"].split()
-        if not words:
-            continue
-
-        total_words = len(words)
-        duration = max(entry["end"] - entry["start"], 0.0)
-
-        groups = _caption_word_groups(words, words_per_chunk)
-        if len(groups) > 1 and duration / len(groups) < CAPTION_MIN_DISPLAY:
-            # Fewer, longer chunks: readability is a budget, and the budget is
-            # the entry's own airtime.
-            want = max(1, int(duration / CAPTION_MIN_DISPLAY))
-            per_group = -(-total_words // want)          # ceil: fewest groups
-            groups = _caption_word_groups(words, max(words_per_chunk, per_group))
-
-        # Proportional to word count, so a longer group holds the screen longer.
-        cursor = 0
-        for group in groups:
-            frac_start = cursor / total_words
-            frac_end = min((cursor + len(group)) / total_words, 1.0)
-            cursor += len(group)
-            chunks.append({
-                "start": entry["start"] + frac_start * duration,
-                "end": entry["start"] + frac_end * duration,
-                "text": " ".join(group).upper(),  # uppercase for impact
-            })
-
-    _sequence_caption_chunks(chunks)
-
-    # Build new SRT
-    lines: list[str] = []
-    for idx, c in enumerate(chunks, 1):
-        lines.append(str(idx))
-        lines.append(
-            f"{_fmt_srt_timestamp(c['start'])} --> {_fmt_srt_timestamp(c['end'])}"
-        )
-        lines.append(c["text"])
-        lines.append("")  # blank line separator
-
-    return "\n".join(lines)
-
-
-# Caption chunks must never overlap. libass stacks simultaneous events, so two
-# chunks sharing a moment render as one line ABOVE the other instead of one
-# after the other — the "second subtitle appears on top" bug. Fast SRT lines,
-# short entries and two-speaker dialogue (genuinely overlapping source entries)
-# all produced overlaps here.
-CAPTION_CHUNK_GAP = 0.02      # air between chunks that had to be pushed
-CAPTION_MIN_DISPLAY = 0.40    # shortest chunk worth reading
-CAPTION_MIN_VISIBLE = 0.12    # last resort so no chunk is zero-length
-
-
-def _caption_word_groups(words: list[str], size: int) -> list[list[str]]:
-    """Split words into near-equal groups of at most about `size` words."""
-    size = max(1, size)
-    n = max(1, -(-len(words) // size))          # ceil
-    base, extra = divmod(len(words), n)
-    groups: list[list[str]] = []
-    cursor = 0
-    for g in range(n):
-        take = base + (1 if g < extra else 0)
-        if take:
-            groups.append(words[cursor:cursor + take])
-        cursor += take
-    return groups
-
-# Caption look, as presets. Values are in the ASS script's PlayRes (384x288),
-# which libass scales to the real frame, so "large" is large on a 1080p clip
-# and on a 1080x1920 vertical one alike. 28/60 are the shipped defaults — keep
-# them so an unedited export looks exactly as it did before these options.
-_CAPTION_FONT_SIZES = {"small": 20, "medium": 28, "large": 38}
-_CAPTION_POSITIONS = {
-    "top": ("8", 40),        # top-centre
-    "middle": ("5", 0),      # dead centre (MarginV is ignored for 5)
-    "lower": ("2", 110),     # lower-third, raised above the default
-    "bottom": ("2", 60),     # bottom-centre (default)
-}
-
-
-def _sequence_caption_chunks(chunks: list[dict]) -> None:
-    """Sort chunks by start and make them strictly sequential, in place.
-
-    One job: no two chunks may share a moment on screen. Chunks that merely
-    touch are left exactly where they are (the common case, so word timing
-    stays true to the speech); a chunk that starts before the previous one ends
-    is pushed forward by CAPTION_CHUNK_GAP, never pulled backwards. That is the
-    fix for a line followed quickly by another appearing ABOVE it: the overlap
-    came from here, and libass stacks simultaneous events instead of stacking
-    them in time.
-    """
-    chunks.sort(key=lambda c: c["start"])
-    prev_end: float | None = None
-    for c in chunks:
-        start = c["start"]
-        if prev_end is not None and start < prev_end:
-            start = prev_end + CAPTION_CHUNK_GAP
-        end = c["end"]
-        if end <= start:
-            end = start + CAPTION_MIN_VISIBLE
-        c["start"], c["end"] = start, end
-        prev_end = end
-
 
 # ── Paths ────────────────────────────────────────────────────────────────
 
@@ -1645,7 +1384,7 @@ async def _beat_build(media_id: int, file_path: str, subtitle_path: str | None) 
             _BEAT_ACTIVE = media_id
             lines = []
             if subtitle_path and os.path.isfile(subtitle_path):
-                lines = await asyncio.to_thread(parse_srt, subtitle_path)
+                lines = await asyncio.to_thread(captions.parse_srt, subtitle_path)
             _BEAT_PROGRESS[media_id] = 0
             index = await asyncio.to_thread(
                 beats.build_index, media_id, file_path, lines,
@@ -1831,7 +1570,7 @@ async def subtitle_lines(media_id: int):
     subtitle_path = meta.get("subtitle_path")
     if not subtitle_path or not os.path.isfile(subtitle_path):
         return {"lines": []}
-    return {"lines": parse_srt(subtitle_path)}
+    return {"lines": captions.parse_srt(subtitle_path)}
 
 
 @app.get("/api/subtitle/{media_id}")
@@ -1978,7 +1717,7 @@ def _parse_subtitles(items: list[dict], cached: dict[int, dict] | None = None):
             continue
         entry = cached.get(mid)
         if not entry or entry.get("source") != source:
-            lines = parse_srt(sub_path)
+            lines = captions.parse_srt(sub_path)
             if not lines:
                 continue
             entry = {"source": source,
@@ -2447,60 +2186,6 @@ def _scale_filter(vertical: bool) -> str:
     return "scale=1920:-2"
 
 
-def _caption_style(caption_color: str, caption_size: str,
-                   caption_position: str, caption_style: str) -> str:
-    """The libass `force_style` string for a caption look.
-
-    Presets rather than free numbers: the owner clips from a phone with limited
-    fine motor control, so nothing here is a slider. `box` switches BorderStyle
-    to 3, where libass fills the panel from OutlineColour (it is the box colour,
-    not a border) and Outline is the padding in px at the script resolution.
-    """
-    primary = "&H00FFFFFF" if caption_color == "white" else "&H0000FFFF"
-    font_size = _CAPTION_FONT_SIZES.get(caption_size, 28)
-    alignment, margin_v = _CAPTION_POSITIONS.get(caption_position, ("2", 60))
-    if caption_style == "box":
-        style_tail = ("BorderStyle=3,Outline=6,Shadow=0,"
-                      "OutlineColour=&H8F000000,BackColour=&H8F000000,")
-    else:
-        style_tail = ("BorderStyle=1,Outline=3,Shadow=1,"
-                      "BackColour=&H00000000,OutlineColour=&H00000000,")
-    return ("FontName=Arial Bold,"
-            f"FontSize={font_size},"
-            f"PrimaryColour={primary},"
-            f"{style_tail}"
-            f"MarginV={margin_v},"
-            f"Alignment={alignment}")
-
-
-def _caption_burn(entries: list[dict], start_sec: float, duration: float,
-                  words_per_chunk: int, caption_color: str,
-                  caption_position: str, caption_size: str,
-                  caption_style: str) -> tuple[str | None, str | None]:
-    """(subtitle text, force_style) for the cues that overlap this clip.
-
-    Returns text rather than writing a file so the caller keeps ownership of
-    CLIPS_DIR and the temp name — which is also what makes the cue clipping
-    testable without an encode.
-    """
-    clip_start = start_sec
-    clip_end = start_sec + duration
-    relevant: list[dict] = []
-    for e in entries:
-        if e["end"] <= clip_start or e["start"] >= clip_end:
-            continue
-        s = max(e["start"], clip_start) - clip_start
-        e_end = min(e["end"], clip_end) - clip_start
-        if e_end - s >= 0.1:
-            relevant.append({"start": s, "end": e_end, "text": e["text"]})
-    if not relevant:
-        return None, None
-    chunked = chunk_srt_for_social(relevant, words_per_chunk=words_per_chunk)
-    style = _caption_style(caption_color, caption_size, caption_position,
-                           caption_style)
-    return chunked, style
-
-
 def _meta_args(meta: dict | None) -> list[str]:
     """`-metadata` pairs for the clip, from Plex's film or episode dict."""
     args: list[str] = []
@@ -2560,12 +2245,13 @@ async def _clip_impl(
     vf_chain: list[str] = [_scale_filter(vertical)]
 
     # ── Caption burning from SRT ────────────────────────────────────
-    # The cue clipping and the style string live in _caption_burn() so they can
-    # be asserted without an encode; this keeps only the file and the ordering.
+    # The cue clipping and the style string live in captions.caption_burn() so
+    # they can be asserted without an encode; this keeps only the file and the
+    # ordering.
     if subtitle_path and os.path.isfile(subtitle_path):
-        entries = parse_srt(subtitle_path)
+        entries = captions.parse_srt(subtitle_path)
         if entries:
-            chunked, style = _caption_burn(
+            chunked, style = captions.caption_burn(
                 entries, start_sec, duration, words_per_chunk,
                 caption_color, caption_position, caption_size, caption_style,
             )
@@ -3106,20 +2792,20 @@ async def create_clip(req: ClipRequest):
     else:
         audio_track = req.audio_track
 
-    variant = _clip_variant(
+    variant = naming.clip_variant(
         req.captions, req.vertical, req.words_per_chunk,
         req.caption_color, req.caption_position, audio_track,
         req.caption_size, req.caption_style,
     )
     ext = "gif" if req.format == "gif" else "mp4"
     if len(ranges) == 1:
-        filename = f"{_clip_basename(meta, ranges[0][0], ranges[0][1], variant)}.{ext}"
+        filename = f"{naming.clip_basename(meta, ranges[0][0], ranges[0][1], variant)}.{ext}"
     else:
         # A cut is named off the overall span plus a digest of the exact
         # selection, so two different cuts of the same span cannot collide in
         # the filename-keyed clip cache.
         filename = (
-            f"{_clip_basename(meta, ranges[0][0], ranges[-1][1], variant + _cut_tag(ranges))}.{ext}"
+            f"{naming.clip_basename(meta, ranges[0][0], ranges[-1][1], variant + naming.cut_tag(ranges))}.{ext}"
         )
 
     # Check if already running

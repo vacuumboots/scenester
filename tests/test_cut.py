@@ -12,6 +12,7 @@ import pytest
 from fastapi import HTTPException
 
 import main
+import naming
 
 
 META = {
@@ -63,27 +64,27 @@ async def _start(req):
 # ── _cut_tag ───────────────────────────────────────────────────────────────
 
 def test_cut_tag_is_stable():
-    a = main._cut_tag([(1.0, 2.0), (5.0, 6.0)])
-    b = main._cut_tag([(1.0, 2.0), (5.0, 6.0)])
+    a = naming.cut_tag([(1.0, 2.0), (5.0, 6.0)])
+    b = naming.cut_tag([(1.0, 2.0), (5.0, 6.0)])
     assert a == b
     assert a.startswith("-cut2-")
 
 
 def test_cut_tag_changes_with_selection():
-    a = main._cut_tag([(1.0, 2.0), (5.0, 6.0)])
-    b = main._cut_tag([(1.0, 2.0), (5.0, 9.0)])
+    a = naming.cut_tag([(1.0, 2.0), (5.0, 6.0)])
+    b = naming.cut_tag([(1.0, 2.0), (5.0, 9.0)])
     assert a != b
 
 
 def test_cut_tag_is_order_sensitive():
     # Same ranges, different edit: the order is the cut, so the names differ.
-    a = main._cut_tag([(1.0, 2.0), (5.0, 6.0)])
-    b = main._cut_tag([(5.0, 6.0), (1.0, 2.0)])
+    a = naming.cut_tag([(1.0, 2.0), (5.0, 6.0)])
+    b = naming.cut_tag([(5.0, 6.0), (1.0, 2.0)])
     assert a != b
 
 
 def test_cut_tag_counts_ranges():
-    assert main._cut_tag([(1.0, 2.0), (3.0, 4.0), (5.0, 6.0)]).startswith("-cut3-")
+    assert naming.cut_tag([(1.0, 2.0), (3.0, 4.0), (5.0, 6.0)]).startswith("-cut3-")
 
 
 # ── Filename + dispatch ────────────────────────────────────────────────────
@@ -111,7 +112,7 @@ def test_single_range_keeps_the_legacy_filename(media, monkeypatch):
     req = main.ClipRequest(media_id=42, start_sec=10, end_sec=14)
     result = asyncio.run(_start(req))
 
-    expected = main._clip_basename(media, 10.0, 14.0) + ".mp4"
+    expected = naming.clip_basename(media, 10.0, 14.0) + ".mp4"
     assert result["filename"] == expected
     assert calls[0][0] == "single"
 

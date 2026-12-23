@@ -4,6 +4,24 @@ The README carries the shape of the system (a FastAPI app, ffmpeg, a bind-mounte
 cache, no database). This file is for the parts where the interesting decision
 is not visible from a diagram.
 
+## Module map
+
+```
+backend/
+  main.py       the FastAPI app: middleware, routes, the clip engine
+  naming.py     clip filenames, variant suffixes, cut digests
+  captions.py   SRT parsing, caption chunking and timing, the caption look
+  beats.py      the beat index: scan passes, grouping, the cached artifact
+  plex.py       Plex metadata, subtitles, audio tracks, the PIN flow
+```
+
+One home per rule. `naming.py` is the only place a filename is decided, and a
+filename is the clip cache key; `captions.py` is the only place caption text and
+look are decided, and both are pure functions so they can be tested without an
+encode. `main.py` holds the HTTP layer and the clip engine and nothing else;
+P2.7 is moving the routes out of it, one cluster per commit, each proved by
+`tests/openapi_snapshot.json` (the generated schema) and the full suite.
+
 ---
 
 ## The beat index

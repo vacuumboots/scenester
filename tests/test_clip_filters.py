@@ -8,6 +8,7 @@ still needs a child process (spawn, progress pump, finalize) is covered by the
 live verification in the release notes, not pretended about here.
 """
 
+import captions
 import main
 import pytest
 
@@ -25,7 +26,7 @@ def test_vertical_crops_the_centre_then_fills_9x16():
 # ── caption style ──────────────────────────────────────────────────────────
 
 def test_the_default_look_is_a_white_outline():
-    style = main._caption_style("white", "medium", "bottom", "outline")
+    style = captions.force_style("white", "medium", "bottom", "outline")
     assert "FontName=Arial Bold" in style
     assert "FontSize=28" in style
     assert "PrimaryColour=&H00FFFFFF" in style
@@ -33,33 +34,33 @@ def test_the_default_look_is_a_white_outline():
 
 
 def test_yellow_is_the_other_colour():
-    style = main._caption_style("yellow", "medium", "bottom", "outline")
+    style = captions.force_style("yellow", "medium", "bottom", "outline")
     assert "PrimaryColour=&H0000FFFF" in style
 
 
 def test_box_switches_to_a_filled_panel():
     """BorderStyle=3 is a panel, and Outline is its padding, not a border."""
-    style = main._caption_style("white", "medium", "bottom", "box")
+    style = captions.force_style("white", "medium", "bottom", "box")
     assert "BorderStyle=3" in style
     assert "Outline=6" in style
     assert "&H8F000000" in style
 
 
 def test_size_presets_map_to_font_sizes():
-    assert "FontSize=20" in main._caption_style("white", "small", "bottom", "outline")
-    assert "FontSize=28" in main._caption_style("white", "medium", "bottom", "outline")
-    assert "FontSize=38" in main._caption_style("white", "large", "bottom", "outline")
+    assert "FontSize=20" in captions.force_style("white", "small", "bottom", "outline")
+    assert "FontSize=28" in captions.force_style("white", "medium", "bottom", "outline")
+    assert "FontSize=38" in captions.force_style("white", "large", "bottom", "outline")
 
 
 def test_position_presets_set_alignment_and_margin():
-    bottom = main._caption_style("white", "medium", "bottom", "outline")
-    top = main._caption_style("white", "medium", "top", "outline")
+    bottom = captions.force_style("white", "medium", "bottom", "outline")
+    top = captions.force_style("white", "medium", "top", "outline")
     assert bottom != top
     assert "Alignment=" in bottom and "MarginV=" in bottom
 
 
 def test_an_unknown_preset_falls_back_a_default():
-    style = main._caption_style("white", "colossal", "somewhere", "outline")
+    style = captions.force_style("white", "colossal", "somewhere", "outline")
     assert "FontSize=28" in style
     assert "Alignment=2" in style, "bottom-centre is the default"
 
@@ -76,7 +77,7 @@ def _entries():
 
 
 def test_only_cues_inside_the_range_are_burned_and_they_are_offset():
-    text, style = main._caption_burn(_entries(), 10.0, 10.0, 3,
+    text, style = captions.caption_burn(_entries(), 10.0, 10.0, 3,
                                      "white", "bottom", "medium", "outline")
     assert "before the clip" not in text.lower()
     assert "after the clip" not in text.lower()
@@ -85,7 +86,7 @@ def test_only_cues_inside_the_range_are_burned_and_they_are_offset():
 
 
 def test_cues_are_uppercased_for_social():
-    text, _ = main._caption_burn(_entries(), 10.0, 10.0, 3,
+    text, _ = captions.caption_burn(_entries(), 10.0, 10.0, 3,
                                  "white", "bottom", "medium", "outline")
     assert "INSIDE ONE" in text
     assert "inside one" not in text
@@ -93,7 +94,7 @@ def test_cues_are_uppercased_for_social():
 
 def test_the_first_cue_is_offset_to_clip_time():
     """A cue at 11s in a clip starting at 10s must appear at 1s."""
-    text, _ = main._caption_burn(_entries(), 10.0, 10.0, 3,
+    text, _ = captions.caption_burn(_entries(), 10.0, 10.0, 3,
                                  "white", "bottom", "medium", "outline")
     assert "00:00:01" in text or "00:00:1" in text
     assert "00:00:11" not in text
@@ -101,7 +102,7 @@ def test_the_first_cue_is_offset_to_clip_time():
 
 def test_a_cue_straddling_the_start_is_trimmed_not_dropped():
     entries = [{"start": 8.0, "end": 12.0, "text": "straddles"}]
-    text, _ = main._caption_burn(entries, 10.0, 5.0, 3,
+    text, _ = captions.caption_burn(entries, 10.0, 5.0, 3,
                                  "white", "bottom", "medium", "outline")
     assert "STRADDLES" in text
     assert text.splitlines()[1].startswith("00:00:00"), "starts at the clip head"
@@ -110,19 +111,19 @@ def test_a_cue_straddling_the_start_is_trimmed_not_dropped():
 def test_a_sliver_of_a_cue_is_dropped():
     """Under 0.1s of dialogue is not worth a frame; it also cannot be read."""
     entries = [{"start": 10.0, "end": 10.05, "text": "blink"}]
-    text, style = main._caption_burn(entries, 10.0, 5.0, 3,
+    text, style = captions.caption_burn(entries, 10.0, 5.0, 3,
                                      "white", "bottom", "medium", "outline")
     assert text is None and style is None
 
 
 def test_no_overlapping_cues_means_no_caption_filter():
     entries = [{"start": 0.0, "end": 1.0, "text": "elsewhere"}]
-    assert main._caption_burn(entries, 30.0, 5.0, 3,
+    assert captions.caption_burn(entries, 30.0, 5.0, 3,
                               "white", "bottom", "medium", "outline") == (None, None)
 
 
 def test_an_empty_subtitle_file_means_no_caption_filter():
-    assert main._caption_burn([], 0.0, 5.0, 3,
+    assert captions.caption_burn([], 0.0, 5.0, 3,
                               "white", "bottom", "medium", "outline") == (None, None)
 
 

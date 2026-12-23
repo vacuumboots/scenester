@@ -4,8 +4,7 @@ Scenester is a tool I actually use to clip films out of my Plex library, not a
 demo built to look like one. This roadmap is ordered by what a stranger hits
 first: the repo, the README, the code, then the details.
 
-Last updated 2026-12-22 (added P2.6 from the read-only audit at
-`docs/audits/2026-12-22-optimization-audit.md`). Current state: P0 and P1 are shipped (unprivileged
+Last updated 2026-12-22 (added P2.7, code craft). Current state: P0 and P1 are shipped (unprivileged
 container, no published port, shared-secret API gate, pinned build inputs, a
 shipped compose file, a generated demo loop, a rebuilt README and tagged
 releases through v2.1.0), and P3 is most of the way: the write-up is live, the
@@ -282,7 +281,7 @@ because each one is a defect class rather than a feature.
       accepted and killed. `deploy.sh` also stops before removing now — `rm -f`
       is SIGKILL, which skipped the hook entirely and made this code dead on the
       one path that matters most.
-- [ ] **Coverage in CI, target 80% — gate is at 63%, measured 64.5% (v2.5.0), 66.5% at v2.6.4.**
+- [ ] **Coverage in CI, target 80% — gate is at 63%, measured 64.5% (v2.5.0), 66.6% at v2.6.5.**
       The report, the gate and the two named gaps are done: `pytest.ini` carries
       `--cov=backend --cov-fail-under=63` so a local run and CI agree, `_env`
       precedence has a test per rule, and clip-range validation is a table plus
@@ -389,6 +388,56 @@ blind evaluation (40 taps, three outcomes, a novelty measure) described in
 `docs/audits/` and the skill's `references/suggested-moments.md`; the JSONL
 scorer for it is the first deliverable, before a single API call.
 
+## P2.7 · Code craft (started 2026-12-22: naming.py and captions.py out of main.py)
+
+Beauty is a requirement here, not a preference: a reviewer reads `main.py`
+before anything else, and 3,336 lines in one namespace is the first thing they
+see. The standard this phase holds itself to: one home per rule, a module that
+fits in a head, names from the domain, docstrings that say *why*, no dead code,
+and the test beside the rule it pins.
+
+It moves in extractions, not rewrites. Every commit is one move with no
+behaviour change: the suite stays green, and `tests/openapi_snapshot.json`
+proves the HTTP surface (paths, parameters, models, status codes) did not
+move. An extraction that turns up a bug is two commits, the fix after the
+move. Formatting-only churn never rides along with a move.
+
+- [x] **Pull the pure rules out of `main.py`.** Done v2.6.5. `naming.py`
+      (slugify, clip variant, basename, cut digest) and `captions.py` (SRT
+      parsing, word chunking, sequencing, style, burn) now own those rules;
+      `tests/openapi_snapshot.json` pins the HTTP surface (27 paths, 5 models)
+      and is the guard for every later extraction. `main.py` 3,336 to 3,022
+      lines, 320 tests, coverage 66.6 %.
+- [ ] **Split the HTTP layer by cluster.** `auth`, `library`, `frames`,
+      `beats`, `quotes`, `clips`, `media` as `APIRouter` modules, shared state
+      (caches, semaphores, metrics, `log`) in one module, `main.py` reduced to
+      a factory, middleware and lifespan. Done when the app module is under 300
+      lines, `app.openapi()` still matches the snapshot exactly, and every
+      route has moved without a redirect.
+- [ ] **One module per concern in the frontend.** `app.js` is 4,113 lines of
+      globals. Split into native ES modules (api, store, player, ribbon,
+      beats, lines, tray, export, library) with no bundler: a single version
+      constant replaces the triple `?v=` bump, and `sw.js` stays network-first
+      because it derives paths from `self.registration.scope`. Done when the
+      visible UI is unchanged, every selection behaviour still holds, and two
+      selections still cannot look active at once.
+- [ ] **Duplication and dead-code sweep.** After the split, whatever is left
+      in two places gets one home; whatever nothing calls gets deleted (with
+      the grep output in the commit message so "nothing calls it" is a claim
+      on the record, not a hunch).
+- [ ] **Close the two mutation survivors** from the 2026-12-22 probe: a
+      MIN_BEAT boundary case for `merge_beats`, and a byte-exact pin on the
+      library body (sha256, not just parsed-equal JSON).
+- [ ] **Decide the lint gate.** `ruff` in CI (dev-only, no runtime dependency)
+      with a committed config, or a documented "no linter" decision. A
+      formatter landing must be its own commit with nothing else in it, and
+      only if the diff is reviewed once by eye.
+
+**Not in this phase:** rewriting the clip engine, the beat index, or the
+graphite look (fixed constraints), and any rename that touches the public API
+or a clip filename (the clip cache is keyed on the filename, so a name change
+invalidates every existing clip).
+
 ## P3 — Distribution
 
 - [x] **Write it up on returnspace.net.** Live at
@@ -476,8 +525,11 @@ Written to be pasted, with numbers that are measured rather than estimated:
   queue depth in `/healthz`. Found the defect first with the metrics above: one
   request waiting 2.5s behind `CLIP_CONCURRENCY=2` with no signal at all.
 - Additional tests since (multi-range cuts, the Lines basket, the beat index,
-  line ticks, cut preview, the selection refactor) bring the suite to 319
+  line ticks, cut preview, the selection refactor) bring the suite to 320
   backend tests, all green in CI.
+- Split a 3,336-line FastAPI module into focused ones (clip naming, caption
+  rules) with zero behaviour change, guarded by a committed OpenAPI snapshot
+  and 320 unit tests.
 - Made beat scans yield to interactive work: every scan pass now runs behind
   `nice -n 10` and `ionice -c 3`, which took cold frame extraction during a
   135-minute scan from a 2554 ms mean to 1540 ms on the same host, at the cost
@@ -510,6 +562,7 @@ Written to be pasted, with numbers that are measured rather than estimated:
 | P2.5 scene index | ~2-3 evenings | Done, v1.3.0 |
 | P2 depth | ~3-4 evenings | Ongoing, one item per sitting |
 | P2.6 performance | ~3 evenings | After the 2026-12-22 audit, cheapest item first |
+| P2.7 code craft | ~3-4 evenings | Started 2026-12-22, one extraction per commit |
 | P3 distribution | ~2-3 h plus publishing | After P1 |
 | P4 semantic beats | ~1-2 evenings | Not doing: the direction it belonged to was declined |
 

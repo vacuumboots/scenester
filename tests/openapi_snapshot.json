@@ -1,0 +1,1053 @@
+{
+ "components": {
+  "schemas": {
+   "ClipRange": {
+    "description": "One source range in a multi-range cut.",
+    "properties": {
+     "end_sec": {
+      "minimum": 0.0,
+      "title": "End Sec",
+      "type": "number"
+     },
+     "start_sec": {
+      "minimum": 0.0,
+      "title": "Start Sec",
+      "type": "number"
+     }
+    },
+    "required": [
+     "start_sec",
+     "end_sec"
+    ],
+    "title": "ClipRange",
+    "type": "object"
+   },
+   "ClipRequest": {
+    "properties": {
+     "audio_track": {
+      "anyOf": [
+       {
+        "maximum": 31.0,
+        "minimum": 0.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Audio Track"
+     },
+     "caption_color": {
+      "default": "white",
+      "enum": [
+       "white",
+       "yellow"
+      ],
+      "title": "Caption Color",
+      "type": "string"
+     },
+     "caption_position": {
+      "default": "bottom",
+      "enum": [
+       "bottom",
+       "lower",
+       "middle",
+       "top"
+      ],
+      "title": "Caption Position",
+      "type": "string"
+     },
+     "caption_size": {
+      "default": "medium",
+      "enum": [
+       "small",
+       "medium",
+       "large"
+      ],
+      "title": "Caption Size",
+      "type": "string"
+     },
+     "caption_style": {
+      "default": "outline",
+      "enum": [
+       "outline",
+       "box"
+      ],
+      "title": "Caption Style",
+      "type": "string"
+     },
+     "captions": {
+      "default": false,
+      "title": "Captions",
+      "type": "boolean"
+     },
+     "end_sec": {
+      "anyOf": [
+       {
+        "minimum": 0.0,
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "End Sec"
+     },
+     "format": {
+      "default": "mp4",
+      "enum": [
+       "mp4",
+       "gif"
+      ],
+      "title": "Format",
+      "type": "string"
+     },
+     "media_id": {
+      "title": "Media Id",
+      "type": "integer"
+     },
+     "ranges": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/ClipRange"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ranges"
+     },
+     "start_sec": {
+      "anyOf": [
+       {
+        "minimum": 0.0,
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Start Sec"
+     },
+     "vertical": {
+      "default": false,
+      "title": "Vertical",
+      "type": "boolean"
+     },
+     "words_per_chunk": {
+      "default": 3,
+      "maximum": 20.0,
+      "minimum": 1.0,
+      "title": "Words Per Chunk",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "media_id"
+    ],
+    "title": "ClipRequest",
+    "type": "object"
+   },
+   "HTTPValidationError": {
+    "properties": {
+     "detail": {
+      "items": {
+       "$ref": "#/components/schemas/ValidationError"
+      },
+      "title": "Detail",
+      "type": "array"
+     }
+    },
+    "title": "HTTPValidationError",
+    "type": "object"
+   },
+   "UnlockRequest": {
+    "properties": {
+     "token": {
+      "default": "",
+      "title": "Token",
+      "type": "string"
+     }
+    },
+    "title": "UnlockRequest",
+    "type": "object"
+   },
+   "ValidationError": {
+    "properties": {
+     "ctx": {
+      "title": "Context",
+      "type": "object"
+     },
+     "input": {
+      "title": "Input"
+     },
+     "loc": {
+      "items": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "integer"
+        }
+       ]
+      },
+      "title": "Location",
+      "type": "array"
+     },
+     "msg": {
+      "title": "Message",
+      "type": "string"
+     },
+     "type": {
+      "title": "Error Type",
+      "type": "string"
+     }
+    },
+    "required": [
+     "loc",
+     "msg",
+     "type"
+    ],
+    "title": "ValidationError",
+    "type": "object"
+   }
+  }
+ },
+ "info": {
+  "title": "Scenester",
+  "version": "0.1.0"
+ },
+ "openapi": "3.1.0",
+ "paths": {
+  "/": {
+   "get": {
+    "operationId": "index__get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Index"
+   }
+  },
+  "/api/auth/logout": {
+   "post": {
+    "description": "Clear the stored Plex token (and this client's access cookie).",
+    "operationId": "auth_logout_api_auth_logout_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Auth Logout"
+   }
+  },
+  "/api/auth/pin": {
+   "post": {
+    "description": "Start the Plex OAuth PIN flow.\n\nReturns a code the user enters at https://plex.tv/link.",
+    "operationId": "auth_create_pin_api_auth_pin_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Auth Create Pin"
+   }
+  },
+  "/api/auth/pin/{pin_id}": {
+   "get": {
+    "description": "Check whether the user has approved the PIN at plex.tv/link.\n\nOnly the client that created the PIN may collect its token.",
+    "operationId": "auth_check_pin_api_auth_pin__pin_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "pin_id",
+      "required": true,
+      "schema": {
+       "title": "Pin Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Auth Check Pin"
+   }
+  },
+  "/api/auth/status": {
+   "get": {
+    "description": "Whether Plex is connected, and whether this client may talk to the API.",
+    "operationId": "auth_status_api_auth_status_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Auth Status"
+   }
+  },
+  "/api/auth/unlock": {
+   "post": {
+    "description": "Exchange the access token for a cookie, so the browser sends it automatically.",
+    "operationId": "auth_unlock_api_auth_unlock_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/UnlockRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Auth Unlock"
+   }
+  },
+  "/api/beats/jobs": {
+   "get": {
+    "description": "What the library grid needs to badge cards: cached ids and live scans.\n\n`indexed` is every media id with a cached index file, so a card can carry a\nmark without the client probing 2,000 titles one at a time. Freshness is NOT\nre-checked here (that costs an ffprobe-free stat per film) \u2014 the editor's\nown `/api/beats/{id}` remains the authority on whether an index is stale.\n\n`jobs` is the in-flight scans with their progress, so a card can show a\nspinner instead of a static mark. `queued` is true for a film waiting on the\nscan slot: it will report 0% until the running scan finishes, and saying\n\"waiting\" is the difference between that and a hung job.",
+    "operationId": "beat_jobs_api_beats_jobs_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Beat Jobs"
+   }
+  },
+  "/api/beats/{media_id}": {
+   "get": {
+    "description": "Beats for one title, at the requested granularity.\n\n`status` is what the client switches on: `ready` carries the beats, `none`\nmeans this title has never been indexed, `building` means a scan is in\nflight (poll again). An index whose source file changed since it was built\nis reported as `none` rather than served stale.",
+    "operationId": "get_beats_api_beats__media_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "media_id",
+      "required": true,
+      "schema": {
+       "title": "Media Id",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "preset",
+      "required": false,
+      "schema": {
+       "default": "default",
+       "title": "Preset",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Get Beats"
+   },
+   "post": {
+    "description": "Start indexing one title. One build per film; a second request is a 409.",
+    "operationId": "build_beats_api_beats__media_id__post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "media_id",
+      "required": true,
+      "schema": {
+       "title": "Media Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Build Beats"
+   }
+  },
+  "/api/clip": {
+   "post": {
+    "description": "Start generating a frame-accurate clip via ffmpeg re-encode (async, poll status).\n\nOptional: captions (burn in word-chunked subtitles), vertical (9:16 crop).\nSend `ranges` instead of start_sec/end_sec for a multi-range cut: the list\nis stitched into one file in the order given.",
+    "operationId": "create_clip_api_clip_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ClipRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Create Clip"
+   }
+  },
+  "/api/clip/status/{filename}": {
+   "get": {
+    "description": "Poll clip generation progress.",
+    "operationId": "clip_status_api_clip_status__filename__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "filename",
+      "required": true,
+      "schema": {
+       "title": "Filename",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Clip Status"
+   }
+  },
+  "/api/clip/{filename}": {
+   "delete": {
+    "description": "Cancel a queued or running export.\n\nTwo mechanisms, because there are two states: a queued job is an asyncio task\nwaiting on a semaphore and only needs cancelling, while a running one has an\nffmpeg child that keeps writing its `.part` unless it is killed. Both are\nkeyed by filename now (`_clip_tasks`, `_ACTIVE_ENCODES`), which is what makes\na cancel addressable at all.",
+    "operationId": "cancel_clip_api_clip__filename__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "filename",
+      "required": true,
+      "schema": {
+       "title": "Filename",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Cancel Clip"
+   }
+  },
+  "/api/clips": {
+   "get": {
+    "description": "List all generated clips, newest first (skip zero-byte files from failed encodes).",
+    "operationId": "list_clips_api_clips_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "List Clips"
+   }
+  },
+  "/api/clips/{filename}": {
+   "delete": {
+    "description": "Delete a generated clip.",
+    "operationId": "delete_clip_api_clips__filename__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "filename",
+      "required": true,
+      "schema": {
+       "title": "Filename",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Delete Clip"
+   }
+  },
+  "/api/download/{filename}": {
+   "get": {
+    "description": "Serve a generated clip for download.",
+    "operationId": "download_api_download__filename__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "filename",
+      "required": true,
+      "schema": {
+       "title": "Filename",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Download"
+   }
+  },
+  "/api/frame/{media_id}": {
+   "get": {
+    "description": "Extract a single JPEG frame at timestamp t (seconds) from the original media file.\n\nFrames are deterministic for a (media, timestamp) pair and were previously\nre-extracted on every request: a fresh Plex metadata call plus a fresh\nffmpeg process seeking into a multi-GB file on a spinning disk. The strip\nalone asks for 8-16 of them, so cache to disk and cap concurrency.",
+    "operationId": "get_frame_api_frame__media_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "media_id",
+      "required": true,
+      "schema": {
+       "title": "Media Id",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "t",
+      "required": false,
+      "schema": {
+       "default": 0,
+       "title": "T",
+       "type": "number"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Get Frame"
+   }
+  },
+  "/api/library": {
+   "get": {
+    "description": "Browse full library (movies + TV episodes).\n\nCached: the list only changes when the *arr stack imports something, and\nrebuilding it means pulling every item out of Plex (~0.9s, ~490KB) on a\nrequest the client makes on every page load. Serve the cached copy\nimmediately and refresh in the background once it goes stale. The response\nbytes are encoded and gzipped once per refresh, beside the cached list.",
+    "operationId": "library_api_library_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Library"
+   }
+  },
+  "/api/library/{media_id}": {
+   "get": {
+    "description": "Get single item detail.",
+    "operationId": "library_item_api_library__media_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "media_id",
+      "required": true,
+      "schema": {
+       "title": "Media Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Library Item"
+   }
+  },
+  "/api/media/{media_id}/stream": {
+   "get": {
+    "description": "Serve the original media file with range request support for\nHTML5 video seeking.\n\nThe browser's native <video> element handles seeking via HTTP Range\nrequests directly against the original file.",
+    "operationId": "stream_media_api_media__media_id__stream_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "media_id",
+      "required": true,
+      "schema": {
+       "title": "Media Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Stream Media"
+   }
+  },
+  "/api/quotes": {
+   "get": {
+    "description": "Search subtitle lines across every movie in the library.\n\nThe scan walks ~1.2M subtitle lines in pure Python, so it runs in a worker\nthread: doing it inline blocked the whole event loop (every other request,\nincluding an in-flight video stream) for the length of the search. Queries\nshorter than two characters are refused outright \u2014 \"e\" or \"a\" matches\neverything and costs a full scan to reach the cap.",
+    "operationId": "search_quotes_api_quotes_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "q",
+      "required": false,
+      "schema": {
+       "default": "",
+       "title": "Q",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Search Quotes"
+   }
+  },
+  "/api/sessions": {
+   "get": {
+    "description": "Return currently active Plex sessions.",
+    "operationId": "sessions_api_sessions_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Sessions"
+   }
+  },
+  "/api/subtitle/lines/{media_id}": {
+   "get": {
+    "description": "Return parsed subtitle lines as JSON for caption-line selection.\n\nSame .srt discovery as serve_subtitle, but as [{start, end, text}]\nwith times in seconds, so the frontend can offer tap-to-mark clip\nselection around a spoken line.",
+    "operationId": "subtitle_lines_api_subtitle_lines__media_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "media_id",
+      "required": true,
+      "schema": {
+       "title": "Media Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Subtitle Lines"
+   }
+  },
+  "/api/subtitle/{media_id}": {
+   "get": {
+    "description": "Serve the subtitle file as WebVTT for browser <track> support.\n\nReads the .srt file found alongside the media, converts timestamps\nfrom SRT (commas) to WebVTT (periods), and returns with\nContent-Type: text/vtt. Browsers render this natively via <track>.",
+    "operationId": "serve_subtitle_api_subtitle__media_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "media_id",
+      "required": true,
+      "schema": {
+       "title": "Media Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Serve Subtitle"
+   }
+  },
+  "/api/thumb/{media_id}": {
+   "get": {
+    "description": "Proxy Plex thumbnail through the backend, downscaled and disk-cached.\n\nPlex hands back the source poster verbatim \u2014 often the full-resolution\nposter.jpg (sampled up to 1.4MB, avg ~375KB). A browse grid pulls dozens\nof these, so resize once to THUMB_WIDTH and serve the cached copy from\nthen on.",
+    "operationId": "thumb_api_thumb__media_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "media_id",
+      "required": true,
+      "schema": {
+       "title": "Media Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Thumb"
+   }
+  },
+  "/healthz": {
+   "get": {
+    "description": "Real readiness probe: the things that make the app useless if broken.\n\nThe old probe (and deploy.sh's) hit \"/\" and /api/auth/status, which are a\nstatic file and an in-memory boolean \u2014 both stay 200 with Plex unreachable,\n/media unmounted, /data unwritable, or ffmpeg missing.",
+    "operationId": "healthz_healthz_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Healthz"
+   }
+  },
+  "/manifest.json": {
+   "get": {
+    "operationId": "manifest_manifest_json_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Manifest"
+   }
+  },
+  "/metrics": {
+   "get": {
+    "description": "Counters and timings in Prometheus text format.\n\nOutside the access gate on purpose, like /healthz: it is a probe, and a\nscraper that needs a secret is a scraper nobody configures. It carries\ncounts and durations only, never a title, a filename or a media id, so\nnothing here leaks what the library contains.",
+    "operationId": "metrics_metrics_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Metrics"
+   }
+  },
+  "/sw.js": {
+   "get": {
+    "operationId": "service_worker_sw_js_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Service Worker"
+   }
+  }
+ }
+}

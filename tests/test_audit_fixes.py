@@ -11,6 +11,7 @@ import pytest
 from pydantic import ValidationError
 
 import main
+import naming
 
 
 # ── a truncated encode must never be reported as ready ────────────────────
@@ -140,21 +141,21 @@ def test_healthz_reports_problems_not_a_bare_200(monkeypatch):
 
 def test_non_latin_titles_no_longer_collide():
     """ASCII-only slugging mapped 東京物語 and 砂の女 to the same "unknown"."""
-    a = main._clip_basename({"title": "東京物語", "type": "movie", "media_id": 1}, 10.0, 20.0)
-    b = main._clip_basename({"title": "砂の女", "type": "movie", "media_id": 2}, 10.0, 20.0)
+    a = naming.clip_basename({"title": "東京物語", "type": "movie", "media_id": 1}, 10.0, 20.0)
+    b = naming.clip_basename({"title": "砂の女", "type": "movie", "media_id": 2}, 10.0, 20.0)
     assert a != b
     assert "unknown" not in a and "unknown" not in b
 
 
 def test_same_title_and_year_are_separated_by_media_id():
     """The library really holds three "Mother" (2009) entries and duplicate copies."""
-    a = main._clip_basename({"title": "Mother", "year": 2009, "media_id": 111}, 10.0, 20.0)
-    b = main._clip_basename({"title": "Mother", "year": 2009, "media_id": 222}, 10.0, 20.0)
+    a = naming.clip_basename({"title": "Mother", "year": 2009, "media_id": 111}, 10.0, 20.0)
+    b = naming.clip_basename({"title": "Mother", "year": 2009, "media_id": 222}, 10.0, 20.0)
     assert a != b
     assert "2009" in a and "111" in a
 
 
 def test_year_separates_same_titled_films():
-    a = main._clip_basename({"title": "Mother", "year": 2009, "media_id": 1}, 10.0, 20.0)
-    b = main._clip_basename({"title": "Mother", "year": 2017, "media_id": 2}, 10.0, 20.0)
+    a = naming.clip_basename({"title": "Mother", "year": 2009, "media_id": 1}, 10.0, 20.0)
+    b = naming.clip_basename({"title": "Mother", "year": 2017, "media_id": 2}, 10.0, 20.0)
     assert "2009" in a and "2017" in b and a != b
