@@ -41,6 +41,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import statistics
 import subprocess
 import threading
@@ -87,6 +88,41 @@ PASS_ORDER = ("cuts", "sample", "audio")
 PASS_WEIGHTS = {"cuts": 0.45, "sample": 0.45, "audio": 0.10}
 
 _PROGRESS = ("-nostats", "-progress", "pipe:2")
+
+NICE_LEVEL = 10    # below interactive work; a scan is a background job
+IDLE_IO_CLASS = "3"
+
+
+def polite_prefix() -> list[str]:
+    """`nice` and an idle I/O class for the scan children, where the tools exist.
+
+    A scan decodes and reads the same spinners every frame seek reads, so it
+    runs at reduced CPU priority and idle disk priority instead of beside a
+    tap. Measured with it off on the host: while a 135-minute film scanned,
+    load average sat at 11.83 on 4 cores and /api/frame p99 was 4.26 s against
+    a p50 of 11 ms. Both tools are optional, so a slim image without one just
+    drops that part of the prefix.
+    """
+    prefix: list[str] = []
+    if shutil.which("nice"):
+        prefix += ["nice", "-n", str(NICE_LEVEL)]
+    if shutil.which("ionice"):
+        prefix += ["ionice", "-c", IDLE_IO_CLASS]
+    return prefix
+
+
+def with_limits(cmd: list[str], threads: int | None = None) -> list[str]:
+    """Wrap one pass command in the politeness prefix and an optional thread cap.
+
+    `-threads` goes before `-i` because the decoder is where a scan spends its
+    CPU; the filters and the null muxer are not the cost. A `threads` of None
+    leaves ffmpeg's own choice, which is the unchanged default.
+    """
+    out = polite_prefix() + list(cmd)
+    if threads:
+        i = out.index("-i")
+        out[i:i] = ["-threads", str(int(threads))]
+    return out
 
 
 def cuts_cmd(path: str) -> list[str]:
@@ -258,12 +294,14 @@ def _run_pass(cmd: list[str], duration: float, on_fraction=None,
     return returncode, "".join(log), grids
 
 
-def scan(path: str, timeout: float | None = None, on_progress=None) -> dict:
+def scan(path: str, timeout: float | None = None, on_progress=None,
+         threads: int | None = None) -> dict:
     """Run every pass and return the raw signals. Blocking: call in a thread.
 
     `on_progress(pct)` is called with 0-99 while it works and 100 at the end,
     so a two-minute build can say how far along it is instead of just "busy".
-    `timeout` applies per pass, not to the whole scan.
+    `timeout` applies per pass, not to the whole scan. Every pass runs behind
+    `with_limits`: niced with idle I/O class, and `threads` caps the decoder.
     """
     started = time.time()
     duration = _probe_duration(path)
@@ -278,13 +316,13 @@ def scan(path: str, timeout: float | None = None, on_progress=None) -> dict:
 
     logs: list[str] = []
 
-    returncode, log, _ = _run_pass(cuts_cmd(path), duration,
+    returncode, log, _ = _run_pass(with_limits(cuts_cmd(path), threads), duration,
                                    reporter("cuts"), timeout=timeout)
     if returncode != 0:
         raise RuntimeError(f"ffmpeg cut detection failed ({returncode}): {log[-400:]}")
     logs.append(log)
 
-    returncode, log, grids = _run_pass(sample_cmd(path), duration,
+    returncode, log, grids = _run_pass(with_limits(sample_cmd(path), threads), duration,
                                        reporter("sample"), want_frames=True,
                                        timeout=timeout)
     if returncode != 0:
@@ -293,7 +331,7 @@ def scan(path: str, timeout: float | None = None, on_progress=None) -> dict:
 
     # The pause pass is a refinement, not the point: a file that fails it still
     # yields a usable index, so its exit code is not fatal.
-    _returncode, log, _ = _run_pass(audio_cmd(path), duration,
+    _returncode, log, _ = _run_pass(with_limits(audio_cmd(path), threads), duration,
                                     reporter("audio"), timeout=timeout)
     logs.append(log)
 
@@ -414,9 +452,9 @@ def render(index: dict, preset: str = "default") -> dict:
 # ── the cached artifact ───────────────────────────────────────────────────
 
 def build_index(media_id: int, path: str, lines: list[dict] | None = None,
-                on_progress=None) -> dict:
+                on_progress=None, threads: int | None = None) -> dict:
     """Scan a file and return the stored index dict. Blocking."""
-    signals = scan(path, on_progress=on_progress)
+    signals = scan(path, on_progress=on_progress, threads=threads)
     clock = _fingerprint(path)
     index = {
         "version": INDEX_VERSION,

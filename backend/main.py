@@ -33,7 +33,7 @@ from pydantic import BaseModel, Field
 import beats
 import plex
 
-APP_VERSION = "2.6.2"
+APP_VERSION = "2.6.3"
 
 
 def _env(suffix: str, default: str | None = None):
@@ -1574,6 +1574,11 @@ async def get_frame(media_id: int, t: float = 0):
 # again. Building is a background job because a feature film takes minutes.
 
 BEAT_CONCURRENCY = max(1, int(_env("BEAT_CONCURRENCY", "1")))
+# Optional cap on the decoder threads a scan's ffmpeg may use. Unset leaves
+# ffmpeg to choose, which is the measured default; 1-2 is the polite setting on
+# the 4-core host that also runs Plex.
+_beat_threads = _env("BEAT_FFMPEG_THREADS")
+BEAT_FFMPEG_THREADS = max(1, int(_beat_threads)) if _beat_threads else None
 _BEAT_SEM = asyncio.Semaphore(BEAT_CONCURRENCY)
 _BEAT_JOBS: dict[int, asyncio.Task] = {}
 # Last reported percentage per film, so a poll can show "43%" instead of a
@@ -1602,6 +1607,7 @@ async def _beat_build(media_id: int, file_path: str, subtitle_path: str | None) 
             index = await asyncio.to_thread(
                 beats.build_index, media_id, file_path, lines,
                 lambda pct: _BEAT_PROGRESS.__setitem__(media_id, pct),
+                BEAT_FFMPEG_THREADS,
             )
             await asyncio.to_thread(beats.dump, index, str(_beat_index_path(media_id)))
             log("beats.built", media_id=media_id, shots=len(index["shots"]),

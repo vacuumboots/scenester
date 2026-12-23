@@ -71,6 +71,55 @@ def test_pass_commands_are_separate_invocations():
     assert "0:a:0?" in audio
 
 
+def test_scan_commands_run_behind_nice_and_idle_io(monkeypatch):
+    """A scan is a background job reading the same spinners a frame seek does,
+    so it runs at reduced CPU priority and idle I/O class rather than beside
+    interactive work. Measured with it off: host load 11.83 on 4 cores and
+    /api/frame p99 4.26 s while a 135-minute film scanned."""
+    monkeypatch.setattr(beats.shutil, "which", lambda name: "/usr/bin/" + name)
+    cmd = beats.with_limits(beats.cuts_cmd("/media/film.mkv"))
+    assert cmd[:6] == ["nice", "-n", "10", "ionice", "-c", "3"]
+    assert cmd[6] == "ffmpeg"
+
+
+def test_missing_wrapper_tools_only_drop_that_part(monkeypatch):
+    monkeypatch.setattr(beats.shutil, "which",
+                        lambda name: None if name == "ionice" else "/usr/bin/nice")
+    cmd = beats.with_limits(beats.cuts_cmd("/media/film.mkv"))
+    assert cmd[:3] == ["nice", "-n", "10"]
+    assert cmd[3] == "ffmpeg"
+    assert "ionice" not in cmd
+
+    monkeypatch.setattr(beats.shutil, "which", lambda name: None)
+    assert beats.with_limits(beats.cuts_cmd("/x.mkv"))[0] == "ffmpeg"
+
+
+def test_thread_cap_goes_before_the_input(monkeypatch):
+    """The decoder is where a scan spends its CPU, so -threads must precede -i."""
+    monkeypatch.setattr(beats.shutil, "which", lambda name: None)
+    cmd = beats.with_limits(beats.sample_cmd("/x.mkv"), threads=2)
+    assert cmd[cmd.index("-threads") + 1] == "2"
+    assert cmd.index("-threads") < cmd.index("-i")
+    # Unset means unchanged: ffmpeg chooses, as before.
+    assert "-threads" not in beats.with_limits(beats.sample_cmd("/x.mkv"))
+
+
+def test_scan_limits_every_pass(monkeypatch):
+    seen = []
+
+    def fake_run(cmd, duration, on_fraction=None, want_frames=False, timeout=None):
+        seen.append(cmd)
+        return 0, "", []
+
+    monkeypatch.setattr(beats, "_probe_duration", lambda _p: 60.0)
+    monkeypatch.setattr(beats, "_run_pass", fake_run)
+    beats.scan("/media/film.mkv", threads=4)
+    assert len(seen) == 3
+    for cmd in seen:
+        assert "-threads" in cmd
+        assert cmd.index("-threads") < cmd.index("-i")
+
+
 def test_scan_reports_progress_and_never_goes_backwards():
     """The reporter is a pure function of the pass weights and the fraction."""
     script = beats.PASS_WEIGHTS
@@ -254,8 +303,9 @@ def env(tmp_path, monkeypatch):
 
     calls = {"n": 0}
 
-    def fake_build(media_id, path, lines=None, on_progress=None):
+    def fake_build(media_id, path, lines=None, on_progress=None, threads=None):
         calls["n"] += 1
+        calls["threads"] = threads
         if on_progress:
             on_progress(50)
         return {"version": beats.INDEX_VERSION, "media_id": media_id,
@@ -329,6 +379,8 @@ def test_post_then_get_is_ready(env):
     assert len(out["beats"]) == 2
     assert out["shots"] == 2
     assert calls["n"] == 1
+    # Unset SCENESTER_BEAT_FFMPEG_THREADS leaves ffmpeg's own thread choice.
+    assert calls["threads"] is None
 
 
 def test_post_when_already_indexed_does_not_rescan(env):
