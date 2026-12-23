@@ -281,20 +281,20 @@ because each one is a defect class rather than a feature.
       accepted and killed. `deploy.sh` also stops before removing now — `rm -f`
       is SIGKILL, which skipped the hook entirely and made this code dead on the
       one path that matters most.
-- [ ] **Coverage in CI, target 80% — gate is at 70%, measured 72.3% (2026-12-22, v2.6.5).**
+- [ ] **Coverage in CI, target 80% — gate is at 72%, measured 74.2% (2026-12-22, v2.6.5).**
       The report, the gate and the named gaps are done: `pytest.ini` carries
-      `--cov=backend --cov-fail-under=70` so a local run and CI agree, `_env`
+      `--cov=backend --cov-fail-under=72` so a local run and CI agree, `_env`
       precedence has a test per rule, and clip-range validation is a table plus
-      two 49-case sweeps rather than examples. Two of the three named gaps
-      closed on 2026-12-22: an `httpx.MockTransport` covers `plex.py`'s HTTP
-      layer (57% to 96%), and a fake child process covers `beats.scan` and
-      `_run_pass` (82% to 95%). Coverage 66.6% to 72.3%, 343 tests.
-      `main.py` is the whole remainder: 62% with 552 missed statements, and the
-      one piece left is a fake child process for `_clip_impl`'s
-      spawn/progress/finalize path plus `_run_ffmpeg_multi`/`_concat_segments`
-      (about 160 statements), then housekeeping (`_prune_cache`, `_prune_clips`,
-      `_lifespan`, about 50) and the cache-miss branches of `get_frame`,
-      `thumb`, `serve_subtitle` (about 75). Those three reach ~80%.
+      two 49-case sweeps rather than examples. The three named gaps closed on
+      2026-12-22: an `httpx.MockTransport` covers `plex.py`'s HTTP layer (57%
+      to 96%), a fake child process covers `beats.scan` and `_run_pass` (82%
+      to 95%), and `tests/test_housekeeping.py` covers the pruners, the daily
+      loop and `_lifespan` (main.py 62% to 65%). Coverage 66.6% to 74.2%,
+      354 tests. What is left is `main.py` alone: the clip engine
+      (`_clip_impl`, `_run_ffmpeg_multi`, `_concat_segments`, ~160
+      statements) and the cache-miss branches of `get_frame`, `thumb`,
+      `serve_subtitle` (~75), plus the PIN/login routes (~68). Clip engine
+      plus cache-miss branches reach ~80%.
       Recorded honestly rather than marking the item done early.
 - [ ] **Frontend tests.** There is no frontend test framework at all — CI only
       syntax-checks the JS. A headless Playwright smoke of the clip flow,
@@ -412,7 +412,7 @@ move. Formatting-only churn never rides along with a move.
       parsing, word chunking, sequencing, style, burn) now own those rules;
       `tests/openapi_snapshot.json` pins the HTTP surface (27 paths, 5 models)
       and is the guard for every later extraction. `main.py` 3,336 to 3,022
-      lines, 343 tests, coverage 72.3 %.
+      lines, 354 tests, coverage 74.2 %.
 - [ ] **Split the HTTP layer by cluster.** `auth`, `library`, `frames`,
       `beats`, `quotes`, `clips`, `media` as `APIRouter` modules, shared state
       (caches, semaphores, metrics, `log`) in one module, `main.py` reduced to
@@ -429,10 +429,21 @@ move. Formatting-only churn never rides along with a move.
 - [ ] **Duplication and dead-code sweep.** After the split, whatever is left
       in two places gets one home; whatever nothing calls gets deleted (with
       the grep output in the commit message so "nothing calls it" is a claim
-      on the record, not a hunch).
-- [ ] **Close the two mutation survivors** from the 2026-12-22 probe: a
+      on the record, not a hunch). First pass 2026-12-22 (AST scan of
+      `backend/` plus every `.py`/`.js`/`.sh`/`.md` in the repo): deleted the
+      unused `StreamingResponse` import in `main.py`, the unreferenced
+      `MAX_INDEX_AGE` constant in `beats.py`, and four unused test imports;
+      no duplicate function bodies and no uncalled definitions remain. Still
+      open: the two ffmpeg log parsers (`beats._run_pass`'s pump and the
+      `_pump` inside `main`'s clip encode) both read `out_time_us=` and have
+      earned one shared parser, after the routes move.
+- [x] **Close the two mutation survivors** from the 2026-12-22 probe: a
       MIN_BEAT boundary case for `merge_beats`, and a byte-exact pin on the
-      library body (sha256, not just parsed-equal JSON).
+      library body. Done 2026-12-22: tests sit exactly on MIN_BEAT (claimed)
+      and just under it (not claimed) and exactly on MAX_BEAT, and the raw
+      JSON bytes are pinned by sha256. The gzip bytes are deliberately not
+      pinned: they differ by zlib version (1.2.12 on the Mac, 1.3.1 in
+      python:3.12-slim), so that half stays a round-trip assertion.
 - [ ] **Decide the lint gate.** `ruff` in CI (dev-only, no runtime dependency)
       with a committed config, or a documented "no linter" decision. A
       formatter landing must be its own commit with nothing else in it, and
@@ -530,11 +541,11 @@ Written to be pasted, with numbers that are measured rather than estimated:
   queue depth in `/healthz`. Found the defect first with the metrics above: one
   request waiting 2.5s behind `CLIP_CONCURRENCY=2` with no signal at all.
 - Additional tests since (multi-range cuts, the Lines basket, the beat index,
-  line ticks, cut preview, the selection refactor) bring the suite to 343
+  line ticks, cut preview, the selection refactor) bring the suite to 354
   backend tests, all green in CI.
 - Split a 3,336-line FastAPI module into focused ones (clip naming, caption
   rules) with zero behaviour change, guarded by a committed OpenAPI snapshot
-  and 343 unit tests.
+  and 354 unit tests.
 - Made beat scans yield to interactive work: every scan pass now runs behind
   `nice -n 10` and `ionice -c 3`, which took cold frame extraction during a
   135-minute scan from a 2554 ms mean to 1540 ms on the same host, at the cost

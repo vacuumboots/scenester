@@ -10,7 +10,6 @@ live verification in the release notes, not pretended about here.
 
 import captions
 import main
-import pytest
 
 
 # ── geometry ───────────────────────────────────────────────────────────────

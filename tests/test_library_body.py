@@ -8,6 +8,7 @@ when the client offers it, Vary always set, and the encode happens once.
 """
 
 import gzip
+import hashlib
 import json
 
 from fastapi.testclient import TestClient
@@ -73,3 +74,16 @@ def test_accept_encoding_with_gzip_in_a_list_still_gzips(monkeypatch):
     out = client.get("/api/library", headers={"accept-encoding": "br, gzip;q=0.8"})
     assert out.headers["content-encoding"] == "gzip"
     assert json.loads(out.content) == {"items": ITEMS}
+
+
+# The JSON bytes themselves, pinned. A mutation probe replaced `separators=(",", ":")`
+# with the default and only the parsed value was asserted; the wire bytes had
+# no test that would have noticed. The gzip form is deliberately NOT pinned:
+# its bytes differ by zlib version (1.2.12 on the dev Mac, 1.3.1 in
+# python:3.12-slim), so it is asserted by round-trip instead.
+RAW_SHA256 = "7c11f7b8a508e3293c13dace6da2e5a35879531630781cacaf999b69449bbffb"
+
+
+def test_the_raw_body_is_pinned_byte_for_byte():
+    raw, _gz = main._encode_library_body(ITEMS)
+    assert hashlib.sha256(raw).hexdigest() == RAW_SHA256

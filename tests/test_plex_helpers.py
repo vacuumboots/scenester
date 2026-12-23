@@ -7,7 +7,6 @@ bugs came from. Those are what these cover.
 """
 
 import plex
-import pytest
 
 
 # ── path translation ───────────────────────────────────────────────────────

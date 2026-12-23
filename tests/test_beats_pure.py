@@ -11,7 +11,6 @@ means.
 import json
 
 import beats
-import pytest
 
 
 # ── Commands ───────────────────────────────────────────────────────────────
@@ -277,3 +276,27 @@ def test_a_corrupt_index_reads_as_missing(tmp_path):
     bad.write_text("{not json")
     assert beats.load(str(bad)) is None
     assert beats.load(str(tmp_path / "absent.json")) is None
+
+
+# ── Beat boundaries at the exact threshold ─────────────────────────────────
+# A mutation probe showed `held >= min_beat` could become `>` and nothing
+# failed: no test sat exactly on the edge, which is where a boundary lives.
+
+def test_a_signal_at_exactly_min_beat_is_a_boundary():
+    shots = [_shot(0, e=30.0), _shot(30.0, [255] * 192)]
+    out = beats.merge_beats(shots, [], [], threshold=0.15,
+                            min_beat=30.0, max_beat=999)
+    assert [b["why"] for b in out] == ["vis", "end"]
+
+
+def test_a_signal_just_under_min_beat_waits():
+    shots = [_shot(0, e=29.9), _shot(29.9, [255] * 192)]
+    out = beats.merge_beats(shots, [], [], threshold=0.15,
+                            min_beat=30.0, max_beat=999)
+    assert [b["why"] for b in out] == ["end"]
+
+
+def test_a_beat_at_exactly_max_beat_is_closed():
+    shots = [_shot(0), _shot(150.0)]
+    out = beats.merge_beats(shots, [], [], threshold=0.99)
+    assert out[0]["why"] == "max"

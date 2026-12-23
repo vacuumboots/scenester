@@ -11,7 +11,6 @@ clip cache.
    render. Both are pure, so both are pinned here.
 """
 
-import asyncio
 
 import main
 import naming

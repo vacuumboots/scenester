@@ -69,8 +69,6 @@ _CELL_W = SAMPLE_W // GRID
 _CELL_H = SAMPLE_H // GRID
 READ_CHUNK = 1 << 20
 
-MAX_INDEX_AGE = 0       # indexes do not expire on their own; the cache prune does it
-
 _SCENE_RE = re.compile(r"pts_time:\s*([\d.]+)")
 _SILENCE_RE = re.compile(r"silence_start:\s*([\d.]+)")
 _BLACK_RE = re.compile(r"black_start:\s*([\d.]+)")
