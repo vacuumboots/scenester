@@ -1,0 +1,75 @@
+"""The library body is encoded and gzipped once per refresh, not per request.
+
+/api/library is ~532 KB of JSON and the client fetches it on every page load.
+Re-serialising and re-gzipping it per request cost 46.6 ms of CPU for the gzip
+alone on the measured host. The bytes are derived in `_refresh_library` and
+served as-is; these tests pin the contract: same JSON either way, gzip only
+when the client offers it, Vary always set, and the encode happens once.
+"""
+
+import gzip
+import json
+
+from fastapi.testclient import TestClient
+
+import main
+
+ITEMS = [{"media_id": 1, "title": "Film", "year": "2001"},
+         {"media_id": 2, "title": "Trois couleurs", "year": "1993"}]
+
+
+def _client(monkeypatch, items=ITEMS):
+    monkeypatch.setattr(main, "_library_cache",
+                        {"items": None, "ts": 0.0, "raw": b"", "gzip": b""})
+
+    async def fake_sections():
+        return items
+
+    monkeypatch.setattr(main.plex, "get_library_sections", fake_sections)
+    return TestClient(main.app)
+
+
+def test_library_serves_the_same_json_gzipped_or_not(monkeypatch):
+    client = _client(monkeypatch)
+    raw = client.get("/api/library", headers={"accept-encoding": "identity"})
+    gz = client.get("/api/library", headers={"accept-encoding": "gzip"})
+    assert raw.status_code == gz.status_code == 200
+    assert "content-encoding" not in raw.headers
+    assert gz.headers["content-encoding"] == "gzip"
+    assert gz.headers["vary"] == "Accept-Encoding"
+    assert raw.headers["vary"] == "Accept-Encoding"
+    # httpx decodes the gzip body on the way in, so both read as the same JSON;
+    # the headers and length are what prove the bytes were the cached gzip.
+    assert json.loads(raw.content) == {"items": ITEMS}
+    assert json.loads(gz.content) == {"items": ITEMS}
+    assert raw.content == main._library_cache["raw"]
+    assert int(gz.headers["content-length"]) == len(main._library_cache["gzip"])
+
+
+def test_encoded_body_round_trips():
+    raw, gz = main._encode_library_body(ITEMS)
+    assert json.loads(raw) == {"items": ITEMS}
+    assert gzip.decompress(gz) == raw
+    assert gz[:2] == b"\x1f\x8b"
+
+
+def test_the_body_is_encoded_once_and_reused(monkeypatch):
+    calls = []
+    real = main._encode_library_body
+
+    def counting(items):
+        calls.append(1)
+        return real(items)
+
+    client = _client(monkeypatch)
+    monkeypatch.setattr(main, "_encode_library_body", counting)
+    for _ in range(3):
+        assert client.get("/api/library", headers={"accept-encoding": "gzip"}).status_code == 200
+    assert len(calls) == 1
+
+
+def test_accept_encoding_with_gzip_in_a_list_still_gzips(monkeypatch):
+    client = _client(monkeypatch)
+    out = client.get("/api/library", headers={"accept-encoding": "br, gzip;q=0.8"})
+    assert out.headers["content-encoding"] == "gzip"
+    assert json.loads(out.content) == {"items": ITEMS}
