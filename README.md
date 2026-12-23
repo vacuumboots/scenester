@@ -6,7 +6,7 @@ frame-accurate 1080p clip.
 
 [![CI](https://github.com/vacuumboots/scenester/actions/workflows/ci.yml/badge.svg)](https://github.com/vacuumboots/scenester/actions/workflows/ci.yml)
 [![Publish image](https://github.com/vacuumboots/scenester/actions/workflows/docker-publish.yml/badge.svg)](https://github.com/vacuumboots/scenester/actions/workflows/docker-publish.yml)
-[![tests](https://img.shields.io/badge/tests-315%20passing-brightgreen)](#development)
+[![tests](https://img.shields.io/badge/tests-319%20passing-brightgreen)](#development)
 [![python](https://img.shields.io/badge/python-3.12-blue)](https://www.python.org)
 [![license](https://img.shields.io/badge/license-MIT-lightgrey)](LICENSE)
 [![release](https://img.shields.io/github/v/release/vacuumboots/scenester)](https://github.com/vacuumboots/scenester/releases)
@@ -214,7 +214,7 @@ colour so a green encode cannot hide behind a zero exit code:
 | Beat index build, same 11.5-min episode on an M1 Max | n/a | 37s (19× realtime) |
 | Beat index, cached film | n/a | instant; presets re-merge in memory |
 | Quote index, 1,521 films with subtitles | 53.4s (parsed every boot) | 2.5s from a 75 MB cache |
-| Tests | 0 | 315 |
+| Tests | 0 | 319 |
 | Image rebuild, frontend-only change | 10 to 15 min | ~2.5s |
 
 ## Limitations

@@ -282,7 +282,7 @@ because each one is a defect class rather than a feature.
       accepted and killed. `deploy.sh` also stops before removing now — `rm -f`
       is SIGKILL, which skipped the hook entirely and made this code dead on the
       one path that matters most.
-- [ ] **Coverage in CI, target 80% — gate is at 63%, measured 64.5% (v2.5.0), 65.6% at v2.6.3.**
+- [ ] **Coverage in CI, target 80% — gate is at 63%, measured 64.5% (v2.5.0), 66.5% at v2.6.4.**
       The report, the gate and the two named gaps are done: `pytest.ini` carries
       `--cov=backend --cov-fail-under=63` so a local run and CI agree, `_env`
       precedence has a test per rule, and clip-range validation is a table plus
@@ -302,7 +302,7 @@ because each one is a defect class rather than a feature.
       once a 22x20px unlabelled x next to Download; that was found by review,
       not by a test, which is the point of adding one.
 
-## P2.6 · Performance (audit 2026-12-22; F1 shipped in v2.6.3)
+## P2.6 · Performance (audit 2026-12-22; F1 shipped v2.6.3, F4 v2.6.4)
 
 Every number below was measured on the live v2.6.2 container on 2026-12-22 and
 the full evidence is in `docs/audits/2026-12-22-optimization-audit.md` (route
@@ -327,14 +327,16 @@ cache-busters move.
       not priority, and stayed at 14 to 16 both ways. The trade is a scan about
       25 % slower while Plex transcodes (1.7 % to 1.3 % of the film per minute),
       which is the point.
-- [ ] **Cache the encoded library body (F4).** `/api/library` re-encodes and
-      re-gzips 532 KB on every load (gzip alone 46.6 ms of CPU; p50 80 ms, max
-      1.14 s). Keep the gzipped bytes beside the cached list in
-      `_library_cache`, rebuilt in `_refresh_library`, served with
-      `Content-Encoding: gzip` and `Vary: Accept-Encoding`. The list stays the
-      one source of truth; the bytes are a derived value. Done when: p50 under
-      20 ms, the body byte-identical to what the middleware produced, library
-      tests green. ~1 h.
+- [x] **Cache the encoded library body (F4).** Shipped v2.6.4.
+      `/api/library` re-encoded and re-gzipped 532 KB per load (gzip alone
+      46.6 ms of CPU; p50 80 ms, max 1.14 s). The raw and gzipped bytes are now
+      built once in `_refresh_library` (`_encode_library_body`: same separators,
+      same level 9, same zlib framing), and `_library_response` serves gzip only
+      when the client offers it, with `Vary: Accept-Encoding` either way.
+      **Measured on the live container, warm cache, six requests each way**:
+      gzip median 115.4 ms before and 3.3 ms after, identity 64.4 ms and 3.6 ms;
+      the gzip body is byte-identical (98,771 bytes, sha256 35a3b7681744937b).
+      4 new tests.
 - [ ] **Polls and retries (F6).** `/api/sessions` is called 495 times in 22.9 h
       and hits Plex each time: give it `SCENESTER_SESSIONS_TTL` (default 15 s).
       `plex.fetch_image` has no retry and `/api/thumb` answered 502 twice on
@@ -474,12 +476,15 @@ Written to be pasted, with numbers that are measured rather than estimated:
   queue depth in `/healthz`. Found the defect first with the metrics above: one
   request waiting 2.5s behind `CLIP_CONCURRENCY=2` with no signal at all.
 - Additional tests since (multi-range cuts, the Lines basket, the beat index,
-  line ticks, cut preview, the selection refactor) bring the suite to 315
+  line ticks, cut preview, the selection refactor) bring the suite to 319
   backend tests, all green in CI.
 - Made beat scans yield to interactive work: every scan pass now runs behind
   `nice -n 10` and `ionice -c 3`, which took cold frame extraction during a
   135-minute scan from a 2554 ms mean to 1540 ms on the same host, at the cost
   of a scan about 25 % slower while Plex transcodes.
+- Cut a page-load payload from 115 ms to 3 ms by encoding and gzipping the
+  532 KB library listing once per refresh instead of on every request, with
+  the response bytes proven identical (same size and sha256 before and after).
 - Hardened the deployment: container off the published host port behind a
   reverse proxy on a shared Docker network, non-root with all capabilities
   dropped, shared-secret API layer with Plex PINs bound to the requesting

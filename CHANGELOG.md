@@ -1,5 +1,24 @@
 # Scenester Changelog
 
+## 2026-12-22 · v2.6.4: the library listing is encoded once, not per load
+
+`/api/library` is 532 KB of JSON and the client fetches it on every page load.
+The list itself was cached, but the response was re-serialised and re-gzipped
+on every request: the gzip alone measured 46.6 ms of CPU and the route's
+median was 115.4 ms on the live container. The bytes are now built once in
+`_refresh_library` and served as-is.
+
+- **Measured on the live container, warm cache, six requests each way**: gzip
+  median 115.4 ms before, 3.3 ms after; identity body median 64.4 ms before,
+  3.6 ms after.
+- **Byte-identical**: 98,771 gzip bytes, sha256 `35a3b7681744937b` before and
+  after; 544,787 raw bytes, sha256 `db8f0005e5fa4bb0` before and after. Same
+  separators, same level 9, same zlib gzip framing `GZipMiddleware` used.
+- **`Vary: Accept-Encoding` on both forms**, and a client that does not offer
+  gzip gets the raw bytes. The response carries `Content-Encoding`, so the
+  middleware passes it through instead of compressing it a second time.
+- 4 new tests (319 total).
+
 ## 2026-12-22 · v2.6.3: a beat scan yields to a tap
 
 While a 135-minute film was being scanned the host sat at load 14 on 4 cores
