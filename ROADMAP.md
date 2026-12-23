@@ -281,9 +281,9 @@ because each one is a defect class rather than a feature.
       accepted and killed. `deploy.sh` also stops before removing now — `rm -f`
       is SIGKILL, which skipped the hook entirely and made this code dead on the
       one path that matters most.
-- [ ] **Coverage in CI, target 80% — gate is at 63%, measured 72.3% (2026-12-22, v2.6.5).**
+- [ ] **Coverage in CI, target 80% — gate is at 70%, measured 72.3% (2026-12-22, v2.6.5).**
       The report, the gate and the named gaps are done: `pytest.ini` carries
-      `--cov=backend --cov-fail-under=63` so a local run and CI agree, `_env`
+      `--cov=backend --cov-fail-under=70` so a local run and CI agree, `_env`
       precedence has a test per rule, and clip-range validation is a table plus
       two 49-case sweeps rather than examples. Two of the three named gaps
       closed on 2026-12-22: an `httpx.MockTransport` covers `plex.py`'s HTTP

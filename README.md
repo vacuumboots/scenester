@@ -376,7 +376,7 @@ per-file coverage and fails below the floor. A local run and CI therefore measur
 the same thing, and the floor only ever moves up:
 
 ```bash
-python -m pytest -q                                  # coverage + gate (63%)
+python -m pytest -q                                  # coverage + gate (70%)
 python -m pytest -q --cov-report=html                # htmlcov/index.html
 python -m pytest -q --no-cov -x                      # fast loop, one failure at a time
 ```
