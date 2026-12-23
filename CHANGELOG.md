@@ -1,5 +1,28 @@
 # Scenester Changelog
 
+## 2026-12-22 · v2.6.3: a beat scan yields to a tap
+
+While a 135-minute film was being scanned the host sat at load 14 on 4 cores
+(Plex transcoding on the same box, the scan reading the same spinners) and
+cold `/api/frame` requests took 1.2 to 3.9 s. A scan is a background job that
+survives closing the tab; it does not need to win the disk against a tap. So
+every scan pass now runs behind `nice -n 10` and `ionice -c 3`, and
+`SCENESTER_BEAT_FFMPEG_THREADS` caps the decoder threads where the scan's CPU
+goes (unset keeps ffmpeg's own choice).
+
+- **Measured on the live container**, same film, same host: four cold frame
+  requests during a default-priority scan took 3941, 1245, 3003 and 2026 ms
+  (mean 2554); twelve during a niced scan took 1613, 1656, 2862, 750, 3342,
+  1044, 1209, 1041, 1466, 1399, 1477 and 624 ms (mean 1540, median 1340).
+- **Verified on the running child**: niceness 10 and I/O class `idle`, checked
+  on the scan's ffmpeg itself. A 20 s cut-detection slice returns the identical
+  cut (56.64 s) and identical fades with and without the wrapper, because the
+  prefix touches no filter, threshold or option.
+- **The trade is a slower scan**: about 1.7 % of the film per minute at default
+  priority, 1.3 % niced, because it now yields to Plex's transcodes. Load
+  average is unchanged (14 to 16 either way), since it measures demand and not
+  priority; the interactive latency is the number that moved.
+
 ## 2026-12-21 · v2.6.2: the gallery no longer stalls the first tap
 
 The first tap on anything in the gallery header (the filter button, the

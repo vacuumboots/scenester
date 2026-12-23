@@ -113,6 +113,20 @@ passes are weighted (0.45 / 0.45 / 0.10) into a single 0-99 number, and the
 percentage is monotonic by construction, so a poll during a build always moves
 forward, never oscillates.
 
+### Running politely
+
+Every scan pass is wrapped in `nice -n 10` and `ionice -c 3`
+(`beats.polite_prefix()`), because a scan reads the same spinners every frame
+seek reads and ran at full priority until v2.6.3. Measured on this host during
+a 135-minute film: four cold `/api/frame` requests averaged 2554 ms while an
+un-niced scan ran and 1540 ms across twelve after (median 1340), with the scan
+child verified at niceness 10 and I/O class `idle`. The prefix touches no
+filter, threshold or option: a 20 s cut-detection slice returns the identical
+cut and fades with and without it. The trade shows up as a scan about 25 %
+slower while Plex is transcoding, and in the load average not moving at all,
+because load counts demand and not priority. `SCENESTER_BEAT_FFMPEG_THREADS`
+adds `-threads` before `-i` when set; unset leaves ffmpeg's own choice.
+
 ### Reproducing the numbers
 
 `scripts/beat_preview.py` is the measurement prototype: it writes a contact

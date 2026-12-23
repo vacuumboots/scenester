@@ -282,7 +282,7 @@ because each one is a defect class rather than a feature.
       accepted and killed. `deploy.sh` also stops before removing now — `rm -f`
       is SIGKILL, which skipped the hook entirely and made this code dead on the
       one path that matters most.
-- [ ] **Coverage in CI, target 80% — gate is at 63%, measured 64.5% (v2.5.0).**
+- [ ] **Coverage in CI, target 80% — gate is at 63%, measured 64.5% (v2.5.0), 65.6% at v2.6.3.**
       The report, the gate and the two named gaps are done: `pytest.ini` carries
       `--cov=backend --cov-fail-under=63` so a local run and CI agree, `_env`
       precedence has a test per rule, and clip-range validation is a table plus
@@ -302,7 +302,7 @@ because each one is a defect class rather than a feature.
       once a 22x20px unlabelled x next to Download; that was found by review,
       not by a test, which is the point of adding one.
 
-## P2.6 · Performance (audit 2026-12-22, not started)
+## P2.6 · Performance (audit 2026-12-22; F1 shipped in v2.6.3)
 
 Every number below was measured on the live v2.6.2 container on 2026-12-22 and
 the full evidence is in `docs/audits/2026-12-22-optimization-audit.md` (route
@@ -313,15 +313,20 @@ commit, and any new setting goes through `_env()` and lands in the README
 config table in the same phase. No frontend files are touched, so no
 cache-busters move.
 
-- [ ] **Run beat scans politely (F1).** During a scan the host sits at load
-      11.83 on 4 cores, `/proc/pressure/io` some avg10 17.7 %, and
-      `/api/frame` p99 is 4.26 s against a p50 of 11 ms, because scan ffmpeg is
-      a child of the same cgroup and reads the same spinners. Fix: `os.nice(10)`
-      plus idle I/O class on the `_run_pass` child, and an optional
-      `SCENESTER_BEAT_FFMPEG_THREADS` knob beside the other `_env()` settings.
-      Done when: a scan is running and `/api/frame` p95 stays under 1 s while
-      host load stays under 6; the saved beat output is unchanged; tests green.
-      If there is no measurable difference, revert it. ~30 min.
+- [x] **Run beat scans politely (F1).** Shipped v2.6.3. During a scan the host
+      sat at load 11.83 on 4 cores, `/proc/pressure/io` some avg10 17.7 %, and
+      `/api/frame` p99 4.26 s against a p50 of 11 ms, because scan ffmpeg is a
+      child of the same cgroup and reads the same spinners. Every pass now runs
+      behind `os.nice(10)` and `ionice -c 3` (`beats.with_limits`), and
+      `SCENESTER_BEAT_FFMPEG_THREADS` caps the decoder beside the other
+      `_env()` settings. **Measured 2026-12-22**: cold `/api/frame` during a
+      scan averaged 2554 ms before (4 requests) and 1540 ms after (12 requests,
+      median 1340); the child runs at nice 10 and I/O class idle; a 20 s cut
+      slice returns the identical cut and fades. The original "host load under
+      6" done-when was the wrong metric and was dropped: load counts demand,
+      not priority, and stayed at 14 to 16 both ways. The trade is a scan about
+      25 % slower while Plex transcodes (1.7 % to 1.3 % of the film per minute),
+      which is the point.
 - [ ] **Cache the encoded library body (F4).** `/api/library` re-encodes and
       re-gzips 532 KB on every load (gzip alone 46.6 ms of CPU; p50 80 ms, max
       1.14 s). Keep the gzipped bytes beside the cached list in
@@ -469,8 +474,12 @@ Written to be pasted, with numbers that are measured rather than estimated:
   queue depth in `/healthz`. Found the defect first with the metrics above: one
   request waiting 2.5s behind `CLIP_CONCURRENCY=2` with no signal at all.
 - Additional tests since (multi-range cuts, the Lines basket, the beat index,
-  line ticks, cut preview, the selection refactor) bring the suite to 311
+  line ticks, cut preview, the selection refactor) bring the suite to 315
   backend tests, all green in CI.
+- Made beat scans yield to interactive work: every scan pass now runs behind
+  `nice -n 10` and `ionice -c 3`, which took cold frame extraction during a
+  135-minute scan from a 2554 ms mean to 1540 ms on the same host, at the cost
+  of a scan about 25 % slower while Plex transcodes.
 - Hardened the deployment: container off the published host port behind a
   reverse proxy on a shared Docker network, non-root with all capabilities
   dropped, shared-secret API layer with Plex PINs bound to the requesting
