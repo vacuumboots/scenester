@@ -281,16 +281,21 @@ because each one is a defect class rather than a feature.
       accepted and killed. `deploy.sh` also stops before removing now — `rm -f`
       is SIGKILL, which skipped the hook entirely and made this code dead on the
       one path that matters most.
-- [ ] **Coverage in CI, target 80% — gate is at 63%, measured 64.5% (v2.5.0), 66.6% at v2.6.5.**
-      The report, the gate and the two named gaps are done: `pytest.ini` carries
+- [ ] **Coverage in CI, target 80% — gate is at 63%, measured 72.3% (2026-12-22, v2.6.5).**
+      The report, the gate and the named gaps are done: `pytest.ini` carries
       `--cov=backend --cov-fail-under=63` so a local run and CI agree, `_env`
       precedence has a test per rule, and clip-range validation is a table plus
-      two 49-case sweeps rather than examples. `beats.py` is at 73% (every pure
-      function covered), `plex.py` at 57%, `main.py` at 64%. What remains is
-      three specific pieces of work, not a vague push: a fake child process to
-      cover `_clip_impl`'s spawn/progress/finalize path, a stubbed pass for
-      `beats.scan`, and an httpx mock transport for `plex.py`'s HTTP layer.
-      Recorded honestly rather than marking the item done at 64.5%.
+      two 49-case sweeps rather than examples. Two of the three named gaps
+      closed on 2026-12-22: an `httpx.MockTransport` covers `plex.py`'s HTTP
+      layer (57% to 96%), and a fake child process covers `beats.scan` and
+      `_run_pass` (82% to 95%). Coverage 66.6% to 72.3%, 343 tests.
+      `main.py` is the whole remainder: 62% with 552 missed statements, and the
+      one piece left is a fake child process for `_clip_impl`'s
+      spawn/progress/finalize path plus `_run_ffmpeg_multi`/`_concat_segments`
+      (about 160 statements), then housekeeping (`_prune_cache`, `_prune_clips`,
+      `_lifespan`, about 50) and the cache-miss branches of `get_frame`,
+      `thumb`, `serve_subtitle` (about 75). Those three reach ~80%.
+      Recorded honestly rather than marking the item done early.
 - [ ] **Frontend tests.** There is no frontend test framework at all — CI only
       syntax-checks the JS. A headless Playwright smoke of the clip flow,
       running in CI, would catch the class of regression that currently only
@@ -407,7 +412,7 @@ move. Formatting-only churn never rides along with a move.
       parsing, word chunking, sequencing, style, burn) now own those rules;
       `tests/openapi_snapshot.json` pins the HTTP surface (27 paths, 5 models)
       and is the guard for every later extraction. `main.py` 3,336 to 3,022
-      lines, 320 tests, coverage 66.6 %.
+      lines, 343 tests, coverage 72.3 %.
 - [ ] **Split the HTTP layer by cluster.** `auth`, `library`, `frames`,
       `beats`, `quotes`, `clips`, `media` as `APIRouter` modules, shared state
       (caches, semaphores, metrics, `log`) in one module, `main.py` reduced to
@@ -525,11 +530,11 @@ Written to be pasted, with numbers that are measured rather than estimated:
   queue depth in `/healthz`. Found the defect first with the metrics above: one
   request waiting 2.5s behind `CLIP_CONCURRENCY=2` with no signal at all.
 - Additional tests since (multi-range cuts, the Lines basket, the beat index,
-  line ticks, cut preview, the selection refactor) bring the suite to 320
+  line ticks, cut preview, the selection refactor) bring the suite to 343
   backend tests, all green in CI.
 - Split a 3,336-line FastAPI module into focused ones (clip naming, caption
   rules) with zero behaviour change, guarded by a committed OpenAPI snapshot
-  and 320 unit tests.
+  and 343 unit tests.
 - Made beat scans yield to interactive work: every scan pass now runs behind
   `nice -n 10` and `ionice -c 3`, which took cold frame extraction during a
   135-minute scan from a 2554 ms mean to 1540 ms on the same host, at the cost
