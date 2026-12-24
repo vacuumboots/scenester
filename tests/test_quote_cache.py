@@ -130,3 +130,34 @@ def test_a_film_dropped_from_the_library_leaves_the_cache(env, tmp_path):
 
     raw = json.loads(env["cache"].read_text(encoding="utf-8"))
     assert list(raw["entries"]) == ["8"]
+
+
+def test_a_new_subtitle_changes_the_signature(env, monkeypatch):
+    """A new SRT on an existing film is a change: parsed > 0 must mean installed.
+
+    The old signature was (media_id, file_path) only, so the refreshed index
+    was thrown away as "library unchanged" and the new lines stayed invisible
+    to quote search until a restart or a library change.
+    """
+    monkeypatch.setattr(plex, "_find_subtitle_path", lambda _fp: None)
+    _index, before = _build()
+
+    monkeypatch.setattr(plex, "_find_subtitle_path", lambda _fp: str(env["srt"]))
+    _index, after = _build()
+
+    assert before != after
+
+
+def test_refresh_installs_an_index_when_a_subtitle_appears(env, monkeypatch):
+    for name, value in (("_quote_index", None), ("_quote_index_ts", 0.0),
+                        ("_quote_index_sig", None)):
+        monkeypatch.setattr(main, name, value)
+    monkeypatch.setattr(plex, "_find_subtitle_path", lambda _fp: None)
+    asyncio.run(main._refresh_quote_index(force=True))
+    assert main._quote_index == []
+
+    monkeypatch.setattr(plex, "_find_subtitle_path", lambda _fp: str(env["srt"]))
+    asyncio.run(main._refresh_quote_index(force=True))
+
+    assert [m["media_id"] for m in main._quote_index] == [7]
+    assert main._quote_index[0]["lines"][0][2].startswith("The wagon")

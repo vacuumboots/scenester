@@ -1,5 +1,27 @@
 # Scenester Changelog
 
+## 2026-12-24 · v2.6.6: a subtitle added mid-session shows up
+
+Bazarr wrote an `.en.srt` for a film already open in Scenester and nothing
+changed for the user: captions stayed empty and the film stayed unsearchable in
+Lines. Two cache layers each held the old answer.
+
+- **Metadata TTL (up to 5 minutes).** `_metadata` caches the whole item dict,
+  `subtitle_path` included, so a film cached before the SRT landed kept
+  answering `{"lines": []}` until `META_TTL` expired. A cache hit with no
+  subtitle now re-checks `plex._find_subtitle_path` (an `os.listdir` on the
+  media folder already in hand) and updates the entry in place, keeping the
+  original timestamp so the TTL is not extended. No extra Plex call.
+- **Quote index signature.** `_build_quote_index` fingerprinted only
+  `(media_id, file_path)`, so a new subtitle on an existing film parsed and
+  saved to the cache, then `_refresh_quote_index` compared equal signatures and
+  discarded the fresh index as "library unchanged". The fingerprint now carries
+  each film's subtitle source (path, size, mtime), which is the same tuple the
+  persisted cache already invalidates on, so a new or edited SRT is a change and
+  the rebuilt index is installed.
+- Tests: 398 to 401 (the TTL re-check, the signature change, and a refresh that
+  installs the index when a subtitle appears).
+
 ## 2026-12-22 · v2.6.5: the pure rules leave main.py
 
 Structural, no behaviour change. `main.py` was 3,336 lines with six concerns in

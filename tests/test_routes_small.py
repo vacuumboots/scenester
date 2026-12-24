@@ -122,6 +122,31 @@ def test_metadata_cache_is_bounded(monkeypatch):
     assert len(cache) < 4096 and 9999 in cache
 
 
+def test_a_sidecar_subtitle_is_found_inside_the_ttl(monkeypatch):
+    """Bazarr writes the .srt after the item was cached; the next read sees it."""
+    calls = []
+
+    async def fake(media_id):
+        calls.append(media_id)
+        return {"media_id": media_id, "title": "Film",
+                "file_path": "/media/Film.mkv", "subtitle_path": None}
+
+    monkeypatch.setattr(main.plex, "get_metadata", fake)
+    monkeypatch.setattr(main, "_meta_cache", {})
+    monkeypatch.setattr(main.plex, "_find_subtitle_path", lambda _fp: None)
+    assert asyncio.run(main._metadata(5))["subtitle_path"] is None
+    ts_before = main._meta_cache[5][0]
+
+    monkeypatch.setattr(main.plex, "_find_subtitle_path",
+                        lambda _fp: "/media/Film.en.srt")
+    meta = asyncio.run(main._metadata(5))
+
+    assert meta["subtitle_path"] == "/media/Film.en.srt"
+    assert calls == [5]                                  # no extra Plex fetch
+    assert main._meta_cache[5][1]["subtitle_path"] == "/media/Film.en.srt"
+    assert main._meta_cache[5][0] == ts_before           # the TTL is not extended
+
+
 # ── clips: list, download, delete ─────────────────────────────────────────
 
 def test_clips_list_newest_first_and_skips_dotfiles_and_empty_files(client, monkeypatch, tmp_path):

@@ -36,7 +36,7 @@ import captions
 import naming
 import plex
 
-APP_VERSION = "2.6.5"
+APP_VERSION = "2.6.6"
 
 
 def _env(suffix: str, default: str | None = None):
@@ -603,7 +603,17 @@ async def _metadata(media_id: int) -> dict:
     hit = _meta_cache.get(media_id)
     now = time.time()
     if hit and now - hit[0] < META_TTL:
-        return hit[1]
+        meta = hit[1]
+        # Bazarr (or a sidecar edit) can add a subtitle while the entry is
+        # still fresh: re-check a missing one instead of serving None for the
+        # rest of the TTL. The original timestamp is kept so the TTL is not
+        # extended past the Plex fetch it was measured from.
+        if meta.get("subtitle_path") is None and meta.get("file_path"):
+            sub = plex._find_subtitle_path(meta["file_path"])
+            if sub:
+                meta = {**meta, "subtitle_path": sub}
+                _meta_cache[media_id] = (hit[0], meta)
+        return meta
     meta = await plex.get_metadata(media_id)
     _meta_cache[media_id] = (now, meta)
     # Bound the dict so a long browse session cannot grow it without limit.
@@ -1739,14 +1749,23 @@ async def _build_quote_index() -> tuple[list[dict], tuple]:
     """Fetch the library, then parse whatever subtitles are not cached.
 
     Returns (index, fingerprint). The fingerprint is the set of (media_id,
-    file_path) pairs the index was built from, so an unchanged library can
-    renew the TTL instead of re-checking thousands of files.
+    file_path, subtitle source) triples the index was built from: the subtitle
+    part (path, size, mtime) is what makes a newly added or edited SRT count as
+    a change, so the fresh index is installed rather than discarded as
+    "library unchanged" (``parsed > 0`` with the old signature did exactly
+    that). An unchanged library can still renew the TTL instead of re-checking
+    thousands of files.
     """
     items = await plex.get_library_sections()
-    sig = tuple(sorted((i.get("media_id", 0), i.get("file_path") or "") for i in items))
     started = time.monotonic()
     cached = await asyncio.to_thread(_load_quote_cache, _QUOTE_CACHE)
     index, entries, parsed = await asyncio.to_thread(_parse_subtitles, items, cached)
+    sub_sig = {mid: (e["source"]["path"], e["source"]["size"], e["source"]["mtime"])
+               for mid, e in entries.items()}
+    sig = tuple(sorted(
+        (i.get("media_id", 0), i.get("file_path") or "", sub_sig.get(i.get("media_id", 0)))
+        for i in items
+    ))
     # Save when anything was parsed or when the library shrank (entries dropped);
     # an unchanged library must not rewrite a 100 MB file on every boot.
     if parsed or len(entries) != len(cached):
