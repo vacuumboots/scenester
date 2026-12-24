@@ -4,7 +4,7 @@ Scenester is a tool I actually use to clip films out of my Plex library, not a
 demo built to look like one. This roadmap is ordered by what a stranger hits
 first: the repo, the README, the code, then the details.
 
-Last updated 2026-12-22 (added P2.7, code craft). Current state: P0 and P1 are shipped (unprivileged
+Last updated 2026-12-24 (added P2.8, phone flow audit). Current state: P0 and P1 are shipped (unprivileged
 container, no published port, shared-secret API gate, pinned build inputs, a
 shipped compose file, a generated demo loop, a rebuilt README and tagged
 releases through v2.1.0), and P3 is most of the way: the write-up is live, the
@@ -298,6 +298,15 @@ because each one is a defect class rather than a feature.
       statements), the cache-miss branches of `get_frame` and `thumb`, and the
       PIN/login routes. The target was met on breadth, not by closing those;
       they stay open as the follow-up below.
+- [ ] **Sticky edge row covers the Lines search field.** Measured on a 390x844
+      phone with an edge pinned and `main` scrolled to its 245px max:
+      `#mob-unset-row` occupies y 382-510 while `#mob-lines-search` renders at
+      y 483-527, with a transparent background, so the field looks live and
+      taps land on the row instead. A tap at y=495 leaves `activeElement` on
+      BODY; a tap at y=520 focuses it. Fix: a contained sticky panel, or a
+      scroll margin so the panel can never sit under the row. Done when a tap
+      anywhere on the search field focuses it at every scroll position,
+      asserted with `elementFromPoint`.
 - [ ] **Frontend tests.** There is no frontend test framework at all — CI only
       syntax-checks the JS. A headless Playwright smoke of the clip flow,
       running in CI, would catch the class of regression that currently only
@@ -306,7 +315,13 @@ because each one is a defect class rather than a feature.
       `aria-label` on every icon control, a 44px touch floor enforced in CSS
       rather than by convention, visible focus rings. The delete control was
       once a 22x20px unlabelled x next to Download; that was found by review,
-      not by a test, which is the point of adding one.
+      not by a test, which is the point of adding one. Measured 2026-12-24 on
+      a 390x844 phone, four more under the floor: `#detail-back` is 4x19 with
+      0 padding, the six clip-duration presets are 23x34 on 4px gaps, the
+      "Clips" shortcut link is 50x27, and the sheet's "Done" is 63x38. A CI
+      geometry check should measure the effective hit box (any transparent
+      hit-area extension included) at 360 and 390 and assert every interactive
+      node reaches 44x44 and that `elementFromPoint` at its centre returns it.
 
 ## P2.6 · Performance (audit 2026-12-22; F1 shipped v2.6.3, F4 v2.6.4)
 
@@ -456,6 +471,53 @@ graphite look (fixed constraints), and any rename that touches the public API
 or a clip filename (the clip cache is keyed on the filename, so a name change
 invalidates every existing clip).
 
+## P2.8 · Phone flow audit (adversarial UX pass 2026-12-24; findings, nothing fixed yet)
+
+One non-editor (63, phone-only, no video-editing background) on a 390x844
+phone, one task: get a 15-20s clip of *Little Forest* out to X. Driver: raw
+CDP with real touch taps and the console captured, because the tailnet URL is
+refused by the browser tools. Every number below is measured, not an
+impression; screenshots are in the session scratch, not committed.
+
+- [ ] **The first frame is black and nothing says "tap to play".** The film
+      opened to a black rectangle with 0:00 on it, and the only play control is
+      the native one in the corner of the video. Fix: seek the poster frame to
+      the first non-black frame (`blackdetect` already exists), or paint a play
+      hint over it. Done when opening a film shows a picture or an obvious
+      play target.
+- [ ] **Duration presets skip 20s and 30s.** The row is Free, 5, 10, 15, 45,
+      60, and 30 is the step the skip buttons beside it already use, so its
+      absence is the surprise. Done when 20s and 30s exist and the row meets
+      the 44px floor at 360 and 390 (see the accessibility item in P2).
+- [ ] **"Set clip" encodes and auto-downloads with no preview of what it
+      makes.** One tap produced `Little_Forest_SummerAutumn_2014_20486_156.8-171.8.mp4`
+      with no filename or length shown first. Rename to Export clip and put
+      the name and duration on the control, or add one confirm. Done when the
+      label names the outcome.
+- [ ] **A synopsis line on library cards.** Three "Little Forest" poster cards
+      differ only by year and runtime, so the 2018 Korean remake and the 2014
+      Japanese two-parter cannot be told apart without opening each. Fix: one
+      line of Plex summary (or director plus country) under the title. Done
+      when near-duplicate titles are distinguishable on the grid.
+- [ ] **Plain-language pass on the editor copy.** Beats, beat index, camera
+      cuts, free, IN, -1f, "Cut · 0 ranges" and "Add current range" are
+      developer vocabulary on a tool one non-editor uses. Write a small
+      vocabulary table first, keep the terms in the docs. Done when every
+      control on the phone editor says what it does in plain words.
+- [ ] **Layout below the fold.** With the nudge rows open, the cut tray lands
+      at y=854/910 in an 844 viewport, and the Lines list sits behind the fold
+      at scroll 0, so switching to Lines looks like an empty panel until you
+      scroll `main`. Done when the first row of the active panel is on screen
+      without a scroll.
+
+**Not in this phase:** performance (P2.6 is measured and closed), the back
+control and the preset-chip sizes (they belong to the accessibility item in
+P2), and anything moment-first, which stays declined. Also unmeasured and left
+as open questions rather than checkboxes: the Clips re-download flow, the
+library's Dialogue search mode, the Film strip tab, and a 360px width sweep.
+
+**Effort:** about two evenings including the dead-zone fix and the sizes.
+
 ## P3 — Distribution
 
 - [x] **Write it up on returnspace.net.** Live at
@@ -581,6 +643,7 @@ Written to be pasted, with numbers that are measured rather than estimated:
 | P2 depth | ~3-4 evenings | Ongoing, one item per sitting |
 | P2.6 performance | ~3 evenings | After the 2026-12-22 audit, cheapest item first |
 | P2.7 code craft | ~3-4 evenings | Started 2026-12-22, one extraction per commit |
+| P2.8 phone flow audit | ~2 evenings | After P2.7; the dead-zone fix in P2 can go first |
 | P3 distribution | ~2-3 h plus publishing | After P1 |
 | P4 semantic beats | ~1-2 evenings | Not doing: the direction it belonged to was declined |
 
