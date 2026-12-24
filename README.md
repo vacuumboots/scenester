@@ -452,7 +452,9 @@ instance to re-shoot the loop.
 I built this for something I actually do: cutting clips out of films to post.
 It has been in daily use since July, and the bug stories are in
 [`CHANGELOG.md`](CHANGELOG.md), the self-audit is in
-[`docs/audits/`](docs/audits/), and what's next is in [ROADMAP.md](ROADMAP.md).
+[`docs/audits/`](docs/audits/), a short piece from the first commit to an
+imagined finish is in [`docs/STORY.md`](docs/STORY.md), and what's next is in
+[ROADMAP.md](ROADMAP.md).
 
 An AI assistant (DeepSeek) did much of the typing. I say so up front because it
 changes what the code is evidence of. The design decisions, the debugging, the
