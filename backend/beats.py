@@ -190,6 +190,24 @@ def parse_stderr(stderr: str) -> tuple[list[float], list[tuple[float, float]], l
     return cuts, pauses, fades
 
 
+_PROGRESS_US_RE = re.compile(r"out_time_us=(\d+)")
+_PROGRESS_MS_RE = re.compile(r"out_time_ms=(\d+)")
+
+
+def progress_seconds(line: str) -> float | None:
+    """Seconds encoded so far from one ffmpeg `-progress` line, or None.
+
+    Shared by both pumps: the beat scan reads it to report how far through a
+    pass it is, the clip encode to report how far through the clip. ffmpeg
+    prints `out_time_us=` in microseconds; `out_time_ms=` is the same unit in
+    practice on the builds we run, so it is read as a fallback and divided the
+    same way. The final block prints `out_time_us=N/A`, which has no number and
+    yields None rather than a guess.
+    """
+    m = _PROGRESS_US_RE.search(line) or _PROGRESS_MS_RE.search(line)
+    return int(m.group(1)) / 1_000_000 if m else None
+
+
 def _pairs(starts: list[float], ends: list[float]) -> list[tuple[float, float]]:
     """Zip starts with ends; an unterminated interval runs to the end of file."""
     out = []
@@ -290,12 +308,11 @@ def _run_pass(cmd: list[str], duration: float, on_fraction=None,
         for raw in proc.stderr:
             text = raw.decode("utf-8", "replace")
             log.append(text)
-            if on_fraction and duration > 0 and "out_time_us=" in text:
-                try:
-                    position = int(text.strip().split("out_time_us=")[1])
-                except (ValueError, IndexError):
-                    continue          # ffmpeg prints N/A on the last block
-                on_fraction(max(0.0, min(1.0, position / 1e6 / duration)))
+            if on_fraction and duration > 0:
+                secs = progress_seconds(text)
+                if secs is None:
+                    continue          # not a progress line, or the final N/A
+                on_fraction(max(0.0, min(1.0, secs / duration)))
 
     pump = threading.Thread(target=_pump, daemon=True)
     pump.start()

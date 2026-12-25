@@ -335,3 +335,14 @@ def test_the_audio_pass_does_not_ask_for_hwaccel(monkeypatch):
     monkeypatch.delenv("SCENESTER_DISABLE_VAAPI", raising=False)
     monkeypatch.setattr(beats.os.path, "exists", lambda p: True)
     assert "-hwaccel" not in beats.audio_cmd("/media/Film.mkv")
+
+
+# ── Progress lines (one parser for both pumps) ─────────────────────────────
+
+def test_progress_seconds_reads_us_and_ms_and_refuses_the_na_block():
+    assert beats.progress_seconds("out_time_us=2500000\n") == 2.5
+    assert beats.progress_seconds("out_time_ms=2500000\n") == 2.5
+    assert beats.progress_seconds("out_time_us=0\n") == 0.0
+    assert beats.progress_seconds("out_time_us=N/A\n") is None
+    assert beats.progress_seconds("frame=  90 fps=0.0 q=0.0\n") is None
+    assert beats.progress_seconds("out_time_us=100 out_time_ms=100\n") == 0.0001

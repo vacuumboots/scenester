@@ -1,5 +1,23 @@
 # Scenester Changelog
 
+## 2026-12-25 · v2.6.17: one ffmpeg progress parser instead of two
+
+Duplication sweep, the named pair. No frontend change, so no cache buster
+moved.
+
+- `beats.progress_seconds(line)` is the one parser for ffmpeg `-progress`
+  output: it reads `out_time_us=` (microseconds), falls back to `out_time_ms=`
+  (the same unit on the builds we run), and returns None for the final
+  `out_time_us=N/A` block rather than guessing. Both pumps call it:
+  `beats._run_pass` (the beat scan's per-pass fraction) and the `_pump` inside
+  the clip encode (the clip job's progress). The clip encode's two local
+  regexes are gone; the scan keeps its cap at 1.0 and the encode its 0.99.
+- `tests/test_beats_pure.py` pins the parser: microseconds, milliseconds, zero,
+  the N/A block, a non-progress line, and the us-before-ms precedence.
+- `scripts/beat_preview.py` keeps its own silence/black/`pts_time` regexes for
+  its diagnostic passes; that duplication is now its own roadmap bullet rather
+  than a footnote.
+
 ## 2026-12-25 · v2.6.16: the lint gate is ruff, and the first run fixed four real shapes
 
 ROADMAP P2 "Decide the lint gate" decided: ruff in CI, dev-only, with

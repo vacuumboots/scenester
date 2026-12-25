@@ -35,7 +35,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-APP_VERSION = "2.6.16"
+APP_VERSION = "2.6.17"
 
 
 def _env(suffix: str, default: str | None = None):
@@ -2732,8 +2732,6 @@ async def _clip_impl(
             _ACTIVE_ENCODES.pop(proc, None)
 
     async def _pump(proc) -> tuple[int, str]:
-        time_pattern = re.compile(r"out_time_us=(\d+)")
-        out_time_ms_pattern = re.compile(r"out_time_ms=(\d+)")
         tail: list[str] = []
         last_progress = 0.0
         current = 0.0
@@ -2742,14 +2740,13 @@ async def _clip_impl(
             nonlocal current, last_progress
             async for line in proc.stderr:
                 decoded = line.decode("utf-8", errors="ignore")
-                match = time_pattern.search(decoded)
-                if match:
-                    current = int(match.group(1)) / 1_000_000
-                else:
-                    match = out_time_ms_pattern.search(decoded)
-                    if match:
-                        current = int(match.group(1)) / 1_000_000
-                if match and duration > 0:
+                # One parser for both pumps (beats._run_pass has the other):
+                # it reads out_time_us= (and out_time_ms= as a fallback) and
+                # refuses the final N/A block.
+                secs = beats.progress_seconds(decoded)
+                if secs is not None:
+                    current = secs
+                if secs is not None and duration > 0:
                     pct = min(current / duration, 0.99)
                     if pct > last_progress:
                         last_progress = pct

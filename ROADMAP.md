@@ -445,17 +445,24 @@ cache-busters move.
       because it derives paths from `self.registration.scope`. Done when the
       visible UI is unchanged, every selection behaviour still holds, and two
       selections still cannot look active at once.
-- [ ] **Duplication and dead-code sweep.** After the split, whatever is left
-      in two places gets one home; whatever nothing calls gets deleted (with
-      the grep output in the commit message so "nothing calls it" is a claim
-      on the record, not a hunch). First pass 2026-12-22 (AST scan of
-      `backend/` plus every `.py`/`.js`/`.sh`/`.md` in the repo): deleted the
-      unused `StreamingResponse` import in `main.py`, the unreferenced
-      `MAX_INDEX_AGE` constant in `beats.py`, and four unused test imports;
-      no duplicate function bodies and no uncalled definitions remain. Still
-      open: the two ffmpeg log parsers (`beats._run_pass`'s pump and the
-      `_pump` inside `main`'s clip encode) both read `out_time_us=` and have
-      earned one shared parser, after the routes move.
+- [x] **Duplication and dead-code sweep (v2.6.17 closes the named pair).**
+      First pass 2026-12-22 (AST scan of `backend/` plus every
+      `.py`/`.js`/`.sh`/`.md` in the repo): deleted the unused `StreamingResponse`
+      import in `main.py`, the unreferenced `MAX_INDEX_AGE` constant in
+      `beats.py`, and four unused test imports; no duplicate function bodies
+      and no uncalled definitions remain. Second pass 2026-12-25: the two
+      ffmpeg progress parsers (`beats._run_pass`'s pump and the `_pump` inside
+      `main`'s clip encode) are one function now, `beats.progress_seconds`
+      (reads `out_time_us=`, falls back to `out_time_ms=`, refuses the final
+      `N/A` block), used by both; `tests/test_beats_pure.py` pins the parsing.
+      Left on purpose, not hidden: `scripts/beat_preview.py` still carries its
+      own copies of the silence/black/`pts_time` regexes (it is a diagnostic
+      script running its own passes). A follow-up, not a blocker.
+- [ ] **Give `scripts/beat_preview.py` the shared stderr parser too.** Its
+      `audio_markers` and `detect_shots` re-spell the silence, black and
+      `pts_time` regexes that `beats.parse_stderr` owns; point them at
+      `beats.parse_stderr` so the diagnostic script measures what the scan
+      measures.
 - [x] **Close the two mutation survivors** from the 2026-12-22 probe: a
       MIN_BEAT boundary case for `merge_beats`, and a byte-exact pin on the
       library body. Done 2026-12-22: tests sit exactly on MIN_BEAT (claimed)
