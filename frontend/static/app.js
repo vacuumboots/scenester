@@ -3555,7 +3555,7 @@ async function loadClipGallery() {
       return;
     }
 
-    if (dom.clipGallery) dom.clipGallery.style.display = "block";
+    if (dom.clipGallery) dom.clipGallery.style.display = _clipsView ? "block" : "none";
     showClipShortcut();
     if (dom.clipCount) dom.clipCount.textContent = "(" + clips.length + ")";
 
@@ -3665,6 +3665,32 @@ async function deleteClip(filename) {
 function showClipShortcut() {
   var link = document.getElementById("clip-shortcut-link");
   if (link) link.style.display = "inline-block";
+}
+
+// The Clips gallery used to sit 345,348px of grid below the top of the page,
+// reachable only by an anchor that scrolled the whole library. It is a view
+// now: tapping Clips hides the grid and shows the gallery at the top of main,
+// and the same control turns back into "Back to films".
+var _clipsView = false;
+
+function toggleClipsView() {
+  _clipsView = !_clipsView;
+  var gal = document.getElementById("clip-gallery");
+  var cont = document.getElementById("continue-row");
+  var link = document.getElementById("clip-shortcut-link");
+  if (dom.libraryGrid) dom.libraryGrid.style.display = _clipsView ? "none" : "";
+  if (dom.emptyState) dom.emptyState.style.display = "none";
+  if (cont) cont.hidden = _clipsView;
+  if (dom.resultCount) dom.resultCount.style.display = _clipsView ? "none" : "";
+  if (gal) gal.style.display = _clipsView ? "block" : "none";
+  if (link) {
+    link.textContent = _clipsView ? "Back to films" : "Clips";
+    link.setAttribute("aria-pressed", _clipsView ? "true" : "false");
+  }
+  if (_clipsView) loadClipGallery();
+  else renderContinue();
+  var mainEl = document.getElementById("main");
+  if (mainEl) mainEl.scrollTop = 0;
 }
 
 // ── Event Wiring ───────────────────────────────────────────────────────

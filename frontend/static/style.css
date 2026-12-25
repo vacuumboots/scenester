@@ -1085,6 +1085,36 @@ main {
   box-shadow: var(--shadow);
 }
 
+/* Play hint over the first frame. A pill, not a faded glyph: it has to read as
+   a control against whatever the first frame happens to show. */
+.play-hint {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  min-width: 52px;
+  padding: 0 22px;
+  font-family: var(--font-sans);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--text);
+  background: rgba(18, 18, 20, 0.72);
+  border: 1px solid var(--line);
+  border-radius: 26px;
+  cursor: pointer;
+  z-index: 12;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.play-hint[hidden] {
+  display: none;
+}
+
 /* Frame strip — thumbnail row across the movie (attached under the video) */
 .frame-strip {
   overflow-x: auto;
@@ -1219,6 +1249,16 @@ main {
   border: 1px solid var(--gold-dim);
   border-radius: var(--radius-sm);
   transition: background 0.15s;
+  /* A 44px target, not the 50x27 link a phone pass could not hit. */
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: none;
+  font-family: var(--font-sans);
+  cursor: pointer;
 }
 
 .clip-shortcut:hover {
