@@ -298,25 +298,24 @@ because each one is a defect class rather than a feature.
       statements), the cache-miss branches of `get_frame` and `thumb`, and the
       PIN/login routes. The target was met on breadth, not by closing those;
       they stay open as the follow-up below.
-- [ ] **Sticky edge row covers the Lines search field.** Measured on a 390x844
-      phone with an edge pinned and `main` scrolled to its 245px max:
-      `#mob-unset-row` occupies y 382-510 while `#mob-lines-search` renders at
-      y 483-527, with a transparent background, so the field looks live and
-      taps land on the row instead. A tap at y=495 leaves `activeElement` on
-      BODY; a tap at y=520 focuses it. Fix: a contained sticky panel, or a
-      scroll margin so the panel can never sit under the row. Done when a tap
-      anywhere on the search field focuses it at every scroll position,
-      asserted with `elementFromPoint`.
-
-      **Re-measured 2026-12-24 evening at v2.6.6** (Little Forest, film strip
-      open, IN pinned) and it still reproduces, by overlap rather than by
-      transparency: at `main.scrollTop` 250 `#mob-unset-row` is y 404-532 and
-      `#mob-lines-search` is y 405-449 with an opaque background, so the field
-      is painted under the row's Loop button. `elementFromPoint` at the field
-      centre (191, 427) is `BUTTON#mob-btn-loop`, and a tap leaves
-      `activeElement` on that button; at `scrollTop` 40 the field is y 610-654,
-      clear of the row, and receives the tap. Any fix has to stop the two
-      occupying the same band, not just give the row a background.
+- [x] **Withdrawn 2026-12-24: "sticky edge row covers the Lines search field" was
+      a misread of ordinary sticky scrolling.** Both passes tapped a pixel that
+      the pinned block was covering, and the field under it is hidden, not live.
+      `.mark-block` is `position: sticky` with `background: var(--panel)` and
+      `z-index: 19`, so anything scrolled into its band is behind an opaque
+      surface. Measured at v2.6.6 on *Little Forest* (Lines tab, an edge pinned,
+      film strip and fine tune open, `main` at its 332px max): the block spans
+      y 310-946 and `#mob-lines-search` sits at y 417-461, where every sample
+      point returns `mob-btn-loop` or `btn-fine-toggle` and the screenshot shows
+      no field at all; at `scrollTop` 40 the field is clear of the block and
+      takes the tap and focus. The first pass's "tap at y=495 left
+      `activeElement` on BODY, y=520 focused it" is the same thing: 495 was a
+      covered pixel, 520 was the uncovered sliver, and the sliver worked.
+      What remains is only the layout cost already tracked in P2.8 as "Layout
+      below the fold" (the search row is unreachable without scrolling the
+      panel to its top, like every other row in the panel). If that is worth
+      changing it is a UX improvement, not a defect: make the search row sticky
+      under the block, or scroll it into view when Lines is chosen.
 - [ ] **Frontend tests.** There is no frontend test framework at all — CI only
       syntax-checks the JS. A headless Playwright smoke of the clip flow,
       running in CI, would catch the class of regression that currently only
@@ -708,7 +707,7 @@ Written to be pasted, with numbers that are measured rather than estimated:
 | P2 depth | ~3-4 evenings | Ongoing, one item per sitting |
 | P2.6 performance | ~3 evenings | After the 2026-12-22 audit, cheapest item first |
 | P2.7 code craft | ~3-4 evenings | Started 2026-12-22, one extraction per commit |
-| P2.8 phone flow audit | ~3 evenings | After P2.7; the dead-zone fix in P2 can go first |
+| P2.8 phone flow audit | ~3 evenings | After P2.7 (the P2 dead-zone item was withdrawn 2026-12-24) |
 | P3 distribution | ~2-3 h plus publishing | After P1 |
 | P4 semantic beats | ~1-2 evenings | Not doing: the direction it belonged to was declined |
 
