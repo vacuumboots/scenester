@@ -508,18 +508,17 @@ impression; screenshots are in the session scratch, not committed.
       the first non-black frame (`blackdetect` already exists), or paint a play
       hint over it. Done when opening a film shows a picture or an obvious
       play target.
-- [ ] **Duration presets skip 20s and 30s.** The row is Free, 5, 10, 15, 45,
+- [x] **Duration presets: 20s and 30s added (v2.6.9).** The row is Free, 5, 10, 15, 45,
       60, and 30 is the step the skip buttons beside it already use, so its
       absence is the surprise. Done when 20s and 30s exist and the row meets
-      the 44px floor at 360 and 390 (see the accessibility item in P2).
-- [ ] **"Set clip" encodes and auto-downloads with no preview of what it
-      makes.** One tap produced `Little_Forest_SummerAutumn_2014_20486_156.8-171.8.mp4`
+      the 44px floor at 360 and 390 (see the accessibility item in P2). Done v2.6.9: eight chips in two rows of four, 51x44 at 360 and wider at 390, every one over the 44px floor; tapping 20s sets 0:00.00 to 0:20.00.
+- [x] **"Export clip" names the outcome and its length (v2.6.9).** One tap produced `Little_Forest_SummerAutumn_2014_20486_156.8-171.8.mp4`
       with no filename or length shown first. Rename to Export clip and put
       the name and duration on the control, or add one confirm. Done when the
       label names the outcome. *At v2.6.6 the length is now shown: a tapped
       beat prints `Beat 17:21 → 18:09 · 46.8s · IN and OUT set` and the export
       reports the file it downloaded; the label still reads "Set clip" and the
-      name is still the machine one.*
+      name is still the machine one.* Done v2.6.9: the bar reads "Export clip", and armed it reads "Export clip · 15.0s" (measured from a 30s to 45s mark).
 - [ ] **A synopsis line on library cards.** Three "Little Forest" poster cards
       differ only by year and runtime, so the 2018 Korean remake and the 2014
       Japanese two-parter cannot be told apart without opening each. Fix: one
@@ -542,30 +541,29 @@ out to X. Same driver; read-only except the one export the task needed, which
 landed as `/opt/hms-docker/apps/scenester/clips/Tampopo_1985_19829_1041.3-1088.1.mp4`
 (34,948,352 bytes). What it added:
 
-- [ ] **A search with no matches is a blank page with no way out.** Query
+- [x] **A zero-result search names the query and offers Clear search (v2.6.9).** Query
       "zzqqxx": `.grid-meta` reads "0 films", `#empty-state` is `display:none`
       (and its copy, "Nothing here yet. Add media to your Plex library", is the
       wrong message for this case anyway), and `.search-wrap` holds the input
       and the "Dialogue" button and nothing else, so there is no clear control.
       The only escape is select-all and backspace. Add a no-matches state that
       names the query and offers a clear button. Done when a zero-result query
-      shows one sentence and one tap clears it.
-- [ ] **A film with no sidecar subtitle silently loses the Lines tab.**
+      shows one sentence and one tap clears it. Done v2.6.9: "No films match \"zzqqxx\"" plus a 107x44 Clear search button. Root cause of the blank page: `hideQuoteResults()` ran after `renderLibrary()` and set `#empty-state` back to display:none on every keystroke.
+- [x] **A film with no sidecar subtitle keeps Lines on the row, disabled, reading "No subtitles" (v2.6.9).**
       *Tampopo* at v2.6.6: `#tab-lines` is `display:none`, so the tab row holds
       Beats and Film strip only and nothing on screen says why. *Little Forest*
       (871 lines) shows all three, and embedded subtitles look identical to
       none because `_find_subtitle_path` matches sidecar `.srt` only. Show the
       tab disabled with "no subtitle file" beside it. Done when a film with no
-      subtitles says why Lines is unavailable.
-- [ ] **A cold film has no beats, and the app's own remedy is a 30 to 71 minute
-      build.** The Beats tab answers "No beats yet. Build the index under ... in
+      subtitles says why Lines is unavailable. Done v2.6.9: Tampopo's tab measures 127x49, disabled, with `title` and `aria-disabled` set.
+- [x] **The beat build button states its estimate (v2.6.9).** The Beats tab answers "No beats yet. Build the index under ... in
       the footer", and BEAT INDEX in the Clip options sheet offers "Build beat
       index" with no time estimate. Server-side `beats.built` events on 2.6.6
       measure 1819.6s (BURN, 291 shots) and 4277.0s (Heaven's Story, 1284
       shots), and only 23 of 2,121 films carry an index. Fix: put the estimate
       on the button and queue the build from the sheet, or make the film strip
       the documented answer for a cold film. Done when a first visit to a film
-      says how long the build takes before it starts.
+      says how long the build takes before it starts. Done v2.6.9: "Build beat index (about 35 min)" for a 114-minute film, from the measured 3.3x realtime, rounded to five minutes with a floor of five.
 - [ ] **Exported clips live 345,692px below the grid.** At 2,121 films the
       library grid is 345,348px tall and starts at 344, so `#clip-gallery`
       begins at 345,692 and runs 36,693px for 136 clips. The only shortcut is
@@ -574,10 +572,10 @@ landed as `/opt/hms-docker/apps/scenester/clips/Tampopo_1985_19829_1041.3-1088.1
       or a "your clips" section above the grid. Done when the last export is
       one tap from the library. (The link's size belongs to the accessibility
       item in P2.)
-- [ ] **The exported filename is a serial number.**
+- [x] **The downloaded clip has a readable name (v2.6.9).**
       `Tampopo_1985_19829_1041.3-1088.1.mp4` is what lands on a phone that has
       to post it, and it is also what the success line prints. Done when a
-      downloaded clip can be identified in a camera roll.
+      downloaded clip can be identified in a camera roll. Done v2.6.9: the server filename stays the cache key; the download attribute carries `Tampopo (1985) 0m30s-0m45s.mp4` (title capped at 60 chars, year added, m:ss or h:mm stamps) and the success line prints the same name. Verified through a real export on a preview container.
 
 **Not in this phase:** performance (P2.6 is measured and closed), the back
 control and the preset-chip sizes (they belong to the accessibility item in

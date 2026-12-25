@@ -1339,6 +1339,15 @@ main {
   margin: 0 auto;
 }
 
+/* The one tap out of a search with no matches: a 44px target, because "btn
+   btn-small" measured 91x27 on a phone and this is the only control on the
+   screen. */
+.empty-state .btn {
+  margin-top: 14px;
+  min-height: 44px;
+  padding: 0 18px;
+}
+
 /* ── Clip Gallery ─────────────────────────────────────────────────── */
 
 .clip-gallery {
@@ -3417,6 +3426,13 @@ main {
   display: none;
 }
 
+/* A tab whose panel is unavailable stays on the row, relabelled with the
+   reason (see setPanelAvailable), so nothing simply vanishes. */
+.editor-tab:disabled {
+  color: var(--text-muted);
+  cursor: default;
+}
+
 .editor-tab.active {
   color: var(--text);
   font-weight: 600;
@@ -3472,15 +3488,19 @@ main {
   padding: 0 0 4px;
 }
 
-/* Six duration chips on one line instead of wrapping to two */
+/* Eight duration chips in two rows of four: 20s and 30s were missing from a row
+   that already offered 15 and 45, and 30 is the step the skip buttons beside the
+   trimmer use. Four per row keeps every chip over the 44px floor at 360 and 390
+   (the old single row was 23x34 per chip once the sheet narrowed). */
 .set-group .mob-presets {
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   gap: 4px;
 }
 
 .set-group .mob-presets .seg-btn {
-  flex: 1 1 0;
+  flex: 1 1 calc(25% - 4px);
   min-width: 0;
+  min-height: 44px;
   padding: 0 2px;
 }
 

@@ -573,6 +573,14 @@ function _setCount(n) {
   dom.resultCount.textContent = n.toLocaleString() + (n === 1 ? " film" : " films");
 }
 
+/** One tap out of a search with no matches: empty the field and repaint. */
+function clearSearch() {
+  if (dom.search) dom.search.value = "";
+  hideQuoteResults();
+  renderLibrary("");
+  if (dom.search) dom.search.focus();
+}
+
 function renderLibrary(filterText) {
   filterText = filterText || "";
   // This call owns the grid from here: anything a previous call is still
@@ -614,6 +622,8 @@ function renderLibrary(filterText) {
     // library is full and only the filter is empty.
     var title = dom.emptyState ? dom.emptyState.querySelector(".empty-text") : null;
     var sub = dom.emptyState ? dom.emptyState.querySelector(".empty-sub") : null;
+    var clearBtn = document.getElementById("empty-clear");
+    if (clearBtn) clearBtn.style.display = "none";
     if (_beatFilter === "ready" || _beatFilter === "none") {
       var ready = _beatFilter === "ready";
       if (title) title.textContent = ready ? "No indexed films match" : "Every match is indexed";
@@ -622,6 +632,13 @@ function renderLibrary(filterText) {
           ? "Open a film and scan it to build a beat index, then it appears here."
           : "Clear the search or switch to All to see them.";
       }
+    } else if (query) {
+      // A title search with no hits: name the query and offer the one tap out.
+      // Before this a phone pass typing "zzqqxx" read "Nothing here yet / Add
+      // media to your Plex library" with no clear control anywhere on screen.
+      if (title) title.textContent = "No films match \"" + filterText.trim() + "\"";
+      if (sub) sub.textContent = "Check the spelling, or clear the search to see every film.";
+      if (clearBtn) clearBtn.style.display = "";
     } else {
       if (title) title.textContent = "Nothing here yet";
       if (sub) sub.textContent = "Add media to your Plex library and it will show up here.";
@@ -1187,14 +1204,19 @@ async function quickClip() {
     await pollQuickClipStatus(filename);
 
     // 3) Download
+    var npItem = null;
+    for (var ii = 0; ii < state.items.length; ii++) {
+      if ((state.items[ii].media_id || state.items[ii].id) === mediaId) { npItem = state.items[ii]; break; }
+    }
+    var saveName = clipDownloadName(filename, npItem, startSec, endSec);
     var a = document.createElement("a");
     a.href = "api/download/" + filename;
-    a.download = filename;
+    a.download = saveName;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
 
-    if (dom.npProgressText) dom.npProgressText.textContent = "Downloaded " + filename;
+    if (dom.npProgressText) dom.npProgressText.textContent = "Downloaded " + saveName;
     loadClipGallery();
     setTimeout(function() {
       if (dom.npProgress) dom.npProgress.style.display = "none";
@@ -2052,16 +2074,28 @@ function setEditorTab(tab) {
   }
 }
 
-// Availability is a different fact from visibility. A film with no subtitles has
-// no Lines panel, so the tab disappears entirely rather than opening on nothing;
-// a film with no beat index keeps its tab, because that panel offers the build.
+// Availability is a different fact from visibility. A film with no subtitles
+// keeps its Lines tab on the row, disabled and relabelled with the reason: a
+// phone pass opened Tampopo, found two tabs where Little Forest had three, and
+// nothing on screen said why. A film with no beat index keeps its tab live,
+// because that panel offers the build.
+var TAB_OFF_LABEL = { lines: "No subtitles" };
+var TAB_ON_LABEL = { lines: "Lines" };
+
 function setPanelAvailable(panel, on) {
   if (!panel) return;
   panel.classList.toggle("tab-off", !on);
   var btn = document.querySelector('.editor-tab[data-tab="' + panel.dataset.tab + '"]');
   if (btn) {
-    btn.hidden = !on;
+    var tab = panel.dataset.tab;
+    var onLabel = TAB_ON_LABEL[tab] || btn.dataset.onLabel || btn.textContent;
+    btn.dataset.onLabel = onLabel;
+    btn.hidden = false;
     btn.disabled = !on;
+    btn.classList.toggle("tab-off", !on);
+    btn.setAttribute("aria-disabled", on ? "false" : "true");
+    btn.textContent = on ? onLabel : (TAB_OFF_LABEL[tab] || "Unavailable");
+    btn.title = on ? "" : btn.textContent;
   }
   if (!on && _editorTab === panel.dataset.tab) {
     var other = document.querySelector(".tab-panel:not(.tab-off)");
@@ -2558,6 +2592,19 @@ function fetchBeats(mediaId) {
       } else {
         _beatState("No beats yet. Build the index under ⋯ in the footer and its camera cuts become tappable places.",
                    "No beat index for this film yet.");
+        var buildBtn = document.getElementById("mob-beats-build");
+        if (buildBtn) {
+          // mediaDuration is set only once the video metadata arrives; the
+          // library item's Plex duration is there from the first frame, so the
+          // estimate is never missing just because the panel opened early.
+          var durS = state.mediaDuration ||
+            ((state.currentItem && state.currentItem.duration)
+              ? state.currentItem.duration / 1000 : 0);
+          var estMin = _beatBuildMinutes(durS);
+          buildBtn.textContent = estMin
+            ? "Build beat index (about " + estMin + " min)"
+            : "Build beat index";
+        }
         _beatShowBuild(true);
       }
     })
@@ -2600,6 +2647,34 @@ function buildBeats() {
       _beatState("Could not start the index.");
       _beatShowBuild(true);
     });
+}
+
+/* A scan runs about 3.3x realtime on this host (the P2.6 audit's measured rate),
+   so the build button can say roughly how long a film will take. It used to
+   promise nothing: "Build beat index" on a feature film is a half-hour job, and
+   the phone pass read the button as something that would finish soon. Rounded
+   to five minutes so it reads as an estimate, never a promise. */
+function _beatBuildMinutes(durationSec) {
+  if (!(durationSec > 0)) return 0;
+  return Math.max(5, Math.round((durationSec / 3.3) / 60 / 5) * 5);
+}
+
+/* The name a camera roll shows, which is not the name the server stores. The
+   clip filename is the cache key (naming.py) and has to stay a serial
+   number; the browser is free to save it under a readable one. */
+function clipDownloadName(filename, item, startSec, endSec) {
+  if (!item || !item.title || !(endSec > startSec)) return filename;
+  var extMatch = /\.[A-Za-z0-9]+$/.exec(filename || "");
+  var ext = extMatch ? extMatch[0] : ".mp4";
+  var title = String(item.title).replace(/[\\/:*?"<>|]+/g, "").trim().slice(0, 60).trim() || "clip";
+  function stamp(sec) {
+    var s = Math.max(0, Math.floor(sec));
+    var h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
+    if (h) return h + "h" + (m < 10 ? "0" : "") + m + "m";
+    return m + "m" + (r < 10 ? "0" : "") + r + "s";
+  }
+  return title + (item.year ? " (" + item.year + ")" : "") +
+    " " + stamp(startSec) + "-" + stamp(endSec) + ext;
 }
 
 function _beatState(text, sheetText) {
@@ -3378,9 +3453,12 @@ async function downloadClip() {
       return;
     }
     if (result.done && !result.error) {
+      var saveName = useCut
+        ? filename
+        : clipDownloadName(filename, state.currentItem, startSec, endSec);
       var a = document.createElement("a");
       a.href = "api/download/" + encodeURIComponent(filename);
-      a.download = filename;
+      a.download = saveName;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
@@ -3388,7 +3466,7 @@ async function downloadClip() {
       if (dom.clipStatus) {
         dom.clipStatus.textContent = useCut
           ? "Downloaded cut: " + _cutRanges.length + " ranges, " + cutSeconds.toFixed(1) + "s"
-          : "Downloaded " + filename + " (" + Math.round(endSec - startSec) + "s)";
+          : "Downloaded " + saveName + " (" + Math.round(endSec - startSec) + "s)";
       }
       if (useCut) clearCut();
       loadClipGallery();
@@ -3654,8 +3732,11 @@ function init() {
     if (_searchMode === "quote") {
       runQuoteSearch(dom.search.value);
     } else {
-      renderLibrary(dom.search.value);
+      // hideQuoteResults first: it also hides #empty-state, so calling it after
+      // renderLibrary painted the zero-result state hid the state on the spot
+      // (a phone pass saw "0 films" over a blank page).
       hideQuoteResults();
+      renderLibrary(dom.search.value);
     }
   });
 

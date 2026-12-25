@@ -665,16 +665,17 @@ function _mobRender() {
       dlLabel = "Make cut (" + cutN + ")";
     } else if (dur < minClip || !_mobStartSet || !_mobEndSet) {
       dlDisabled = true;
-      // Same words as the live button: the disabled colour is what says there
-      // is no range yet, and the old "Set a clip range" was the longest thing
-      // on a bar that exists to be short.
-      dlLabel = "Set clip";
+      // The label names the outcome (an export), not the setup step. Disabled
+      // colour is what says there is no range yet.
+      dlLabel = "Export clip";
     } else {
       // No "(captions + vertical)" suffix any more: the footer pills beside
       // this button are lit for exactly that state, so repeating it here only
-      // stole width from the label.
+      // stole width from the label. The length is on the control because a
+      // phone pass tapped "Set clip" and got a 15 s file it had not been shown
+      // the size of.
       dlDisabled = false;
-      dlLabel = "Set clip";
+      dlLabel = "Export clip · " + dur.toFixed(1) + "s";
     }
     if (dlDisabled !== _mobLast.dlDisabled) {
       _mobEls.btnDownload.disabled = dlDisabled;

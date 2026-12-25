@@ -13,7 +13,7 @@
   <link rel="apple-touch-icon" href="static/trans.png">
   <link rel="manifest" href="manifest.json">
   <title>Scenester</title>
-  <link rel="stylesheet" href="static/style.css?v=133">
+  <link rel="stylesheet" href="static/style.css?v=135">
 </head>
 <body>
 
@@ -117,6 +117,10 @@
     <div class="empty-state" id="empty-state" style="display:none">
       <div class="empty-text">Nothing here yet</div>
       <div class="empty-sub">Add media to your Plex library and it will show up here.</div>
+      <!-- Shown only for a title search with no hits: a query like "zzqqxx"
+           used to land on the copy above, with no clear control anywhere. -->
+      <button class="btn btn-small" id="empty-clear" type="button"
+              style="display:none" onclick="clearSearch()">Clear search</button>
     </div>
 
     <!-- Quote search results (Lines mode) -->
@@ -384,7 +388,7 @@
                 aria-label="Output format">MP4</button>
         <button class="opt-pill opt-more" id="pill-more" type="button" onclick="openOptionsSheet()"
                 aria-label="More clip options">⋯</button>
-        <button class="bar-export" id="mob-btn-download" type="button" onclick="mobDownload()" disabled>Set clip</button>
+        <button class="bar-export" id="mob-btn-download" type="button" onclick="mobDownload()" disabled>Export clip</button>
       </div>
       <!-- Export feedback under the row: the progress bar while an encode runs,
            then the one-line status. IDs stable — downloadClip mirroring relies
@@ -472,6 +476,8 @@
         <button class="mob-preset-btn seg-btn" data-dur="5" onclick="mobPreset(5)">5s</button>
         <button class="mob-preset-btn seg-btn" data-dur="10" onclick="mobPreset(10)">10s</button>
         <button class="mob-preset-btn seg-btn" data-dur="15" onclick="mobPreset(15)">15s</button>
+        <button class="mob-preset-btn seg-btn" data-dur="20" onclick="mobPreset(20)">20s</button>
+        <button class="mob-preset-btn seg-btn" data-dur="30" onclick="mobPreset(30)">30s</button>
         <button class="mob-preset-btn seg-btn" data-dur="45" onclick="mobPreset(45)">45s</button>
         <button class="mob-preset-btn seg-btn" data-dur="60" onclick="mobPreset(60)">60s</button>
       </div>
@@ -517,8 +523,8 @@
   </div>
 </div>
 
-<script src="static/app.js?v=119"></script>
-<script src="static/mobile.js?v=97"></script>
+<script src="static/app.js?v=122"></script>
+<script src="static/mobile.js?v=98"></script>
 <script>
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("sw.js");

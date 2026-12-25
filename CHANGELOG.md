@@ -1,5 +1,40 @@
 # Scenester Changelog
 
+## 2026-12-24 · v2.6.9: the phone pass's six cheapest fixes, in one go
+
+P2.8 batch 1. Frontend only; no backend, no clip engine, no beat index. Cache
+busters bumped (style.css 135, app.js 121, mobile.js 98).
+
+- **Duration presets: 20s and 30s added.** The row was Free, 5, 10, 15, 45, 60
+  on 23x34 chips. Now eight chips in two rows of four, each 51x44 at 360 and
+  wider at 390, so the whole row clears the 44px floor. Tapping 20s sets
+  0:00.00 to 0:20.00.
+- **A zero-result title search is no longer a blank page.** It used to read
+  "Nothing here yet / Add media to your Plex library" with no clear control;
+  worse, `hideQuoteResults()` ran *after* `renderLibrary()` in the input handler
+  and set `#empty-state` back to `display:none`, which is why a typed query
+  showed "0 films" over nothing. The handler now hides quote results first,
+  the state names the query ("No films match \"zzqqxx\"") and a **Clear search**
+  button (107x44) empties the field and repaints.
+- **A film with no sidecar subtitle says why Lines is unavailable.** The tab
+  used to vanish (Tampopo showed Beats and Film strip, Little Forest three
+  tabs). It now stays on the row, disabled, relabelled "No subtitles"
+  (127x49, `title` and `aria-disabled` set).
+- **"Set clip" is "Export clip".** Armed, it carries the length:
+  "Export clip · 15.0s" (measured from a 30s to 45s mark); disabled, it reads
+  "Export clip" and the disabled colour says there is no range yet.
+- **The downloaded clip has a name a camera roll can read.** The server
+  filename stays the cache key (naming.py) and the download attribute now
+  carries a readable one: `Tampopo (1985) 0m30s-0m45s.mp4`, and the success
+  line prints the same name. Verified end to end through a real export on a
+  preview container (10s clip, "(1987) Axolotl ... (1987) 0m30s-0m40s.mp4").
+- **The beat build button says how long.** "Build beat index (about 35 min)"
+  for a 114-minute film (estimate at the measured 3.3x realtime, rounded to
+  five minutes, floor five). Measured on the preview container.
+- Still open in P2.8: the black first frame, a synopsis line on the cards, the
+  plain-language copy pass, layout below the fold, and the clip gallery's
+  345,692px distance from the grid.
+
 ## 2026-12-24 · v2.6.8: one ffmpeg per cover frame, and beat covers prewarmed
 
 P2.6 F3. Two backend changes: no UI, no clip-engine change, and the beat index
