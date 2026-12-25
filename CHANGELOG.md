@@ -30,7 +30,10 @@ busters bumped (style.css 135, app.js 121, mobile.js 98).
   preview container (10s clip, "(1987) Axolotl ... (1987) 0m30s-0m40s.mp4").
 - **The beat build button says how long.** "Build beat index (about 35 min)"
   for a 114-minute film (estimate at the measured 3.3x realtime, rounded to
-  five minutes, floor five). Measured on the preview container.
+  five minutes, floor five). Measured on the preview container; on live, a
+  cold 197-minute film ("0.5 mm", 19774) reads "Build beat index (about 60
+  min)". A film that already has an index (Tampopo, 98 beats) hides the button,
+  which is why the first live look read the plain label.
 - Still open in P2.8: the black first frame, a synopsis line on the cards, the
   plain-language copy pass, layout below the fold, and the clip gallery's
   345,692px distance from the grid.
