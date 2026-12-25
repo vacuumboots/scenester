@@ -26,6 +26,22 @@ are unchanged.
 - `quotes.sqlite_built` logs `parsed` and `films`; `SCENESTER_QUOTE_STORE` is in
   the README config table.
 
+Measured on plexy-1 with the real library (1,538 films with sidecars, 1.48M
+lines), the JSON store on the live v2.6.11 container against a side-by-side
+container of this image with `SCENESTER_QUOTE_STORE=sqlite`:
+
+- 29 recorded queries (whole words, phrases, `don't`, `let's go`, `3.14`,
+  `café`, `aaa`, `zzqqxx`, the 1-character refusal) returned byte-identical
+  response bodies on both, sha256 for sha256: 0 diffs.
+- Query time, all 29 summed: 31,661 ms on the JSON index, 3,763 ms on SQLite.
+  The worst JSON query (`aaa`, 5 hits, a full scan) took 2,845 ms; on SQLite
+  7.9 ms.
+- RSS: 823.7 MiB for the JSON container, 55.5 to 74.3 MiB for the SQLite one.
+- Cold load: `quotes.json` loads in 4.12 s; the SQLite store verifies every
+  fingerprint and reuses every row in 0.21 s (container ready ~4 s after
+  restart, zero re-parses). One-off build from no cache: 1,536 subtitles parsed
+  in about 2.5 minutes, `quotes.sqlite` 168 MB.
+
 ## 2026-12-24 · v2.6.11: the last three P2.8 items (synopsis, plain words, panel in view)
 
 P2.8 batch 3. Cache busters: style.css 137, app.js 124, mobile.js 100.

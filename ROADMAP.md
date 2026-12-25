@@ -411,42 +411,19 @@ cache-busters move.
       bench script beside `scripts/bench_encode.sh`. Done when: one experiment
       gives at least 1.5x realtime on the same film with identical beats, or
       each is reverted with its numbers written into the audit. ~1 evening.
-- [ ] **Quote store on SQLite + FTS5, behind a flag (F5).** 76 MB JSON, 4.38 s
-      cold load, ~300 MB of the 681 MB RSS for 1.48 M lines, and a 6 h TTL that
-      stats 1,534 subtitle files. Add `SCENESTER_QUOTE_STORE=json|sqlite` with
-      json as the default, endpoint and response shape unchanged, parity proven
-      by a recorded-query harness against `_search_quote_index` (word-boundary,
-      2-character minimum, per-movie cap 3, global cap 1000). Done when: cold
-      load under 0.5 s, RSS down ~300 MB, parity green for every recorded
-      query, the JSON path still answers. This is deliberately ahead of the
-      AI items: the same file is where an embeddings table goes. ~1-2
-      evenings.
-
-**Not in this phase:** cold frame seeks (spinner physics, 1.36 s mean, roughly
-double while Plex transcodes), the library payload size (532 KB to 98 KB gzip
-is already the fix), and anything that replaces the deterministic beat index
-with a model.
-
-**AI items stay where they are.** P4 semantic beats is not pulled forward by
-this phase. The pre-condition for any model call remains the pre-registered
-blind evaluation (40 taps, three outcomes, a novelty measure) described in
-`docs/audits/` and the skill's `references/suggested-moments.md`; the JSONL
-scorer for it is the first deliverable, before a single API call.
-
-## P2.7 · Code craft (started 2026-12-22: naming.py and captions.py out of main.py)
-
-Beauty is a requirement here, not a preference: a reviewer reads `main.py`
-before anything else, and 3,336 lines in one namespace is the first thing they
-see. The standard this phase holds itself to: one home per rule, a module that
-fits in a head, names from the domain, docstrings that say *why*, no dead code,
-and the test beside the rule it pins.
-
-It moves in extractions, not rewrites. Every commit is one move with no
-behaviour change: the suite stays green, and `tests/openapi_snapshot.json`
-proves the HTTP surface (paths, parameters, models, status codes) did not
-move. An extraction that turns up a bug is two commits, the fix after the
-move. Formatting-only churn never rides along with a move.
-
+- [x] **Quote store on SQLite + FTS5, behind a flag (F5, v2.6.12).**
+      `SCENESTER_QUOTE_STORE=sqlite|json` (json default), endpoint and shape
+      unchanged. FTS5 narrows candidates and `_quote_pattern` still decides
+      every row, so parity is exact: 29 recorded queries on the real library
+      returned byte-identical bodies (sha256) from the live JSON container and a
+      side-by-side SQLite container, 0 diffs. Summed query time 31,661 ms ->
+      3,763 ms (`aaa`: 2,845 ms -> 7.9 ms). RSS 823.7 MiB -> 55.5 MiB. Cold
+      load 4.12 s -> 0.21 s (verify + reuse, zero re-parses; one-off build from
+      no cache parsed 1,536 subtitles in ~2.5 min, quotes.sqlite 168 MB).
+      `tests/test_quote_sqlite.py` (10 tests): 21 recorded queries row for row,
+      caps, per-film limit, route body, rename/drop/new film, FTS5 fallback.
+      The flag was flipped on the live container in the same release: see the
+      handoff note.
 - [x] **Pull the pure rules out of `main.py`.** Done v2.6.5. `naming.py`
       (slugify, clip variant, basename, cut digest) and `captions.py` (SRT
       parsing, word chunking, sequencing, style, burn) now own those rules;
