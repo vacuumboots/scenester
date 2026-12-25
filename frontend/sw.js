@@ -46,7 +46,10 @@ self.addEventListener("fetch", e => {
   const isCode = url.pathname.endsWith(".js") || url.pathname.endsWith(".css");
   if (e.request.mode === "navigate" || isCode) {
     e.respondWith(
-      fetch(e.request)
+      // no-cache forces a conditional request: the server's `no-cache` header
+      // already does this, and this keeps a SW-served fetch honest if it ever
+      // is not sent (a deploy that reuses ?v= must never stay cached).
+      fetch(e.request, { cache: "no-cache" })
         .then(res => {
           const clone = res.clone();
           // Tie the write to the event lifetime: respondWith only keeps the

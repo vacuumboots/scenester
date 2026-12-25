@@ -1,5 +1,23 @@
 # Scenester Changelog
 
+## 2026-12-25 · v2.8.1: static assets revalidate, so a same-URL fix cannot stay cached
+
+The first 2.8.0 deploy (`1dfc257`) was missing the four inline handlers built
+inside module HTML strings; `cb7ace3` fixed them minutes later under the same
+`?v=2.8.0` URL. Static JS/CSS and `index.html` went out with no `Cache-Control`,
+so a browser that had loaded the first build could keep running it: card taps
+and quote-search ticks dead, no error on the server.
+
+- `Cache-Control: no-cache` on `/`, `/static/*`, `/sw.js` and `/manifest.json`
+  (revalidate, 304 on the ETag) so any changed file is picked up on the next
+  load even at an unchanged URL. `sw.js` also sends `cache: "no-cache"` on its
+  network-first fetches.
+- `?v=` bumped to `2.8.1` on both `style.css` and `static/js/main.js`
+  (previously `2.8.0`), so stale 2.8.0 module caches are bypassed immediately.
+- Tests: `?v=` must equal `APP_VERSION` for both assets, and `/`,
+  `/static/style.css`, `/static/js/main.js` must answer `Cache-Control: no-cache`
+  (434 tests, up from 432).
+
 ## 2026-12-25 · v2.8.0: the frontend is ES modules, not 5,000 lines of globals
 
 ROADMAP P2 "One module per concern in the frontend" (closes P2). No backend

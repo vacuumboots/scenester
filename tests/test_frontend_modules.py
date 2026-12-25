@@ -39,6 +39,33 @@ def test_every_inline_handler_is_on_the_window_surface():
     assert exposed <= handlers, f"window lists handlers the HTML never calls: {sorted(exposed - handlers)}"
 
 
+def test_asset_cache_busters_match_the_app_version():
+    """Both ?v= counters are APP_VERSION: one release, one number.
+
+    A build shipped under an unchanged ?v= once (two deploys of 2.8.0), and a
+    browser that had cached main.js kept the stale modules. The server's
+    no-cache header now covers that case too; this keeps the URL honest.
+    """
+    import config
+
+    html = (ROOT / "frontend" / "index.html").read_text(encoding="utf-8")
+    versions = re.findall(r"\?v=([0-9A-Za-z._-]+)", html)
+    assert len(versions) == 2, versions
+    assert set(versions) == {config.APP_VERSION}, (versions, config.APP_VERSION)
+
+
+def test_static_assets_revalidate():
+    """index.html and the static files answer Cache-Control: no-cache."""
+    import main
+    from fastapi.testclient import TestClient
+
+    client = TestClient(main.app)
+    for path in ("/", "/static/style.css", "/static/js/main.js"):
+        resp = client.get(path)
+        assert resp.status_code == 200, path
+        assert resp.headers.get("cache-control") == "no-cache", path
+
+
 def test_every_relative_import_resolves():
     files = sorted(JS.glob("*.js"))
     assert len(files) >= 10, "the module directory looks wrong"

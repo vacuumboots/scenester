@@ -134,10 +134,24 @@ app.include_router(routes_clips.router)
 
 # ── Static frontend ──────────────────────────────────────────────────────
 
+# Every asset URL carries ?v=<APP_VERSION>, but the same version was live twice
+# in one day once: between them a fix shipped and a browser that had cached
+# main.js kept running the earlier build, because nothing told it to check.
+# `no-cache` (revalidate, 304 on the ETag) closes that hole for any URL: a
+# changed file is fetched the next time the page asks for it.
+_CACHE_HEADERS = {"Cache-Control": "no-cache"}
+
+
+class _RevalidatingStatic(StaticFiles):
+    def file_response(self, full_path, stat_result, scope, status_code=200):
+        response = super().file_response(full_path, stat_result, scope, status_code=status_code)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
 
 @app.get("/")
 async def index():
-    return FileResponse(config.STATIC_DIR / "index.html")
+    return FileResponse(config.STATIC_DIR / "index.html", headers=_CACHE_HEADERS)
 
 
 # PWA root-level files: service worker + manifest MUST be served from the
@@ -147,12 +161,16 @@ async def index():
 
 @app.get("/sw.js")
 async def service_worker():
-    return FileResponse(config.STATIC_DIR / "sw.js")
+    return FileResponse(config.STATIC_DIR / "sw.js", headers=_CACHE_HEADERS)
 
 
 @app.get("/manifest.json")
 async def manifest():
-    return FileResponse(config.STATIC_DIR / "manifest.json", media_type="application/manifest+json")
+    return FileResponse(
+        config.STATIC_DIR / "manifest.json",
+        media_type="application/manifest+json",
+        headers=_CACHE_HEADERS,
+    )
 
 
 # StaticFiles takes Content-Type from mimetypes, and the slim image ships no
@@ -165,7 +183,7 @@ mimetypes.add_type("font/woff2", ".woff2")
 # Serve /static/... from frontend/static/
 static_path = config.STATIC_DIR / "static"
 if static_path.exists():
-    app.mount("/static", StaticFiles(directory=str(static_path)), name="static")
+    app.mount("/static", _RevalidatingStatic(directory=str(static_path)), name="static")
 
 
 # ── Probes ────────────────────────────────────────────────────────────────
