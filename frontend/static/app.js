@@ -2088,12 +2088,17 @@ function setEditorTab(tab) {
 function _mobRevealPanel() {
   if (!dom.detailView || dom.detailView.style.display === "none") return;
   var mainEl = document.getElementById("main");
-  var tabs = document.querySelector(".editor-tabs");
-  if (!mainEl || !tabs) return;
+  var panel = document.querySelector(".tab-panel.is-active");
+  if (!mainEl || !panel) return;
   var mr = mainEl.getBoundingClientRect();
-  var tr = tabs.getBoundingClientRect();
-  if (tr.top >= mr.top + 8 && tr.top < mr.bottom - 120) return;  // head is in view
-  mainEl.scrollTop += (tr.top - mr.top) - 8;
+  var pr = panel.getBoundingClientRect();
+  var first = panel.firstElementChild;
+  var fr = first ? first.getBoundingClientRect() : pr;
+  // The bar for "visible" is the panel's first row, not the tab: with the
+  // fine-tune row open the tabs were on screen (y 256) while the list under
+  // them started past the fold.
+  if (fr.top >= mr.top + 8 && fr.bottom <= mr.bottom - 8) return;
+  mainEl.scrollTop += (pr.top - mr.top) - 8;
 }
 
 // Availability is a different fact from visibility. A film with no subtitles
