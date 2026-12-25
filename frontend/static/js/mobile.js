@@ -66,9 +66,6 @@ export function initMobileDetail(item) {
   mobLast = null;  // force full render on entry
   mobHideSnap("start");
   mobHideSnap("end");
-  // A freshly opened film is paused on its first frame: offer the play pill.
-  mobShowPlayHint();
-
   var vid = mobEls.video;
   if (vid) {
     vid.removeEventListener("timeupdate", mobOnTimeUpdate);
@@ -172,31 +169,7 @@ function mobOnTimeUpdate() {
 
 /** Play/pause both just re-render (loop button label + unset visibility). */
 function mobOnPlayPause() {
-  // The hint is for the opening frame only: once anything is playing it goes
-  // and does not come back for a pause mid-film (you know where the play
-  // button is by then).
-  var vid = mobEls.video;
-  if (vid && !vid.paused) mobHidePlayHint();
   mobRender();
-}
-
-/** Start the preview from the hint pill over the opening frame. */
-export function mobPlayHint() {
-  var vid = mobEls.video || document.getElementById("preview-video");
-  if (!vid) return;
-  mobHidePlayHint();
-  var p = vid.play();
-  if (p && p.catch) p.catch(function() {});
-}
-
-function mobHidePlayHint() {
-  var h = document.getElementById("play-hint");
-  if (h) h.hidden = true;
-}
-
-function mobShowPlayHint() {
-  var h = document.getElementById("play-hint");
-  if (h) h.hidden = false;
 }
 
 // ── Mark buttons ───────────────────────────────────────────────────────

@@ -1,5 +1,13 @@
 # Scenester Changelog
 
+## 2026-12-25 · v2.8.2: the "Tap to play" pill is gone
+
+Removed on request: the ▶ Tap to play button that sat over the player's opening
+frame is deleted, along with `mobPlayHint()` / `mobShowPlayHint()` /
+`mobHidePlayHint()`, its window entry and its two CSS rules. The native
+`<video controls>` is the only play affordance again. `?v=` bumped to 2.8.2 on
+both `style.css` and `static/js/main.js`; 434 tests, 22 Playwright runs.
+
 ## 2026-12-25 · v2.8.1: static assets revalidate, so a same-URL fix cannot stay cached
 
 The first 2.8.0 deploy (`1dfc257`) was missing the four inline handlers built
