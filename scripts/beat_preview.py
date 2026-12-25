@@ -30,6 +30,7 @@ from __future__ import annotations
 import argparse
 import base64
 import json
+import os
 import re
 import statistics
 import subprocess
@@ -38,6 +39,9 @@ from dataclasses import asdict, dataclass
 
 import cv2
 import numpy as np
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "backend"))
+import beats  # noqa: E402  (the app's own stderr parser; see ROADMAP P2)
 
 # ── tuning defaults, matching the measurements in the plan ───────────────────
 PAUSE_DB = -32          # silencedetect noise floor; -32 dB suits drama
@@ -123,23 +127,24 @@ def descriptors(path: str, shots: list[tuple[float, float]], width: int = 160):
 
 
 def audio_markers(path: str) -> tuple[list, list]:
-    """Pauses and fades in one pass. -vn keeps ffmpeg from decoding video."""
+    """Pauses and fades, parsed by the scan's own regexes.
+
+    The two ffmpeg passes stay here (this is a probe, not the scan), but the
+    stderr parsing is `beats.parse_stderr`, so the contact sheet reads the same
+    silence and black boundaries the app's beat index does.
+    """
     out = subprocess.run(
         ["ffmpeg", "-nostdin", "-v", "info", "-i", path, "-vn",
          "-af", f"silencedetect=noise={PAUSE_DB}dB:d={PAUSE_MIN}",
          "-f", "null", "-"],
         capture_output=True, text=True).stderr
-    ss = [float(m) for m in re.findall(r"silence_start: ([\d.]+)", out)]
-    se = [float(m) for m in re.findall(r"silence_end: ([\d.]+)", out)]
-    pauses = list(zip(ss, se + [1e9] * (len(ss) - len(se)), strict=False))
+    _, pauses, _ = beats.parse_stderr(out)
 
     out = subprocess.run(
         ["ffmpeg", "-nostdin", "-v", "info", "-i", path,
          "-vf", f"blackdetect=d={FADE_MIN}:pix_th=0.12", "-an", "-f", "null", "-"],
         capture_output=True, text=True).stderr
-    bs = [float(m) for m in re.findall(r"black_start:([\d.]+)", out)]
-    be = [float(m) for m in re.findall(r"black_end:([\d.]+)", out)]
-    fades = list(zip(bs, be + [1e9] * (len(bs) - len(be)), strict=False))
+    _, _, fades = beats.parse_stderr(out)
     return pauses, fades
 
 

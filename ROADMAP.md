@@ -459,14 +459,18 @@ cache-busters move.
       `main`'s clip encode) are one function now, `beats.progress_seconds`
       (reads `out_time_us=`, falls back to `out_time_ms=`, refuses the final
       `N/A` block), used by both; `tests/test_beats_pure.py` pins the parsing.
-      Left on purpose, not hidden: `scripts/beat_preview.py` still carries its
-      own copies of the silence/black/`pts_time` regexes (it is a diagnostic
-      script running its own passes). A follow-up, not a blocker.
-- [ ] **Give `scripts/beat_preview.py` the shared stderr parser too.** Its
-      `audio_markers` and `detect_shots` re-spell the silence, black and
-      `pts_time` regexes that `beats.parse_stderr` owns; point them at
-      `beats.parse_stderr` so the diagnostic script measures what the scan
-      measures.
+      `scripts/beat_preview.py` was left on its own silence/black copies at
+      first; done the same day, see the ticked bullet below.
+- [x] **Give `scripts/beat_preview.py` the shared stderr parser too.** Done
+      2026-12-25, no deploy (the script is not in the image). `audio_markers`
+      now calls `beats.parse_stderr` for both passes instead of re-spelling the
+      silence and `black_start`/`black_end` regexes, so the contact sheet reads
+      the same pause and fade pairs (clamped by `beats._pairs`) that the scan
+      does; the script imports `beats` from `backend/` the way
+      `scripts/bench_scan.py` already does. `detect_shots` has nothing to
+      share: it uses scenedetect's `AdaptiveDetector`, not an ffmpeg
+      `pts_time` regex, so the earlier wording ("`detect_shots` re-spells the
+      `pts_time` regex") was wrong and is corrected here.
 - [x] **Close the two mutation survivors** from the 2026-12-22 probe: a
       MIN_BEAT boundary case for `merge_beats`, and a byte-exact pin on the
       library body. Done 2026-12-22: tests sit exactly on MIN_BEAT (claimed)

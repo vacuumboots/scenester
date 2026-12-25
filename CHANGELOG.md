@@ -1,5 +1,17 @@
 # Scenester Changelog
 
+## 2026-12-25 · beat_preview.py on the shared stderr parser (P2 follow-up, no release)
+
+Not in the image (scripts/ only), so no version bump and no deploy.
+
+- `scripts/beat_preview.py`'s `audio_markers` called `beats.parse_stderr` for
+  its silencedetect and blackdetect passes instead of carrying its own
+  silence/black regexes, so the contact sheet measures the same pauses and
+  fades the beat scan does. It imports `beats` from `backend/` the way
+  `scripts/bench_scan.py` already does.
+- `detect_shots` was left alone: it uses scenedetect's `AdaptiveDetector`, not
+  an ffmpeg `pts_time` regex, so there was no parser to share there.
+
 ## 2026-12-25 · v2.7.0: the HTTP layer is seven routers, not one 3,400-line module
 
 ROADMAP P2 "Split the HTTP layer by cluster". No frontend change, so no cache
