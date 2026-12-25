@@ -21,6 +21,10 @@ P2.6 F6. Three small backend changes: no UI, no new dependency, same API.
 - Tests: 401 to 406 (the sessions TTL and TTL 0, the VTT cache hit and the
   re-key on an edited subtitle, the image retry and its give-up). README badge
   corrected from 398 to 406.
+- **Measured on the live container after deploy**: `/api/subtitle/8434` 64.4 ms
+  cold (56,685 bytes), then 2.2 ms and 2.5 ms from the cache
+  (`/data/cache/vtt/8434_56677_1708759585.vtt`); `/api/sessions` 6.3 ms cold,
+  3.2 ms once cached.
 - Not changed on purpose: the route docstrings are kept verbatim, so the
   committed OpenAPI snapshot stays byte-identical.
 

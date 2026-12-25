@@ -376,9 +376,11 @@ cache-busters move.
       retries once 0.2 s later, and `/api/subtitle/{id}` serves a WebVTT cached
       under the subtitle's (size, mtime) fingerprint in `/data/cache/vtt`
       instead of re-reading the .srt on every request. 5 new tests (406 total).
-      The 90% session-call drop and the subtitle p50 are a log-read after a
-      normal day of use; the route-level check on the live container is in the
-      changelog. ~1 h as estimated.
+      Measured on the live container after deploy: `/api/subtitle/8434` 64.4 ms
+      cold then 2.2 ms cached (the 20 ms Done-when met on the route), and
+      `/api/sessions` 6.3 ms cold then 3.2 ms. The 90% session-call drop and
+      "no 502 in a week" are a log-read after a normal day of use. ~1 h as
+      estimated.
 - [ ] **Frame single-flight and beat prewarm (F3).** Cold frame extraction is
       p90 2.05 s, p99 4.26 s (111 misses averaging 1.36 s). Two fixes, both
       backend: an in-flight map keyed on the cache filename so a strip request
