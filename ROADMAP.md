@@ -502,12 +502,13 @@ CDP with real touch taps and the console captured, because the tailnet URL is
 refused by the browser tools. Every number below is measured, not an
 impression; screenshots are in the session scratch, not committed.
 
-- [ ] **The first frame is black and nothing says "tap to play".** The film
-      opened to a black rectangle with 0:00 on it, and the only play control is
-      the native one in the corner of the video. Fix: seek the poster frame to
-      the first non-black frame (`blackdetect` already exists), or paint a play
-      hint over it. Done when opening a film shows a picture or an obvious
-      play target.
+- [x] **A play pill over the opening frame (v2.6.10).** The film opened to a
+      black rectangle with 0:00 on it, and the only play control is the native
+      one in the corner of the video. A real button ("▶ Tap to play", 149x52)
+      now sits over the player until something plays and goes on the first
+      play; it does not return for a pause mid-film. Measured at 390x844:
+      hidden false, paused true, t 0 before the tap; hidden true, paused false,
+      t 2.08 after.
 - [x] **Duration presets: 20s and 30s added (v2.6.9).** The row is Free, 5, 10, 15, 45,
       60, and 30 is the step the skip buttons beside it already use, so its
       absence is the surprise. Done when 20s and 30s exist and the row meets
@@ -564,14 +565,13 @@ landed as `/opt/hms-docker/apps/scenester/clips/Tampopo_1985_19829_1041.3-1088.1
       on the button and queue the build from the sheet, or make the film strip
       the documented answer for a cold film. Done when a first visit to a film
       says how long the build takes before it starts. Done v2.6.9: "Build beat index (about 35 min)" for a 114-minute film, from the measured 3.3x realtime, rounded to five minutes with a floor of five.
-- [ ] **Exported clips live 345,692px below the grid.** At 2,121 films the
-      library grid is 345,348px tall and starts at 344, so `#clip-gallery`
-      begins at 345,692 and runs 36,693px for 136 clips. The only shortcut is
-      `#clip-shortcut-link`, 50x27. A persona who has just exported cannot find
-      the clip again without it. Fix: a pinned entry point on the phone header,
-      or a "your clips" section above the grid. Done when the last export is
-      one tap from the library. (The link's size belongs to the accessibility
-      item in P2.)
+- [x] **Clips is a view, one 44px tap from the library (v2.6.10).** At 2,121
+      films the library grid is 345,348px tall and starts at 344, so
+      `#clip-gallery` began at 345,692 behind a 50x27 anchor. The control is
+      now a 44px button in the grid's meta row that switches to a Clips view:
+      grid hidden, gallery at the top of main (height 787), label "Back to
+      films", and back to 2,121 cards on the second tap. The gallery no longer
+      renders inline under the grid.
 - [x] **The downloaded clip has a readable name (v2.6.9).**
       `Tampopo_1985_19829_1041.3-1088.1.mp4` is what lands on a phone that has
       to post it, and it is also what the success line prints. Done when a

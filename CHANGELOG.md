@@ -1,5 +1,24 @@
 # Scenester Changelog
 
+## 2026-12-24 · v2.6.10: a play pill on the opening frame, and Clips as a view
+
+P2.8 batch 2, two items, frontend only. Cache busters: style.css 136,
+app.js 123, mobile.js 99.
+
+- **The first frame has something to press.** A film opens paused on its
+  opening frame (often black) with only the native controls in the corner. A
+  real button now sits over the player until something plays: "▶ Tap to play",
+  149x52, tap it and the video starts and the pill goes (measured at 390x844:
+  hidden false, paused true, t 0 before; hidden true, paused false, t 2.08
+  after). It does not come back when you pause mid-film.
+- **Clips one tap from the library.** The gallery sat after a 345,348px grid
+  (main scrollHeight 345,393) behind a 50x27 anchor that scrolled the whole
+  library. The control is now a 44px button in the grid's meta row that
+  switches to a Clips view: grid hidden, gallery at the top of main (height
+  787), label "Back to films", the same button returns to the grid
+  (2,121 cards). The gallery no longer renders inline under the grid; it shows
+  in that view, and the Clips button still only appears once there are clips.
+
 ## 2026-12-24 · v2.6.9: the phone pass's six cheapest fixes, in one go
 
 P2.8 batch 1. Frontend only; no backend, no clip engine, no beat index. Cache
