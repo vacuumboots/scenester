@@ -28,6 +28,15 @@ itself is untouched (same scans, same arithmetic).
 - Unchanged on purpose: `FRAME_WIDTH` and the seek form, the beat scan and
   render, and the route docstrings, so the OpenAPI snapshot is byte-identical.
   README badge 406 to 414.
+- **Measured on the live container after deploy.** Four simultaneous requests
+  for one uncached frame (`/api/frame/8434?t=333.33`, 12,437-byte JPEG) all
+  returned in ~2.06 s wall with `scenester_frame_total{result="ok"}` up by 1,
+  `scenester_cache_total{cache="frame",result="miss"}` up by 1 and
+  `{...,result="coalesced"}` up by 3. A beat build for *After School* (62018,
+  1.6 min, 3 beats) logged `beats.built seconds 6.8`, then three sequential
+  `frame.spawn` lines and `frames.prewarmed beats 3 warmed 3 cached 0`; the
+  panel's own requests for those covers then answered in 7.8, 6.0 and 11.7 ms
+  (cache hits against a 1.36 s mean cold miss).
 
 ## 2026-12-24 · v2.6.7: polls stop hitting Plex, the subtitle route stops re-reading the SRT
 

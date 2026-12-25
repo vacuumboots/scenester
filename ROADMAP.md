@@ -4,7 +4,8 @@ Scenester is a tool I actually use to clip films out of my Plex library, not a
 demo built to look like one. This roadmap is ordered by what a stranger hits
 first: the repo, the README, the code, then the details.
 
-Last updated 2026-12-24 (added P2.8, phone flow audit, and its second pass at v2.6.6). Current state: P0 and P1 are shipped (unprivileged
+Last updated 2026-12-24 (P2.8 phone flow audit and its second pass at v2.6.6;
+P2.6 F6 and F3 shipped as v2.6.7 and v2.6.8). Current state: P0 and P1 are shipped (unprivileged
 container, no published port, shared-secret API gate, pinned build inputs, a
 shipped compose file, a generated demo loop, a rebuilt README and tagged
 releases through v2.1.0), and P3 is most of the way: the write-up is live, the
@@ -391,7 +392,12 @@ cache-busters move.
       task on the same `_FRAME_SEM`, skipping what is cached, stopping at the
       first failure, logged as `frames.prewarmed` / `frames.prewarm_stopped`,
       and unable to fail the build. `FRAME_WIDTH` and the seek form untouched.
-      8 new tests (414 total).
+      8 new tests (414 total). Measured on the live container after deploy:
+      four simultaneous requests for one uncached frame returned in ~2.06 s
+      wall with one `frame.spawn`, `frame.total{ok}` +1, `miss` +1 and
+      `coalesced` +3; a 1.6-minute film's build (3 beats) logged
+      `frames.prewarmed warmed 3 cached 0` and the covers then answered in
+      7.8 / 6.0 / 11.7 ms.
 - [ ] **Beat scan throughput, measured (F2).** 3.3x realtime today (196 s for a
       10.7 min film); a 135 min film projects to ~30 min. One experiment at a
       time, each compared against the saved index for the same film: hardware
