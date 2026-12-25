@@ -1,5 +1,30 @@
 # Scenester Changelog
 
+## 2026-12-24 · v2.6.11: the last three P2.8 items (synopsis, plain words, panel in view)
+
+P2.8 batch 3. Cache busters: style.css 137, app.js 124, mobile.js 100.
+
+- **A synopsis line on library cards.** `_get_section_items` now carries
+  `summary` (one line of Plex synopsis, whitespace collapsed, cut on a word
+  boundary at 120 chars with an ellipsis; 2,091 of 2,121 films have one) and
+  every card renders it under the runtime in a fixed two-line box, so the
+  three "Little Forest" cards read differently on the grid: "A young woman
+  grows tired of life in the city and returns to her hometown..." against
+  "Ichiko (Ai Hashimoto) lived in a big city..." and "Ichiko lived in a big
+  city...". A card with no summary keeps the same height.
+- **Plain words on the editor.** A vocabulary table in `docs/UI-VOCABULARY.md`
+  maps every developer term to what the phone now says: Beats becomes Moments,
+  "Build beat index" becomes "Scan for moments", "With beats"/"No beats"
+  become Scanned/Not scanned, Free becomes Any ("any length"), IN/OUT become
+  Start/End, −1f/+1f become −1 frame/+1 frame, "Cut · 0 ranges" becomes
+  "Clip · 0 parts", "+ Add current range" becomes "+ Add this part", and the
+  beat readout says "Moment 17:21 → 18:09 · 46.8s · start and end set". The
+  API, cache names, logs and docs keep the original words.
+- **The active panel is on screen when you switch to it.** `setEditorTab` now
+  calls `_mobRevealPanel`, which brings the tab row to the top of the scroll
+  area when it is not already in view (a no-op on the library). Switching to
+  Lines no longer looks like an empty panel at scroll 0 on a 390x844 phone.
+
 ## 2026-12-24 · v2.6.10: a play pill on the opening frame, and Clips as a view
 
 P2.8 batch 2, two items, frontend only. Cache busters: style.css 136,

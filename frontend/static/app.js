@@ -107,8 +107,8 @@ function syncCutAddButton() {
   var showTray = n > 0 || ready;
   var disabled = !ready || n >= MAX_CUT_RANGES;
   var label = ready
-    ? (n >= MAX_CUT_RANGES ? "+ Cut is full (" + MAX_CUT_RANGES + ")" : "+ Add current range")
-    : "+ Add current range (mark one first)";
+    ? (n >= MAX_CUT_RANGES ? "+ Clip is full (" + MAX_CUT_RANGES + ")" : "+ Add this part")
+    : "+ Add this part (mark a start and end first)";
   var key = showTray + "|" + disabled + "|" + label + "|" + n;
   if (key === _cutAddState) return;
   _cutAddState = key;
@@ -132,10 +132,12 @@ function renderCutTray() {
   var countEl = document.getElementById("cut-count");
   var totalEl = document.getElementById("cut-total");
   if (countEl) countEl.textContent = String(_cutRanges.length);
-  // "Cut · 1 ranges" was visible in a README screenshot, which is how a plural
+  // "Clip · 1 ranges" was visible in a README screenshot, which is how a plural
   // bug gets read by strangers. The bar's status line always said it right.
+  // "parts", not "ranges": a range is a cut-list word, a part is a piece of the
+  // clip you are about to export.
   var countWord = document.getElementById("cut-count-word");
-  if (countWord) countWord.textContent = _cutRanges.length === 1 ? "range" : "ranges";
+  if (countWord) countWord.textContent = _cutRanges.length === 1 ? "part" : "parts";
   if (totalEl) totalEl.textContent = cutTotalSeconds().toFixed(1) + "s";
   // The bar carries the count, so the tray itself can stay scrolled out of
   // sight; the chip is how you get back to it.
@@ -206,7 +208,7 @@ function clearCut() {
   _cutRanges = [];
   renderCutTray();
   updateDownloadButton();
-  if (dom && dom.clipStatus) dom.clipStatus.textContent = "Cut cleared";
+  if (dom && dom.clipStatus) dom.clipStatus.textContent = "Clip cleared";
 }
 
 // ── Cut preview ────────────────────────────────────────────────────────
@@ -357,7 +359,7 @@ function pickQuoteLine(ev, btn) {
     if (_quoteBasket.length && _quoteBasket[0].media_id !== m.media_id) {
       _quoteBasket = [];
       if (dom && dom.clipStatus) {
-        dom.clipStatus.textContent = "Cuts are one title at a time — started a new cut";
+        dom.clipStatus.textContent = "A clip is one title at a time — started a new clip";
       }
     }
     _quoteBasket.push(m);
@@ -629,7 +631,7 @@ function renderLibrary(filterText) {
       if (title) title.textContent = ready ? "No indexed films match" : "Every match is indexed";
       if (sub) {
         sub.textContent = ready
-          ? "Open a film and scan it to build a beat index, then it appears here."
+          ? "Open a film and scan it for moments, then it appears here."
           : "Clear the search or switch to All to see them.";
       }
     } else if (query) {
@@ -759,6 +761,9 @@ function renderCard(item) {
       '<div class="card-name">' + escHtml(title) + '</div>' +
       (tail ? '<div class="card-tail">' + escHtml(tail) + '</div>' : '') +
       '<div class="card-meta">' + escHtml(meta.join(", ")) + '</div>' +
+      // Always rendered, even empty: a card whose film has no Plex summary must
+      // not be a different height from its neighbour in the same row.
+      '<div class="card-syn">' + escHtml(item.summary || "") + '</div>' +
     '</div>'
   );
 }
@@ -2072,6 +2077,23 @@ function setEditorTab(tab) {
     btns[i].setAttribute("aria-selected", sel ? "true" : "false");
     btns[i].tabIndex = sel ? 0 : -1;
   }
+  _mobRevealPanel();
+}
+
+// Switching tabs used to only toggle visibility, so on a 390x844 phone the
+// Lines list began below the fold (under the nudge rows) at scroll 0 and the
+// panel read as empty until you scrolled. Bring the tab row to the top of the
+// scroll area when it is not already in view; do nothing while you are on the
+// library, where the tabs are hidden anyway.
+function _mobRevealPanel() {
+  if (!dom.detailView || dom.detailView.style.display === "none") return;
+  var mainEl = document.getElementById("main");
+  var tabs = document.querySelector(".editor-tabs");
+  if (!mainEl || !tabs) return;
+  var mr = mainEl.getBoundingClientRect();
+  var tr = tabs.getBoundingClientRect();
+  if (tr.top >= mr.top + 8 && tr.top < mr.bottom - 120) return;  // head is in view
+  mainEl.scrollTop += (tr.top - mr.top) - 8;
 }
 
 // Availability is a different fact from visibility. A film with no subtitles
@@ -2326,7 +2348,7 @@ function toggleRangeInCut(start, end, add) {
     removeCutRange(order - 1);
     if (dom && dom.clipStatus) {
       dom.clipStatus.textContent = _cutRanges.length
-        ? "Cut: " + _cutRanges.length + " range" + (_cutRanges.length === 1 ? "" : "s")
+        ? "Clip: " + _cutRanges.length + " part" + (_cutRanges.length === 1 ? "" : "s")
           + " · " + cutTotalSeconds().toFixed(1) + "s"
         : "Cut cleared";
     }
@@ -2382,7 +2404,7 @@ function _commitLinesToCut(s, e) {
   updateDownloadButton();
   markLinesInCut();
   if (dom && dom.clipStatus) {
-    dom.clipStatus.textContent = "Cut: " + _cutRanges.length + " range"
+    dom.clipStatus.textContent = "Clip: " + _cutRanges.length + " part"
       + (_cutRanges.length === 1 ? "" : "s") + " · " + total.toFixed(1) + "s";
   }
 }
@@ -2411,7 +2433,7 @@ function markLinesInCut() {
       add.textContent = on ? order + "✕" : "+";
       add.setAttribute("aria-pressed", on ? "true" : "false");
       add.setAttribute("aria-label", on
-        ? "Remove range " + order + " from the cut"
+        ? "Remove part " + order + " from the clip"
         : "Add this line to the cut");
     }
   }
@@ -2563,8 +2585,8 @@ function fetchBeats(mediaId) {
       if (_beatsMediaId !== mediaId) return;
       if (!data) {
         setPanelAvailable(panel, true);
-        _beatState("Could not read the beat index. Reopen the film to try again.",
-                   "Could not read the beat index.");
+        _beatState("Could not open this film's moments. Reopen the film to try again.",
+                   "Could not open this film's moments.");
         _beatShowBuild(true);
         return;
       }
@@ -2590,8 +2612,8 @@ function fetchBeats(mediaId) {
         stopBeatPolling();
         _beatsTimer = setTimeout(function() { fetchBeats(mediaId); }, 3000);
       } else {
-        _beatState("No beats yet. Build the index under ⋯ in the footer and its camera cuts become tappable places.",
-                   "No beat index for this film yet.");
+        _beatState("Not scanned yet. Scan this film under ⋯ in the footer and its scene changes become places you can tap.",
+                   "This film hasn't been scanned yet.");
         var buildBtn = document.getElementById("mob-beats-build");
         if (buildBtn) {
           // mediaDuration is set only once the video metadata arrives; the
@@ -2602,8 +2624,8 @@ function fetchBeats(mediaId) {
               ? state.currentItem.duration / 1000 : 0);
           var estMin = _beatBuildMinutes(durS);
           buildBtn.textContent = estMin
-            ? "Build beat index (about " + estMin + " min)"
-            : "Build beat index";
+            ? "Scan for moments (about " + estMin + " min)"
+            : "Scan for moments";
         }
         _beatShowBuild(true);
       }
@@ -2613,8 +2635,8 @@ function fetchBeats(mediaId) {
       // film with no panel at all and no way back: keep the tab, say what
       // happened, and let the next open retry.
       setPanelAvailable(panel, true);
-      _beatState("Could not read the beat index. Reopen the film to try again.",
-                 "Could not read the beat index.");
+      _beatState("Could not open this film's moments. Reopen the film to try again.",
+                 "Could not open this film's moments.");
       _beatShowBuild(true);
     });
 }
@@ -2893,11 +2915,11 @@ function _renderBeats(data) {
   if (!list) return;
   var n = _beats.length;
   _beatState(n
-      ? n + " beats · median " + Math.round(data.median || 0) + "s · tap one to jump and mark it"
-      : "No beats in this film's index.",
+      ? n + " moments · about " + Math.round(data.median || 0) + "s apart · tap one to jump there"
+      : "No moments found in this film.",
     n
-      ? n + " beats indexed · median " + Math.round(data.median || 0) + "s"
-      : "No beats in this film's index.");
+      ? n + " moments found · about " + Math.round(data.median || 0) + "s apart"
+      : "No moments found in this film.");
   list.innerHTML = "";
   _thumbQueue.length = 0;  // stale nodes, nothing to load
   for (var i = 0; i < _beats.length; i++) {
@@ -2955,7 +2977,7 @@ function _renderBeats(data) {
       add.type = "button";
       add.className = "mob-beat-add";
       add.dataset.idx = idx;
-      add.setAttribute("aria-label", "Add this beat to the cut");
+      add.setAttribute("aria-label", "Add this moment to the clip");
       add.textContent = "+";
       add.addEventListener("click", function(e) {
         if (e) { e.stopPropagation(); e.preventDefault(); }
@@ -2994,7 +3016,7 @@ function tapBeat(idx) {
   if (typeof _mobSyncSnaps === "function") _mobSyncSnaps();
   // Same sentence in the two places a reader might be looking: the panel you
   // just tapped in, and the status line under the player.
-  var msg = "Beat " + fmtTime(Math.floor(b.start)) + " → " + fmtTime(Math.ceil(b.end)) +
+  var msg = "Moment " + fmtTime(Math.floor(b.start)) + " → " + fmtTime(Math.ceil(b.end)) +
             " · " + (b.end - b.start).toFixed(1) + "s · IN and OUT set";
   if (typeof _beatState === "function") _beatState(msg);
   if (typeof _mobEls !== "undefined" && _mobEls.status) _mobEls.status.textContent = msg;
@@ -3039,8 +3061,8 @@ function markBeatsInCut() {
       add.textContent = on ? order + "✕" : "+";
       add.setAttribute("aria-pressed", on ? "true" : "false");
       add.setAttribute("aria-label", on
-        ? "Remove range " + order + " from the cut"
-        : "Add this beat to the cut");
+        ? "Remove part " + order + " from the clip"
+        : "Add this moment to the clip");
     }
   }
 }
@@ -3199,7 +3221,7 @@ function _renderChips() {
   }
   if (_beatFilter === "ready" || _beatFilter === "none") {
     chips.push({
-      label: _beatFilter === "ready" ? "With beats" : "No beats",
+      label: _beatFilter === "ready" ? "Scanned" : "Not scanned",
       action: "setBeatFilter('all')",
     });
   }
@@ -3400,7 +3422,7 @@ async function downloadClip() {
   if (dom.clipProgressFill) dom.clipProgressFill.style.width = "0%";
   if (dom.clipProgressText) {
     dom.clipProgressText.textContent = useCut
-      ? "Cutting " + _cutRanges.length + " ranges (" + cutSeconds.toFixed(1) + "s)..."
+      ? "Joining " + _cutRanges.length + " parts (" + cutSeconds.toFixed(1) + "s)..."
       : "Starting " + (_clipFormat === "gif" ? "GIF " : "clip ") + fmtTime(startSec) + "-" + fmtTime(endSec) + "...";
   }
 

@@ -585,7 +585,7 @@ function _mobRender() {
   var dur = unselected ? 0 : (_sliderEnd - _sliderStart);
   var s = unselected ? "0:00" : fmtTime(_sliderStart);
   var e = unselected ? "0:00" : fmtTime(_sliderEnd);
-  var d = unselected ? "free" : (dur.toFixed(1) + "s");
+  var d = unselected ? "any length" : (dur.toFixed(1) + "s");
 
   if (!_mobLast) {
     _mobLast = { start: "", end: "", dur: "", ovL: null, ovW: null,

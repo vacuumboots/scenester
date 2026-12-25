@@ -682,6 +682,23 @@ main {
   text-overflow: ellipsis;
 }
 
+/* One line of Plex synopsis under the runtime, two lines at most. Cards are
+   two-across on a phone, so this is how the 2018 "Little Forest" and the 2014
+   two-parter read differently without opening either. */
+.card-syn {
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 1.3;
+  color: var(--text-dim);
+  /* Fixed two-line box: a card with no Plex summary keeps the same height as
+     its neighbour in the row. */
+  min-height: 2.6em;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
 /* ── Recently opened ──────────────────────────────────────────────── */
 
 .continue {

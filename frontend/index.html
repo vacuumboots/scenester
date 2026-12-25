@@ -13,7 +13,7 @@
   <link rel="apple-touch-icon" href="static/trans.png">
   <link rel="manifest" href="manifest.json">
   <title>Scenester</title>
-  <link rel="stylesheet" href="static/style.css?v=136">
+  <link rel="stylesheet" href="static/style.css?v=137">
 </head>
 <body>
 
@@ -234,7 +234,7 @@
       <div class="editor-tabs" role="tablist" aria-label="Trim panel">
         <button class="editor-tab active" id="tab-beats" type="button" role="tab"
                 data-tab="beats" aria-selected="true" aria-controls="mob-beats"
-                onclick="setEditorTab('beats')">Beats</button>
+                onclick="setEditorTab('beats')">Moments</button>
         <button class="editor-tab" id="tab-lines" type="button" role="tab"
                 data-tab="lines" aria-selected="false" aria-controls="mob-lines"
                 onclick="setEditorTab('lines')">Lines</button>
@@ -279,7 +279,7 @@
 
       <div class="ctrl-mid">
         <span class="ctrl-now" id="frame-time-value">0:00</span>
-        <span class="ctrl-len" id="mob-time-dur">free</span>
+        <span class="ctrl-len" id="mob-time-dur">any length</span>
       </div>
 
       <div class="ctrl-cell">
@@ -302,7 +302,7 @@
       <div class="edge-col">
         <div class="mob-snap" id="mob-snap-start" style="display:none">
           <img id="mob-snap-start-img" alt="Start frame" onclick="mobJumpToSnap('start')">
-          <span class="mob-snap-label">IN</span>
+          <span class="mob-snap-label">Start</span>
         </div>
         <button class="mob-unset-btn" id="mob-btn-unset-start" type="button"
                 onclick="mobUnsetStart()" style="display:none">Unset Start</button>
@@ -321,7 +321,7 @@
       <div class="edge-col">
         <div class="mob-snap" id="mob-snap-end" style="display:none">
           <img id="mob-snap-end-img" alt="End frame" onclick="mobJumpToSnap('end')">
-          <span class="mob-snap-label">OUT</span>
+          <span class="mob-snap-label">End</span>
         </div>
         <button class="mob-unset-btn" id="mob-btn-unset-end" type="button"
                 onclick="mobUnsetEnd()" style="display:none">Unset End</button>
@@ -335,15 +335,15 @@
       <div class="nudge-group" id="nudge-group-start">
         <span class="nudge-label">Start</span>
         <button class="nudge-btn" type="button" onclick="mobNudgeStart(-1)" aria-label="Start back one second">−1s</button>
-        <button class="nudge-btn" type="button" onclick="mobNudgeStart(-0.04)" aria-label="Start back one frame">−1f</button>
-        <button class="nudge-btn" type="button" onclick="mobNudgeStart(0.04)" aria-label="Start forward one frame">+1f</button>
+        <button class="nudge-btn" type="button" onclick="mobNudgeStart(-0.04)" aria-label="Start back one frame">−1 frame</button>
+        <button class="nudge-btn" type="button" onclick="mobNudgeStart(0.04)" aria-label="Start forward one frame">+1 frame</button>
         <button class="nudge-btn" type="button" onclick="mobNudgeStart(1)" aria-label="Start forward one second">+1s</button>
       </div>
       <div class="nudge-group" id="nudge-group-end">
         <span class="nudge-label">End</span>
         <button class="nudge-btn" type="button" onclick="mobNudgeEnd(-1)" aria-label="End back one second">−1s</button>
-        <button class="nudge-btn" type="button" onclick="mobNudgeEnd(-0.04)" aria-label="End back one frame">−1f</button>
-        <button class="nudge-btn" type="button" onclick="mobNudgeEnd(0.04)" aria-label="End forward one frame">+1f</button>
+        <button class="nudge-btn" type="button" onclick="mobNudgeEnd(-0.04)" aria-label="End back one frame">−1 frame</button>
+        <button class="nudge-btn" type="button" onclick="mobNudgeEnd(0.04)" aria-label="End forward one frame">+1 frame</button>
         <button class="nudge-btn" type="button" onclick="mobNudgeEnd(1)" aria-label="End forward one second">+1s</button>
       </div>
     </div>
@@ -366,18 +366,18 @@
       <div class="mob-lines-list" id="mob-lines-list"></div>
       <div class="mob-lines-empty" id="mob-lines-empty" style="display:none">No matching lines</div>
       <div class="mob-lines-actions" id="mob-lines-actions" style="display:none">
-        <button class="mob-lines-add" type="button" id="mob-lines-add" onclick="addSelectionToCut()">Add selected lines to cut</button>
+        <button class="mob-lines-add" type="button" id="mob-lines-add" onclick="addSelectionToCut()">Add the ticked lines to the clip</button>
       </div>
     </div>
 
     <!-- Multi-range cut: mark a range, add it, repeat, then export one file -->
     <section class="cut-tray" id="cut-tray" style="display:none">
       <div class="cut-head">
-        <span class="cut-title">Cut · <span id="cut-count">0</span> <span id="cut-count-word">ranges</span> · <span id="cut-total">0.0s</span></span>
+        <span class="cut-title">Clip · <span id="cut-count">0</span> <span id="cut-count-word">parts</span> · <span id="cut-total">0.0s</span></span>
         <button class="cut-clear" type="button" onclick="clearCut()">Clear</button>
       </div>
       <div class="cut-list" id="cut-list"></div>
-      <button class="cut-add" type="button" id="cut-add" onclick="addRangeToCut()" disabled>+ Add current range</button>
+      <button class="cut-add" type="button" id="cut-add" onclick="addRangeToCut()" disabled>+ Add this part</button>
       <button class="cut-preview" type="button" id="cut-preview" onclick="previewCut()" disabled>▶ Preview</button>
     </section>
 
@@ -480,7 +480,7 @@
     <div class="set-group">
       <div class="set-label">Clip duration</div>
       <div class="mob-presets seg" role="group" aria-label="Clip duration">
-        <button class="mob-preset-btn seg-btn" data-dur="0" onclick="mobPreset(0)">Free</button>
+        <button class="mob-preset-btn seg-btn" data-dur="0" onclick="mobPreset(0)">Any</button>
         <button class="mob-preset-btn seg-btn" data-dur="5" onclick="mobPreset(5)">5s</button>
         <button class="mob-preset-btn seg-btn" data-dur="10" onclick="mobPreset(10)">10s</button>
         <button class="mob-preset-btn seg-btn" data-dur="15" onclick="mobPreset(15)">15s</button>
@@ -492,10 +492,10 @@
     </div>
 
     <div class="set-group">
-      <div class="set-label">Beat index</div>
+      <div class="set-label">Moments</div>
       <div class="mob-beats-state" id="mob-beats-state-set"></div>
-      <button class="mob-beats-build" type="button" id="mob-beats-build" style="display:none" onclick="buildBeats()">Build beat index</button>
-      <div class="set-hint" id="mob-beats-set-hint">If no beat index exists for this film, build it here and its camera cuts become tappable in the Beats tab.</div>
+      <button class="mob-beats-build" type="button" id="mob-beats-build" style="display:none" onclick="buildBeats()">Scan for moments</button>
+      <div class="set-hint" id="mob-beats-set-hint">If this film has not been scanned, scan it here. Its scene changes then show in the Moments tab, ready to tap.</div>
     </div>
   </div>
 </div>
@@ -521,18 +521,18 @@
       </div>
     </div>
     <div class="sheet-group">
-      <div class="sheet-label">Beat index</div>
+      <div class="sheet-label">Moments</div>
       <div class="chip-set" id="beat-filter" role="group" aria-label="Filter by beat index">
         <button type="button" class="seg-btn" data-beat="all" onclick="setBeatFilter('all')">All</button>
-        <button type="button" class="seg-btn" data-beat="ready" onclick="setBeatFilter('ready')">With beats</button>
-        <button type="button" class="seg-btn" data-beat="none" onclick="setBeatFilter('none')">No beats</button>
+        <button type="button" class="seg-btn" data-beat="ready" onclick="setBeatFilter('ready')">Scanned</button>
+        <button type="button" class="seg-btn" data-beat="none" onclick="setBeatFilter('none')">Not scanned</button>
       </div>
     </div>
   </div>
 </div>
 
-<script src="static/app.js?v=123"></script>
-<script src="static/mobile.js?v=99"></script>
+<script src="static/app.js?v=124"></script>
+<script src="static/mobile.js?v=100"></script>
 <script>
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("sw.js");

@@ -520,21 +520,29 @@ impression; screenshots are in the session scratch, not committed.
       beat prints `Beat 17:21 → 18:09 · 46.8s · IN and OUT set` and the export
       reports the file it downloaded; the label still reads "Set clip" and the
       name is still the machine one.* Done v2.6.9: the bar reads "Export clip", and armed it reads "Export clip · 15.0s" (measured from a 30s to 45s mark).
-- [ ] **A synopsis line on library cards.** Three "Little Forest" poster cards
-      differ only by year and runtime, so the 2018 Korean remake and the 2014
-      Japanese two-parter cannot be told apart without opening each. Fix: one
-      line of Plex summary (or director plus country) under the title. Done
-      when near-duplicate titles are distinguishable on the grid.
-- [ ] **Plain-language pass on the editor copy.** Beats, beat index, camera
-      cuts, free, IN, -1f, "Cut · 0 ranges" and "Add current range" are
-      developer vocabulary on a tool one non-editor uses. Write a small
-      vocabulary table first, keep the terms in the docs. Done when every
-      control on the phone editor says what it does in plain words.
-- [ ] **Layout below the fold.** With the nudge rows open, the cut tray lands
-      at y=854/910 in an 844 viewport, and the Lines list sits behind the fold
-      at scroll 0, so switching to Lines looks like an empty panel until you
-      scroll `main`. Done when the first row of the active panel is on screen
-      without a scroll.
+- [x] **A synopsis line on library cards (v2.6.11).** Three "Little Forest"
+      poster cards differed only by year and runtime. `_get_section_items`
+      carries `summary` (Plex synopsis, whitespace collapsed, cut on a word
+      boundary at 120 chars; 2,091 of 2,121 films have one) and every card
+      renders it under the runtime in a fixed two-line box. The 2018 card now
+      reads "A young woman grows tired of life in the city and returns to her
+      hometown..." and the 2014 one "Ichiko (Ai Hashimoto) lived in a big
+      city...". Director and country are not in Plex's section listing (only in
+      full metadata), so summary was the field to use.
+- [x] **Plain-language pass on the editor copy (v2.6.11).** The vocabulary
+      table is `docs/UI-VOCABULARY.md` (developer term, old string, new
+      string). Beats/tab -> Moments, "Build beat index" -> "Scan for moments",
+      With beats/No beats -> Scanned/Not scanned, Free -> Any ("any length"),
+      IN/OUT -> Start/End, -1f/+1f -> -1 frame/+1 frame, "Cut · 0 ranges" ->
+      "Clip · 0 parts", "+ Add current range" -> "+ Add this part", beat
+      readout -> "Moment 17:21 -> 18:09 · 46.8s · start and end set". The API,
+      cache names, logs and docs keep the original words on purpose.
+- [x] **Layout below the fold (v2.6.11).** Switching a tab only toggled
+      visibility, so on 390x844 the Lines list started under the nudge rows at
+      scroll 0 and read as an empty panel. `setEditorTab` now calls
+      `_mobRevealPanel`, which scrolls the tab row to the top of the scroll
+      area whenever it is not already there (a no-op on the library), so the
+      active panel's first row is on screen without a scroll.
 
 **Second pass, same evening, at v2.6.6.** A different non-editor (61, retired
 welder, shaky hands), same 390x844 viewport, one task: get a clip of *Tampopo*

@@ -325,6 +325,26 @@ async def get_sessions() -> list[dict]:
     return sessions
 
 
+SYNOPSIS_CHARS = 120
+
+
+def _card_summary(text) -> str:
+    """One line of Plex synopsis for a library card.
+
+    The grid only has to tell near-duplicates apart: the 2018 "Little Forest"
+    says "A young woman grows tired of life in the city and returns to her
+    hometown in the countryside." and the 2014 one opens on "Ichiko (Ai
+    Hashimoto) lived in a big city". So 120 characters on a word boundary is
+    enough; the full paragraph would double the /api/library payload and
+    the card would still clamp it to two lines.
+    """
+    s = " ".join((text or "").split())
+    if len(s) <= SYNOPSIS_CHARS:
+        return s
+    cut = s[:SYNOPSIS_CHARS].rsplit(" ", 1)[0].rstrip(" ,;:.")
+    return cut + "…"
+
+
 async def _get_section_items(section_id: int) -> list[dict]:
     """Fetch all items from a library section."""
     data = await _get(f"/library/sections/{section_id}/all")
@@ -338,6 +358,7 @@ async def _get_section_items(section_id: int) -> list[dict]:
             "type": mc.get("type", "movie"),
             "duration": mc.get("duration", 0),  # ms
             "file_path": _translate_path(mc),   # container path ('' if no playable part)
+            "summary": _card_summary(mc.get("summary")),
         }
         if item["type"] == "episode":
             item["show_title"] = mc.get("grandparentTitle", "")
