@@ -7,15 +7,13 @@ candidates and `_quote_pattern` still decides every row, so the recorded
 queries below must return the identical lists from both stores.
 """
 
-import asyncio
 import sqlite3
-
-import pytest
-from fastapi.testclient import TestClient
 
 import captions
 import main
 import plex
+import pytest
+from fastapi.testclient import TestClient
 
 SRT_A = """1
 00:00:01,000 --> 00:00:02,000

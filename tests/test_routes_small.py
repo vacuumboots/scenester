@@ -9,11 +9,10 @@ import io
 import json
 import os
 
+import main
 import pytest
 from fastapi.testclient import TestClient
 from starlette.requests import Request
-
-import main
 
 
 @pytest.fixture
@@ -417,7 +416,7 @@ def test_subtitle_lines_returns_parsed_cues(client, monkeypatch, tmp_path):
     srt.write_text(SRT, encoding="utf-8")
     _meta(monkeypatch, subtitle_path=str(srt))
     lines = client.get("/api/subtitle/lines/1").json()["lines"]
-    assert [l["text"] for l in lines] == ["Hello there.", "General Kenobi."]
+    assert [ln["text"] for ln in lines] == ["Hello there.", "General Kenobi."]
     assert lines[0]["start"] == 1.0 and lines[0]["end"] == 3.5
 
 

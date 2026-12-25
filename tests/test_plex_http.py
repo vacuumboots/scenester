@@ -9,9 +9,8 @@ import asyncio
 import json
 
 import httpx
-import pytest
-
 import plex
+import pytest
 
 
 @pytest.fixture

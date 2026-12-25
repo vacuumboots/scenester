@@ -8,12 +8,10 @@ rejected before any ffmpeg starts.
 
 import asyncio
 
-import pytest
-from fastapi import HTTPException
-
 import main
 import naming
-
+import pytest
+from fastapi import HTTPException
 
 META = {
     "media_id": 42,

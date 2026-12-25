@@ -463,10 +463,19 @@ cache-busters move.
       JSON bytes are pinned by sha256. The gzip bytes are deliberately not
       pinned: they differ by zlib version (1.2.12 on the Mac, 1.3.1 in
       python:3.12-slim), so that half stays a round-trip assertion.
-- [ ] **Decide the lint gate.** `ruff` in CI (dev-only, no runtime dependency)
-      with a committed config, or a documented "no linter" decision. A
-      formatter landing must be its own commit with nothing else in it, and
-      only if the diff is reviewed once by eye.
+- [x] **The lint gate is ruff (v2.6.16).** `ruff check .` runs in the Backend
+      tests job before pytest, configured by `ruff.toml` at the repo root and a
+      dev-only dependency in `backend/requirements-dev.txt`. Selection: E4, E7,
+      E9, F, I, B; E501 and B904 are left out with the reasoning in the file.
+      The first run's 54 findings were fixed rather than excluded: 21 unsorted
+      import blocks, an unused import and two unused locals, a `ContextVar`
+      default of `{}` (one dict shared by every task), a mutable `msg_id=[0]`
+      default in `scripts/shoot_widths.py`, eight `zip()` calls given an
+      explicit `strict=` decision, four `l` loop variables renamed `ln`, and 16
+      semicolon one-liners split. No formatter: `ruff format` would rewrite
+      every string quote and line wrap in one commit for no behaviour change,
+      and the roadmap's own rule is that a formatter lands alone after review
+      by eye.
 
 **Not in this phase:** rewriting the clip engine, the beat index, or the
 graphite look (fixed constraints), and any rename that touches the public API

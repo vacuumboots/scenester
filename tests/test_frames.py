@@ -8,10 +8,9 @@ what lets the race be asserted instead of described.
 import asyncio
 import json
 
+import main
 import pytest
 from fastapi.testclient import TestClient
-
-import main
 
 
 @pytest.fixture

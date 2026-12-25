@@ -14,11 +14,10 @@ Two halves, deliberately:
 import asyncio
 import json
 
-import pytest
-from fastapi import HTTPException
-
 import beats
 import main
+import pytest
+from fastapi import HTTPException
 
 LOG = """\
 frame:12 pts:1234 pts_time:49.36

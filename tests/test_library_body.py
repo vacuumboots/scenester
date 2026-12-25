@@ -11,9 +11,8 @@ import gzip
 import hashlib
 import json
 
-from fastapi.testclient import TestClient
-
 import main
+from fastapi.testclient import TestClient
 
 ITEMS = [{"media_id": 1, "title": "Film", "year": "2001"},
          {"media_id": 2, "title": "Trois couleurs", "year": "1993"}]

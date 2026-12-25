@@ -12,10 +12,9 @@ import json
 import re
 import time
 
+import main
 import pytest
 from fastapi.testclient import TestClient
-
-import main
 
 
 @pytest.fixture

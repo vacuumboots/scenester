@@ -12,7 +12,6 @@ import json
 
 import beats
 
-
 # ── Commands ───────────────────────────────────────────────────────────────
 
 def test_cuts_cmd_asks_for_cuts_and_fades_in_one_decode():
@@ -94,7 +93,6 @@ def test_a_split_frame_produces_two_different_halves():
 
 def test_a_stream_split_mid_frame_still_yields_whole_frames():
     """The pipe hands back arbitrary chunk boundaries; frames must not drift."""
-    per_frame = beats.SAMPLE_W * beats.SAMPLE_H * 3
     frame = bytes([7, 8, 9] * (beats.SAMPLE_W * beats.SAMPLE_H))
 
     class Choppy:

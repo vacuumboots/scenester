@@ -2,3 +2,6 @@ pytest>=8,<10
 # Coverage is a dev-only dependency: it is in this file, not requirements.txt, so
 # it never reaches the runtime image. The gate lives in pytest.ini.
 pytest-cov>=5,<8
+# Lint gate (ruff.toml at the repo root). Dev-only, like coverage: a linter
+# never reaches the runtime image.
+ruff>=0.11,<1

@@ -371,7 +371,12 @@ The frontend has no build step: plain ES5, one stylesheet, relative URLs.
 pip install -r backend/requirements.txt -r backend/requirements-dev.txt
 uvicorn main:app --reload --app-dir backend
 python -m pytest -q
+python -m ruff check .                               # lint gate (ruff.toml)
 ```
+
+`ruff.toml` at the repo root selects the pycodestyle error codes, pyflakes,
+isort and bugbear; the reasoning for what is in and what is left out is in the
+file. Ruff is a dev dependency: it never reaches the runtime image.
 
 `pytest.ini` carries the coverage flags, so a plain `python -m pytest -q` prints
 per-file coverage and fails below the floor. A local run and CI therefore measure
@@ -391,9 +396,9 @@ pip-compile --generate-hashes --output-file requirements.lock.txt requirements.t
 ```
 
 `STATIC_DIR` resolves automatically (container layout first, then the repo's
-`frontend/`). CI runs the pytest suite and `node --check` on the frontend,
-builds the image, and smoke-tests it against `/healthz` before anything is
-published.
+`frontend/`). CI runs ruff and the pytest suite, the Playwright checks in
+`tests/frontend` (`npx playwright test`), builds the image, and smoke-tests it
+against `/healthz` before anything is published.
 
 `/healthz` is the real readiness probe. It checks cache writability, ffmpeg and
 ffprobe, and the media mount. `/` and `/api/auth/status` stay 200 even when the

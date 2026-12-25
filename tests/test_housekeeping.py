@@ -8,9 +8,8 @@ import asyncio
 import os
 import time
 
-import pytest
-
 import main
+import pytest
 
 
 def _age(path, seconds_ago=3600):
@@ -25,11 +24,18 @@ def test_prune_cache_expires_old_frames_and_thumbs_only(monkeypatch, tmp_path):
     for d in (frames, thumbs, beats, vtts):
         d.mkdir()
     old_frame, new_frame = frames / "old.jpg", frames / "new.jpg"
-    old_frame.write_bytes(b"x"); new_frame.write_bytes(b"x")
+    old_frame.write_bytes(b"x")
+    new_frame.write_bytes(b"x")
     _age(old_frame)
-    old_thumb = thumbs / "old.jpg"; old_thumb.write_bytes(b"x"); _age(old_thumb)
-    old_beat = beats / "old.json"; old_beat.write_bytes(b"x"); _age(old_beat)
-    old_vtt = vtts / "1_10_100.vtt"; old_vtt.write_bytes(b"x"); _age(old_vtt)
+    old_thumb = thumbs / "old.jpg"
+    old_thumb.write_bytes(b"x")
+    _age(old_thumb)
+    old_beat = beats / "old.json"
+    old_beat.write_bytes(b"x")
+    _age(old_beat)
+    old_vtt = vtts / "1_10_100.vtt"
+    old_vtt.write_bytes(b"x")
+    _age(old_vtt)
     (frames / "a_directory").mkdir()                      # left alone
 
     monkeypatch.setattr(main, "FRAME_CACHE_DIR", frames)
@@ -56,15 +62,19 @@ def test_prune_cache_survives_a_missing_directory(monkeypatch, tmp_path):
 # ── _prune_clips ───────────────────────────────────────────────────────────
 
 def test_prune_clips_is_off_by_default(monkeypatch, tmp_path):
-    clips = tmp_path / "clips"; clips.mkdir()
-    old = clips / "old.mp4"; old.write_bytes(b"x"); _age(old, 10**6)
+    clips = tmp_path / "clips"
+    clips.mkdir()
+    old = clips / "old.mp4"
+    old.write_bytes(b"x")
+    _age(old, 10**6)
     monkeypatch.setattr(main, "CLIPS_DIR", clips)
     assert main._prune_clips(max_age=0) == 0
     assert old.exists()
 
 
 def test_prune_clips_deletes_old_exports_but_not_working_files(monkeypatch, tmp_path):
-    clips = tmp_path / "clips"; clips.mkdir()
+    clips = tmp_path / "clips"
+    clips.mkdir()
     old_mp4, old_gif = clips / "old.mp4", clips / "old.gif"
     new_mp4 = clips / "new.mp4"
     part = clips / "working.mp4.part"
@@ -83,13 +93,18 @@ def test_prune_clips_deletes_old_exports_but_not_working_files(monkeypatch, tmp_
 # ── _prune_partials ────────────────────────────────────────────────────────
 
 def test_prune_partials_sweeps_every_working_file_pattern(monkeypatch, tmp_path):
-    clips = tmp_path / "clips"; clips.mkdir()
+    clips = tmp_path / "clips"
+    clips.mkdir()
     stale = [clips / n for n in
              ("a.mp4.part", ".seg1.mp4", ".concat_ab.txt", ".caption_x.mp4.srt")]
     for f in stale:
-        f.write_bytes(b"x"); _age(f)
-    fresh = clips / "fresh.mp4.part"; fresh.write_bytes(b"x")
-    exported = clips / "exported.mp4"; exported.write_bytes(b"x"); _age(exported)
+        f.write_bytes(b"x")
+        _age(f)
+    fresh = clips / "fresh.mp4.part"
+    fresh.write_bytes(b"x")
+    exported = clips / "exported.mp4"
+    exported.write_bytes(b"x")
+    _age(exported)
 
     monkeypatch.setattr(main, "CLIPS_DIR", clips)
     assert main._prune_partials(max_age=60) == 4

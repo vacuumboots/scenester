@@ -9,7 +9,6 @@ import captions
 import main
 import naming
 
-
 # ── _video_mime ────────────────────────────────────────────────────────────
 
 
@@ -369,7 +368,7 @@ def test_chunks_never_overlap():
     for entries in cases:
         windows = _parse_chunk_windows(captions.chunk_srt_for_social(entries, words_per_chunk=2))
         assert windows, entries
-        for (_, prev_end), (next_start, _) in zip(windows, windows[1:]):
+        for (_, prev_end), (next_start, _) in zip(windows, windows[1:], strict=False):
             # Touching is fine (no shared moment); overlapping is the bug.
             assert next_start >= prev_end, (entries, windows)
 

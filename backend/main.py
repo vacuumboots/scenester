@@ -23,21 +23,19 @@ import uuid
 import zlib
 from contextlib import asynccontextmanager
 from pathlib import Path
-
-from fastapi import FastAPI, HTTPException, Request
-from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import FileResponse, JSONResponse, Response
-from fastapi.staticfiles import StaticFiles
 from typing import Literal
-
-from pydantic import BaseModel, Field
 
 import beats
 import captions
 import naming
 import plex
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
 
-APP_VERSION = "2.6.15"
+APP_VERSION = "2.6.16"
 
 
 def _env(suffix: str, default: str | None = None):
@@ -71,12 +69,12 @@ def _env(suffix: str, default: str | None = None):
 _LOG_LEVELS = {"debug": 10, "info": 20, "warning": 30, "error": 40}
 LOG_LEVEL = str(_env("LOG_LEVEL", "info")).lower()
 _LOG_THRESHOLD = _LOG_LEVELS.get(LOG_LEVEL, 20)
-_log_context: contextvars.ContextVar = contextvars.ContextVar("log_context", default={})
+_log_context: contextvars.ContextVar = contextvars.ContextVar("log_context", default=None)
 
 
 def _bind_log_context(**fields) -> contextvars.Token:
     """Merge fields into the ambient log context (request_id, route)."""
-    ctx = dict(_log_context.get())
+    ctx = dict(_log_context.get() or {})
     ctx.update({k: v for k, v in fields.items() if v is not None})
     return _log_context.set(ctx)
 
@@ -91,7 +89,7 @@ def log(event: str, level: str = "info", **fields) -> None:
         return
     record = {"ts": round(time.time(), 3), "level": level, "event": event,
               "version": APP_VERSION}
-    record.update(_log_context.get())
+    record.update(_log_context.get() or {})
     record.update({k: v for k, v in fields.items() if v is not None})
     try:
         line = json.dumps(record, default=str, separators=(",", ":"))
@@ -361,7 +359,7 @@ def _metric_line(name: str, labels: str, value) -> str:
 def _render_histogram(out: list, name: str, labels: str, hist: _Histogram) -> None:
     """Prometheus histograms are cumulative; the buckets are stored exclusive."""
     cumulative = 0
-    for edge, count in zip(hist.edges, hist.counts):
+    for edge, count in zip(hist.edges, hist.counts, strict=True):
         cumulative += count
         inner = f'le="{edge}"' + (f",{labels}" if labels else "")
         out.append(_metric_line(name + "_bucket", inner, cumulative))
@@ -1900,7 +1898,7 @@ def _parse_subtitles(items: list[dict], cached: dict[int, dict] | None = None):
             if not lines:
                 continue
             entry = {"source": source,
-                     "lines": [[l["start"], l["end"], l["text"]] for l in lines]}
+                     "lines": [[ln["start"], ln["end"], ln["text"]] for ln in lines]}
             parsed += 1
         entries[mid] = entry
         index.append({
@@ -2178,7 +2176,7 @@ def _sqlite_quote_build(items: list[dict], path: Path | str | None = None):
                 if lines:
                     conn.executemany(
                         "INSERT INTO lines(media_id, ord, start, end, text) VALUES (?,?,?,?,?)",
-                        [(mid, j, l["start"], l["end"], l["text"]) for j, l in enumerate(lines)])
+                        [(mid, j, ln["start"], ln["end"], ln["text"]) for j, ln in enumerate(lines)])
                     parsed += 1
                 keep.add(mid)
             drop = [mid for mid in have if mid not in keep]

@@ -260,7 +260,7 @@ def shots_from(cuts: list[float], duration: float, grids: list[bytes]) -> list[d
     """Turn cut timestamps into shots, each with the descriptor of its first frame."""
     bounds = [0.0] + sorted(t for t in cuts if 0 < t < duration) + [duration]
     shots = []
-    for s, e in zip(bounds, bounds[1:]):
+    for s, e in zip(bounds, bounds[1:], strict=False):
         if e - s < 0.05:
             continue
         grid = grids[sample_index(s, len(grids))] if grids else b""
@@ -422,7 +422,7 @@ def merge_beats(shots: list[dict], pauses, fades, threshold: float,
             acc = list(grid)
         else:
             if acc and grid:
-                acc = [a + b for a, b in zip(acc, grid)]
+                acc = [a + b for a, b in zip(acc, grid, strict=False)]
             count += 1
 
     beats.append(_beat(shots, first, len(shots), start, shots[-1]["e"], "end"))
@@ -433,7 +433,7 @@ def _centroid_distance(acc: list[int], count: int, grid: list[int]) -> float:
     """Mean absolute difference per channel, 0-1, between a centroid and a shot."""
     if not acc or not grid or len(acc) != len(grid):
         return 0.0
-    return sum(abs(a / count - g) for a, g in zip(acc, grid)) / len(grid) / 255.0
+    return sum(abs(a / count - g) for a, g in zip(acc, grid, strict=True)) / len(grid) / 255.0
 
 
 def _beat(shots: list[dict], first: int, stop: int, start: float, end: float, why: str) -> dict:

@@ -8,11 +8,10 @@ and anything that changed (or looks wrong) is re-parsed rather than trusted.
 import asyncio
 import json
 
-import pytest
-
 import captions
 import main
 import plex
+import pytest
 
 SRT = """1
 00:00:01,000 --> 00:00:03,000

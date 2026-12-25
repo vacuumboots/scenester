@@ -32,7 +32,10 @@ PORT = 9224
 HEIGHTS = {360: 780, 390: 844, 412: 892, 768: 1024, 1280: 900}
 
 
-def cdp(ws, method, params=None, msg_id=[0]):
+def cdp(ws, method, params=None, msg_id=None):
+    # Per-call counter rather than a mutable default shared by every caller.
+    if msg_id is None:
+        msg_id = [0]
     msg_id[0] += 1
     ws.send(json.dumps({"id": msg_id[0], "method": method, "params": params or {}}))
     while True:

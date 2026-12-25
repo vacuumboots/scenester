@@ -7,12 +7,10 @@ production bugs rather than crashes.
 import asyncio
 import json
 
-import pytest
-from pydantic import ValidationError
-
 import main
 import naming
-
+import pytest
+from pydantic import ValidationError
 
 # ── a truncated encode must never be reported as ready ────────────────────
 

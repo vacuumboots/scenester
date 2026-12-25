@@ -1,0 +1,32 @@
+# Lint gate: ruff, dev-only (backend/requirements-dev.txt; never in the runtime
+# image). Decided 2026-12-25 in ROADMAP P2 "Decide the lint gate": a linter was
+# chosen over a "no linter" decision because the first run found real slips (an
+# unused import, a mutable default shared by every caller, a dict default on a
+# ContextVar, four single-letter `l` loop variables that read as `1` in a
+# fixed-width font) and no rules here are argued with case by case.
+#
+# Rules are the pycodestyle error codes plus pyflakes plus isort plus bugbear:
+#   E4, E7, E9  - import/syntax/statement errors, not style opinions
+#   F           - pyflakes (unused names, undefined names)
+#   I           - import order (one canonical order, auto-fixable)
+#   B           - bugbear: real bug shapes (mutable defaults, zip without
+#                 strict, loop-bound closures)
+# E501 (line length) is deliberately not selected: the code has long f-strings
+# and table rows that read better on one line, and the diff to wrap them is
+# noise in a repo whose diffs are read by eye.
+# B904 (raise inside except without `from`) is ignored: the routes raise
+# HTTPException from inside except blocks and the implicit chain is what the
+# logs have always shown; adding `from exc` would be 26 edits through the error
+# paths of the HTTP layer for no behavioural change. Revisit when the routes
+# move to APIRouter modules.
+
+target-version = "py312"
+
+[lint]
+select = ["E4", "E7", "E9", "F", "I", "B"]
+ignore = ["B904"]
+
+[lint.per-file-ignores]
+# Tests reach into module internals with monkeypatch and build fixtures with
+# throwaway names; the lint gate is about the shipped code reading cleanly.
+"tests/*" = []

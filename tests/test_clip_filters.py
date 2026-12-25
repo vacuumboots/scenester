@@ -11,7 +11,6 @@ live verification in the release notes, not pretended about here.
 import captions
 import main
 
-
 # ── geometry ───────────────────────────────────────────────────────────────
 
 def test_horizontal_scales_to_1920_and_keeps_aspect():

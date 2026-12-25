@@ -17,7 +17,6 @@ import naming
 import pytest
 from fastapi.testclient import TestClient
 
-
 # ── env precedence ─────────────────────────────────────────────────────────
 
 def test_scenester_name_wins_over_the_legacy_cliparr_name(monkeypatch):
@@ -208,7 +207,6 @@ def test_the_plain_clip_keeps_the_historical_name():
 
 
 def test_each_pixel_option_changes_the_name():
-    base = naming.clip_variant(False, False, 3, "white", "bottom")
     assert naming.clip_variant(True, False, 3, "white", "bottom") == "-cap3"
     assert naming.clip_variant(False, True, 3, "white", "bottom") == "-v"
     assert naming.clip_variant(True, True, 2, "white", "bottom") == "-v-cap2"

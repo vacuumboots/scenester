@@ -34,7 +34,7 @@ import re
 import statistics
 import subprocess
 import sys
-from dataclasses import dataclass, asdict
+from dataclasses import asdict, dataclass
 
 import cv2
 import numpy as np
@@ -80,7 +80,7 @@ def duration_of(path: str) -> float:
 
 def detect_shots(path: str) -> list[tuple[float, float]]:
     """Adaptive detector: handles hard cuts and fades, unlike plain content mode."""
-    from scenedetect import open_video, SceneManager, AdaptiveDetector
+    from scenedetect import AdaptiveDetector, SceneManager, open_video
 
     video = open_video(path)
     sm = SceneManager()
@@ -131,7 +131,7 @@ def audio_markers(path: str) -> tuple[list, list]:
         capture_output=True, text=True).stderr
     ss = [float(m) for m in re.findall(r"silence_start: ([\d.]+)", out)]
     se = [float(m) for m in re.findall(r"silence_end: ([\d.]+)", out)]
-    pauses = list(zip(ss, se + [1e9] * (len(ss) - len(se))))
+    pauses = list(zip(ss, se + [1e9] * (len(ss) - len(se)), strict=False))
 
     out = subprocess.run(
         ["ffmpeg", "-nostdin", "-v", "info", "-i", path,
@@ -139,7 +139,7 @@ def audio_markers(path: str) -> tuple[list, list]:
         capture_output=True, text=True).stderr
     bs = [float(m) for m in re.findall(r"black_start:([\d.]+)", out)]
     be = [float(m) for m in re.findall(r"black_end:([\d.]+)", out)]
-    fades = list(zip(bs, be + [1e9] * (len(bs) - len(be))))
+    fades = list(zip(bs, be + [1e9] * (len(bs) - len(be)), strict=False))
     return pauses, fades
 
 
@@ -154,7 +154,7 @@ def subtitle_lines(path: str | None) -> list[tuple[float, str]]:
         if not m:
             continue
         t = int(m.group(1)) * 3600 + int(m.group(2)) * 60 + int(m.group(3)) + int(m.group(4)) / 1000
-        body = " ".join(l.strip() for l in block.splitlines()[2:] if l.strip())
+        body = " ".join(ln.strip() for ln in block.splitlines()[2:] if ln.strip())
         body = re.sub(r"<[^>]+>", "", body)
         if body:
             out.append((t, body))
@@ -296,7 +296,7 @@ def main() -> int:
 
     shots_ts = detect_shots(args.video)
     grids, hsvs, jpegs = descriptors(args.video, shots_ts)
-    shots = [Shot(s, e, g, h) for (s, e), g, h in zip(shots_ts, grids, hsvs)]
+    shots = [Shot(s, e, g, h) for (s, e), g, h in zip(shots_ts, grids, hsvs, strict=True)]
     pauses, fades = audio_markers(args.video)
     lines = subtitle_lines(args.srt)
 

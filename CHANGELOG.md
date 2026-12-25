@@ -1,5 +1,37 @@
 # Scenester Changelog
 
+## 2026-12-25 · v2.6.16: the lint gate is ruff, and the first run fixed four real shapes
+
+ROADMAP P2 "Decide the lint gate" decided: ruff in CI, dev-only, with
+`ruff.toml` at the repo root. No frontend change, so no cache buster moved.
+
+- `ruff.toml` selects pycodestyle's error codes (E4, E7, E9), pyflakes (F),
+  isort (I) and bugbear (B), and states why E501 and B904 are left out. Ruff is
+  in `backend/requirements-dev.txt`, never in the runtime image; the Backend
+  tests job runs `python -m ruff check .` before pytest.
+- What the first run found and how each was fixed (54 findings, all clean now):
+  - 21 import blocks out of order in backend, scripts and tests (auto-fixed).
+  - One unused import (`asyncio` in `tests/test_quote_sqlite.py`) and two
+    unused locals (a `base` in a naming test, `per_frame` in a beats test).
+  - `_log_context` was a `ContextVar` with `default={}`: one dict shared by
+    every task, copied on bind so it was safe, but a real footgun. Now
+    `default=None` and read through `or {}`.
+  - `scripts/shoot_widths.py`'s `cdp()` had `msg_id=[0]` as a mutable default,
+    so every caller shared one message counter. Now `None` and made inside.
+  - Eight `zip()` calls without `strict=`: each was given an explicit decision,
+    `strict=True` where the lengths are equal by construction (histogram edges
+    and counts, descriptor triples, the guarded acc/grid sum) and
+    `strict=False` where a shorter tail is intentional (shot bounds, the
+    pause/fade closes padded with 1e9, the window pairs in a test).
+  - Four `l` loop variables renamed `ln` (they read as `1`), 16 semicolon
+    one-liners in `tests/test_housekeeping.py` split onto their own lines.
+- B904 (26 `raise` inside `except` with no `from`) is ignored with the reason in
+  the config: the implicit chain is what the logs have always shown, and the
+  rewrite is 26 edits through the HTTP error paths for no behaviour change.
+  Revisit when the routes move.
+- README Development section: the lint command and what CI runs (ruff, pytest,
+  `npx playwright test`, the image smoke test).
+
 ## 2026-12-25 · v2.6.15: keyboard path through the editor, and the clip-flow smoke
 
 Finishes the accessibility item (keyboard traversal plus a documented map) and

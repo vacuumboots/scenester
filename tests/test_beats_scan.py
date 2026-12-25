@@ -9,9 +9,8 @@ and the failure path are all asserted without decoding a film.
 import io
 import subprocess
 
-import pytest
-
 import beats
+import pytest
 
 FRAME = beats.SAMPLE_W * beats.SAMPLE_H * 3
 
