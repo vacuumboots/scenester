@@ -6,7 +6,7 @@ frame-accurate 1080p clip.
 
 [![CI](https://github.com/vacuumboots/scenester/actions/workflows/ci.yml/badge.svg)](https://github.com/vacuumboots/scenester/actions/workflows/ci.yml)
 [![Publish image](https://github.com/vacuumboots/scenester/actions/workflows/docker-publish.yml/badge.svg)](https://github.com/vacuumboots/scenester/actions/workflows/docker-publish.yml)
-[![tests](https://img.shields.io/badge/tests-430%20passing-brightgreen)](#development)
+[![tests](https://img.shields.io/badge/tests-432%20passing-brightgreen)](#development)
 [![python](https://img.shields.io/badge/python-3.12-blue)](https://www.python.org)
 [![license](https://img.shields.io/badge/license-MIT-lightgrey)](LICENSE)
 [![release](https://img.shields.io/github/v/release/vacuumboots/scenester)](https://github.com/vacuumboots/scenester/releases)
@@ -214,7 +214,7 @@ colour so a green encode cannot hide behind a zero exit code:
 | Beat index build, same 11.5-min episode on an M1 Max | n/a | 37s (19× realtime) |
 | Beat index, cached film | n/a | instant; presets re-merge in memory |
 | Quote index, 1,521 films with subtitles | 53.4s (parsed every boot) | 2.5s from a 75 MB cache |
-| Tests | 0 | 430 |
+| Tests | 0 | 432 |
 | Image rebuild, frontend-only change | 10 to 15 min | ~2.5s |
 
 ## Limitations
@@ -365,7 +365,11 @@ is a stated non-goal in the [roadmap](ROADMAP.md).
 
 ## Development
 
-The frontend has no build step: plain ES5, one stylesheet, relative URLs.
+The frontend has no build step: native ES modules loaded straight by the
+browser, one stylesheet, relative URLs. `frontend/index.html` loads one entry
+script (`static/js/main.js?v=<version>`, the same version string as
+`style.css?v=<version>`, so a release bumps two numbers, not three); every
+module under `frontend/static/js/` is imported by name.
 
 ```bash
 pip install -r backend/requirements.txt -r backend/requirements-dev.txt
@@ -384,6 +388,14 @@ quotes, media, clips) over an engine module (`clips.py`, `frames.py`,
 `quotes.py`, `beats.py`, `captions.py`, `naming.py`, `plex.py`); the shared
 layer is `config.py`, `eventlog.py`, `metrics.py`, `state.py`, `access.py`,
 `middleware.py` and `housekeeping.py`. `docs/ARCHITECTURE.md` has the map.
+
+The frontend is the same shape: `main.js` is the entry (boot plus the
+`Object.assign(window, {...})` block that backs the inline `on*` handlers in
+`index.html`), `store.js` owns the selection and the shared state, `dom.js`
+and `api.js` are the two shared helpers, and each view is a module
+(`library.js`, `editor.js`, `player.js`, `ribbon.js`, `beats.js`, `lines.js`,
+`tray.js`, `export.js`, `sessions.js`, `mobile.js`, `auth.js`). CI
+syntax-checks every module with `node --check`.
 
 `pytest.ini` carries the coverage flags, so a plain `python -m pytest -q` prints
 per-file coverage and fails below the floor. A local run and CI therefore measure

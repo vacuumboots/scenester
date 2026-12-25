@@ -76,7 +76,7 @@ ACTIVE_ENCODES: dict = {}
 REQUESTED_CLIPS: dict[str, float] = {}
 # Shortest clip the API will encode. The UI seeds a 0.04s range when only one
 # edge is marked, so a bare "end > start" test accepted a 40ms clip. Keep in
-# step with MIN_CLIP_SECONDS in frontend/static/app.js.
+# step with MIN_CLIP_SECONDS in frontend/static/js/store.js.
 MIN_CLIP_SECONDS = 0.5
 
 # Multi-range cut limits. A cut is N ranges concatenated into one file; the

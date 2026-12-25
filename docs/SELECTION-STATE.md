@@ -1,6 +1,9 @@
 # How a clip gets selected — the state machine, and why it does not stay in sync
 
 Written 2026-12-10, after the caption work. This is analysis, not a changelog: it
+(File names are from the single `app.js` era; since v2.8.0 the code lives in ES
+modules under `frontend/static/js/` - selection in `store.js`, mobile controls in
+`mobile.js`, and the shared state the analysis calls globals on `S` in `store.js`.)
 names what owns what, where the pieces disagree, and the design that removes the
 disagreement. Part 1 shipped in v1.7.0; part 2 is the item in `ROADMAP.md`.
 

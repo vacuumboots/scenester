@@ -4,8 +4,8 @@ Scenester is a tool I actually use to clip films out of my Plex library, not a
 demo built to look like one. This roadmap is ordered by what a stranger hits
 first: the repo, the README, the code, then the details.
 
-Last updated 2026-12-25 (P2.7 router split shipped as v2.7.0; P2.6 F1-F6
-closed, P2.8 first and second passes closed at v2.6.9-v2.6.11). Current state: P0 and P1 are shipped (unprivileged
+Last updated 2026-12-25 (P2.7 router split shipped as v2.7.0; P2 frontend ES
+modules shipped as v2.8.0, closing P2). Current state: P0 and P1 are shipped (unprivileged
 container, no published port, shared-secret API gate, pinned build inputs, a
 shipped compose file, a generated demo loop, a rebuilt README and tagged
 releases through v2.1.0), and P3 is most of the way: the write-up is live, the
@@ -442,13 +442,20 @@ cache-busters move.
       lifespan, static mount, `/healthz`, `/metrics`. `app.openapi()` still
       matches the snapshot byte for byte, every route moved with no redirect,
       430 tests green, coverage 84.09 %, ruff clean.
-- [ ] **One module per concern in the frontend.** `app.js` is 4,113 lines of
-      globals. Split into native ES modules (api, store, player, ribbon,
-      beats, lines, tray, export, library) with no bundler: a single version
-      constant replaces the triple `?v=` bump, and `sw.js` stays network-first
-      because it derives paths from `self.registration.scope`. Done when the
-      visible UI is unchanged, every selection behaviour still holds, and two
-      selections still cannot look active at once.
+- [x] **One module per concern in the frontend (v2.8.0).** `app.js` (4,151
+      lines of globals) and `mobile.js` became native ES modules under
+      `frontend/static/js/` with no bundler: `main.js` (entry, init, the
+      window surface for the 42 inline handlers), `store.js` (shared state
+      `S`, `sel` and `applySelection()`), `dom.js`, `api.js` (the shared
+      JSON call), `library.js`, `editor.js`,
+      `player.js`, `ribbon.js`, `beats.js`, `lines.js`, `tray.js`,
+      `export.js`, `sessions.js`, `mobile.js`, `auth.js`. Values more than one
+      module assigns live on `S`; the only globals are the inline handlers,
+      guarded by `tests/test_frontend_modules.py`. `index.html` loads one
+      module entry and both `?v=` are the release version (2.8.0), so a
+      release bumps two numbers and not three; `sw.js` is unchanged because
+      it is network-first and derives paths from `self.registration.scope`.
+      The 20 Playwright runs stay green, coverage 84 %, ruff clean.
 - [x] **Duplication and dead-code sweep (v2.6.17 closes the named pair).**
       First pass 2026-12-22 (AST scan of `backend/` plus every
       `.py`/`.js`/`.sh`/`.md` in the repo): deleted the unused `StreamingResponse`

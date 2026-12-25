@@ -1,5 +1,37 @@
 # Scenester Changelog
 
+## 2026-12-25 · v2.8.0: the frontend is ES modules, not 5,000 lines of globals
+
+ROADMAP P2 "One module per concern in the frontend" (closes P2). No backend
+change, so `/healthz` only moves its version string. Visible UI unchanged: the
+20 Playwright runs (390x844 and 360x800) pass without edits to the app, plus a
+one-off smoke over lines, beats, the cut tray, the options sheet, the clips
+view and the sort/filter sheets.
+
+- `frontend/static/app.js` (4,151 lines) and `mobile.js` (808) are replaced by
+  native ES modules under `frontend/static/js/` with no bundler:
+  `main.js` (entry: `init()`, boot, and the window surface),
+  `store.js` (the shared state object `S`, `sel`, `applySelection()` and the
+  selection rules), `dom.js`, `library.js`, `editor.js`, `player.js`,
+  `ribbon.js`, `beats.js`, `lines.js`, `tray.js`, `export.js`, `sessions.js`,
+  `mobile.js`, `auth.js`.
+- No module-level global survives. A value more than one module assigns lives
+  on the `S` object `store.js` exports (an ES module binding cannot be
+  reassigned from outside its module); values one module owns are exported
+  bindings. The only globals are the 42 functions `index.html` calls from
+  inline `on*` handlers, listed once in `main.js` via `Object.assign(window, ...)`.
+- `index.html` loads one module entry: `<script type="module"
+  src="static/js/main.js?v=2.8.0">`. The three `?v=` counters are gone: the
+  style link and the module entry both carry the release version.
+- `js/package.json` carries only `{"type": "module"}` so `node --check` parses
+  the modules in CI (both workflows now check every file in `js/`).
+- Tests: `tests/test_frontend_modules.py` asserts every inline handler is on
+  the window surface and every relative import resolves (432 tests, up from
+  430). Playwright fixtures read the selection range from the store module's
+  live bindings instead of `window._sliderStart`.
+- Docs: `docs/ARCHITECTURE.md` gains the frontend module map,
+  `docs/SELECTION-STATE.md` a file-name note, README the layout paragraph.
+
 ## 2026-12-25 · beat_preview.py on the shared stderr parser (P2 follow-up, no release)
 
 Not in the image (scripts/ only), so no version bump and no deploy.

@@ -5,7 +5,7 @@
 // playhead (I and O) need a currentTime: the video element's own property is
 // stubbed for the test, which is the only stand-in in this file.
 const { test, expect } = require("@playwright/test");
-const { stubApi, openEditor } = require("./fixtures");
+const { stubApi, openEditor, range } = require("./fixtures");
 
 test.beforeEach(async ({ page }) => {
   await stubApi(page);
@@ -30,7 +30,7 @@ test("tabs: Left/Right move and activate, and do not nudge the selection", async
   await page.goto("/index.html");
   await page.waitForSelector("#library-grid .card");
   await openEditor(page);
-  const before = await page.evaluate(() => window._sliderStart);
+  const before = (await range(page)).start;
 
   await page.locator("#tab-beats").focus();
   await page.keyboard.press("ArrowRight");
@@ -38,7 +38,7 @@ test("tabs: Left/Right move and activate, and do not nudge the selection", async
   await expect(page.locator("#tab-lines")).toHaveAttribute("aria-selected", "true");
   await expect(page.locator("#mob-lines")).toBeVisible();
   // The arrow belonged to the tab row, so the start edge did not move.
-  expect(await page.evaluate(() => window._sliderStart)).toBe(before);
+  expect((await range(page)).start).toBe(before);
 
   await page.keyboard.press("ArrowLeft");
   await expect(page.locator("#tab-beats")).toBeFocused();
@@ -85,12 +85,12 @@ test("time fields: digits and Enter commit, blur commits", async ({ page }) => {
   await start.focus();
   await start.fill("10525");
   await page.keyboard.press("Enter");
-  expect(await page.evaluate(() => window._sliderStart)).toBeCloseTo(65.25, 2);
+  expect((await range(page)).start).toBeCloseTo(65.25, 2);
 
   const end = page.locator("#mob-input-end");
   await end.focus();
   await end.fill("11525");
   await end.blur();
-  expect(await page.evaluate(() => window._sliderEnd)).toBeCloseTo(75.25, 2);
+  expect((await range(page)).end).toBeCloseTo(75.25, 2);
   await expect(page.locator("#mob-btn-download")).toHaveText("Export clip · 10.0s");
 });

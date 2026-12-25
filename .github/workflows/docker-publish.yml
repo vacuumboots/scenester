@@ -38,8 +38,9 @@ jobs:
         run: python -m pytest -q
       - name: Syntax-check frontend
         run: |
-          node --check frontend/static/app.js
-          node --check frontend/static/mobile.js
+          # Native ES modules: the js/package.json marker (type: module) makes
+          # `node --check` parse them as modules instead of CommonJS.
+          for f in frontend/static/js/*.js; do node --check "$f"; done
 
   build:
     needs: test

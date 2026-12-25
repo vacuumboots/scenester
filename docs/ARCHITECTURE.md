@@ -44,6 +44,37 @@ and every cross-module reference is qualified (`config.CLIPS_DIR`,
 schema in `tests/openapi_snapshot.json` is what proves a move changed nothing:
 the same 27 paths, operation ids and route docstrings.
 
+### Frontend modules (v2.8.0)
+
+`frontend/static/js/` is native ES modules, loaded by one `<script
+type="module">` with no bundler; `js/package.json` carries only
+`{"type": "module"}` so `node --check` parses them as modules in CI.
+
+```
+  main.js      entry: init(), boot, the window surface for inline on* handlers
+  store.js     shared state (S), sel and applySelection(), the selection rules
+  dom.js       dom refs (setDom), qs, escHtml/escAttr, fmtTime/fmtDuration
+  api.js       apiJson: fetch + ok check + json, the one shared call
+  library.js   grid, title/dialogue search, sort sheet, recents, filter chips
+  editor.js    open a film, in-app history, tabs, pinned-head height
+  player.js    video preview, seek, play/loop, audio-track picker
+  ribbon.js    film strip, overview bands, line copy
+  beats.js     Moments panel: cached beat index, beat cards, cut ticks
+  lines.js     Lines panel, subtitle basket, commit-to-cut
+  tray.js      cut tray: ranges, preview, ordering
+  export.js    export options, download, clips gallery
+  sessions.js  now-playing banner, quick clip
+  mobile.js    playhead marks, nudges, presets, loop, snap previews, options mirror
+  auth.js      Plex PIN flow and the access-token gate
+```
+
+Two rules hold the split together. A value that more than one module assigns
+lives on the `S` object exported by `store.js` (ES module bindings cannot be
+reassigned from outside their module); values one module owns are exported
+bindings. And the only globals are the handlers `index.html` calls inline,
+listed once in `main.js`; `tests/test_frontend_modules.py` asserts the list
+matches the HTML and that every relative import resolves.
+
 ---
 
 ## The beat index

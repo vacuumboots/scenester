@@ -82,9 +82,14 @@ const MEASURE = `(() => {
 // never fires without a stream; calling the same two functions fills the panels
 // as a real load does.
 async function openEditor(page) {
-  await page.evaluate(() => selectItem(8434));
+  await page.evaluate(async () => {
+    const { selectItem } = await import("/static/js/editor.js");
+    await selectItem(8434);
+  });
   await page.waitForSelector("#detail-view", { state: "visible" });
-  await page.evaluate(() => {
+  await page.evaluate(async () => {
+    const { loadCaptionLines } = await import("/static/js/lines.js");
+    const { loadBeats } = await import("/static/js/beats.js");
     document.querySelectorAll("#preview-error, .preview-error").forEach((e) => e.remove());
     loadCaptionLines(8434);
     loadBeats(8434);
@@ -93,4 +98,14 @@ async function openEditor(page) {
   await page.waitForTimeout(200);
 }
 
-module.exports = { stubApi, MEASURE, load, openEditor };
+// The app is ES modules, so its internals are not globals: read the selection
+// range straight from the store module's live bindings rather than asking the
+// app to keep test-only globals on window.
+async function range(page) {
+  return page.evaluate(async () => {
+    const store = await import("/static/js/store.js");
+    return { start: store.sliderStart, end: store.sliderEnd };
+  });
+}
+
+module.exports = { stubApi, MEASURE, load, openEditor, range };

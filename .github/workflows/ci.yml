@@ -34,8 +34,9 @@ jobs:
           node-version: "20"
       - name: Syntax-check frontend JS
         run: |
-          node --check frontend/static/app.js
-          node --check frontend/static/mobile.js
+          # Native ES modules: the js/package.json marker (type: module) makes
+          # `node --check` parse them as modules instead of CommonJS.
+          for f in frontend/static/js/*.js; do node --check "$f"; done
       # Playwright: the touch floor and hit test at 390 and 360, plus the
       # keyboard-openable card. A dev-only dependency in tests/frontend; the app
       # itself still has no build step and no runtime dependency.
