@@ -506,7 +506,7 @@ function renderQuoteResults(box, matches, query, truncated) {
   refreshQuotePicks();
 }
 
-function openQuoteMatch(el) {
+export function openQuoteMatch(el) {
   var mid = parseInt(el.getAttribute("data-mid"), 10);
   var start = parseFloat(el.getAttribute("data-start"));
   var end = parseFloat(el.getAttribute("data-end"));

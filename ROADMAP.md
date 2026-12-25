@@ -445,7 +445,7 @@ cache-busters move.
 - [x] **One module per concern in the frontend (v2.8.0).** `app.js` (4,151
       lines of globals) and `mobile.js` became native ES modules under
       `frontend/static/js/` with no bundler: `main.js` (entry, init, the
-      window surface for the 42 inline handlers), `store.js` (shared state
+      window surface for the 46 inline handlers), `store.js` (shared state
       `S`, `sel` and `applySelection()`), `dom.js`, `api.js` (the shared
       JSON call), `library.js`, `editor.js`,
       `player.js`, `ribbon.js`, `beats.js`, `lines.js`, `tray.js`,
@@ -455,7 +455,7 @@ cache-busters move.
       module entry and both `?v=` are the release version (2.8.0), so a
       release bumps two numbers and not three; `sw.js` is unchanged because
       it is network-first and derives paths from `self.registration.scope`.
-      The 20 Playwright runs stay green, coverage 84 %, ruff clean.
+      The 22 Playwright runs stay green, coverage 84 %, ruff clean.
 - [x] **Duplication and dead-code sweep (v2.6.17 closes the named pair).**
       First pass 2026-12-22 (AST scan of `backend/` plus every
       `.py`/`.js`/`.sh`/`.md` in the repo): deleted the unused `StreamingResponse`

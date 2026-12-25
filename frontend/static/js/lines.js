@@ -49,7 +49,7 @@ function basketTotals() {
   return { ranges: rs, seconds: t };
 }
 
-function pickQuoteLine(ev, btn) {
+export function pickQuoteLine(ev, btn) {
   if (ev) { ev.stopPropagation(); ev.preventDefault(); }
   var card = btn.closest ? btn.closest(".quote-card") : null;
   if (!card) return;

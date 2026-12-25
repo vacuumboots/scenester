@@ -11,14 +11,14 @@ import { buildBeats, restoreBeatFilter, setBeatFilter } from "./beats.js";
 import { dom, getDom, qs, setDom } from "./dom.js";
 import { goBack, goHome, selectItem, setEditorTab, showDetailView } from "./editor.js";
 import { clipInFlight, closeOptionsSheet, cycleFormat, downloadClip, openOptionsSheet, restoreExportOpts, setCaptionColour, setCaptionPosition, setCaptionSize, setCaptionStyle, toggleCaptions, toggleClipsView, toggleVertical, updateToggleButtons } from "./export.js";
-import { clearSearch, closeLibrarySheet, hideQuoteResults, loadLibrary, openLibrarySheet, paintSortChips, renderLibrary, runQuoteSearch, searchMode, setSort, toggleSearchMode } from "./library.js";
-import { addSelectionToCut, clearBasket, mobFilterLines, openBasketAsCut } from "./lines.js";
+import { clearSearch, closeLibrarySheet, hideQuoteResults, loadLibrary, openLibrarySheet, openQuoteMatch, paintSortChips, renderLibrary, runQuoteSearch, searchMode, setSort, toggleSearchMode } from "./library.js";
+import { addSelectionToCut, clearBasket, mobFilterLines, openBasketAsCut, pickQuoteLine } from "./lines.js";
 import { mobDownload, mobJumpToSnap, mobLoop, mobMarkEnd, mobMarkStart, mobNudgeEnd, mobNudgeStart, mobPlayHint, mobPreset, mobSkip, mobSyncSnaps, mobUnsetEnd, mobUnsetStart, toggleFineTune } from "./mobile.js";
 import { seekVideoTo } from "./player.js";
 import { copyFilmLine, initStripDrag, toggleFilmStrip } from "./ribbon.js";
 import { dismissNowPlaying, startSessionPolling } from "./sessions.js";
 import { S, applySelection, sliderEnd, sliderStart, state } from "./store.js";
-import { addRangeToCut, clearCut, previewCut } from "./tray.js";
+import { addRangeToCut, clearCut, previewCut, removeCutRange } from "./tray.js";
 
 export function init() {
   // Idempotent: boot and the Plex PIN poll can both call init(), and a second
@@ -240,7 +240,11 @@ Object.assign(window, {
   openBasketAsCut,
   openLibrarySheet,
   openOptionsSheet,
+  openQuoteMatch,
+  pickQuoteLine,
   previewCut,
+  removeCutRange,
+  selectItem,
   setBeatFilter,
   setCaptionColour,
   setCaptionPosition,

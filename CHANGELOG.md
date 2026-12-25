@@ -4,7 +4,7 @@
 
 ROADMAP P2 "One module per concern in the frontend" (closes P2). No backend
 change, so `/healthz` only moves its version string. Visible UI unchanged: the
-20 Playwright runs (390x844 and 360x800) pass without edits to the app, plus a
+22 Playwright runs (390x844 and 360x800) pass without edits to the app, plus a
 one-off smoke over lines, beats, the cut tray, the options sheet, the clips
 view and the sort/filter sheets.
 
@@ -18,8 +18,13 @@ view and the sort/filter sheets.
 - No module-level global survives. A value more than one module assigns lives
   on the `S` object `store.js` exports (an ES module binding cannot be
   reassigned from outside its module); values one module owns are exported
-  bindings. The only globals are the 42 functions `index.html` calls from
-  inline `on*` handlers, listed once in `main.js` via `Object.assign(window, ...)`.
+  bindings. The only globals are the 46 functions the HTML calls from inline
+  `on*` handlers, listed once in `main.js` via `Object.assign(window, ...)`:
+  42 named in `index.html`, plus `selectItem` (library cards), `openQuoteMatch`
+  and `pickQuoteLine` (dialogue results) and `removeCutRange` (cut tray), which
+  are built inside module HTML strings. The first cut of the split missed those
+  four because the surface was generated from `index.html` alone; a live card
+  tap caught it, and the test below now scans module HTML strings too.
 - `index.html` loads one module entry: `<script type="module"
   src="static/js/main.js?v=2.8.0">`. The three `?v=` counters are gone: the
   style link and the module entry both carry the release version.

@@ -19,6 +19,16 @@ test("home: every visible control reaches 44x44 and takes its own tap", async ({
   expect(bad).toEqual([]);
 });
 
+test("home: a card opens the film on a tap", async ({ page }) => {
+  await page.goto("/index.html");
+  await page.waitForSelector("#library-grid .card");
+  // The card's tap is an inline onclick built inside library.js, so this is the
+  // one path that proves the generated handler is on window (the keyboard test
+  // below would pass even with that handler missing).
+  await page.locator("#library-grid .card").first().click();
+  await expect(page.locator("#detail-view")).toBeVisible();
+});
+
 test("home: a card is a keyboard-openable button", async ({ page }) => {
   await page.goto("/index.html");
   await page.waitForSelector("#library-grid .card");
