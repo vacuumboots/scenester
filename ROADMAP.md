@@ -317,25 +317,27 @@ because each one is a defect class rather than a feature.
       panel to its top, like every other row in the panel). If that is worth
       changing it is a UX improvement, not a defect: make the search row sticky
       under the block, or scroll it into view when Lines is chosen.
-- [ ] **Frontend tests (started v2.6.14).** There is now a Playwright suite in
-      `tests/frontend` (dev-only dependency, recorded API fixtures, no Plex or
-      ffmpeg needed) and CI runs it after the syntax check, with two viewport
-      projects, 390x844 and 360x800. Shipped: the geometry and hit-test checks
-      and the keyboard-openable card. **Still open: a smoke of the clip flow** —
-      mark a start and end out of a fixture film, export, and read the label and
-      the status back — which is what this box was written for.
-- [x] **Accessibility pass, first half (v2.6.14; the keyboard map stays open).**
+- [x] **Frontend tests (v2.6.15).** Playwright in `tests/frontend` (dev-only
+      dependency, recorded API fixtures, no Plex or ffmpeg needed), two viewport
+      projects, 390x844 and 360x800, run in CI after the syntax check. Five
+      tests per viewport: touch floor and hit test (home and editor), the
+      keyboard-openable card, the clip-flow smoke (I and O mark 12.5 to 27.5,
+      the POST body, the status poll, the saved name and the download link) and
+      the keyboard path (focus open/return, tab arrows, time fields). The smoke
+      found the export button stuck on "Clipping..." after an export; fixed in
+      the same release. Locally `npx playwright test` is 20 runs, ~9 s.
+- [x] **Accessibility pass (v2.6.14, v2.6.15).**
       A 44x44 floor declared once for every control (`button, a, input, select,
       textarea, [role=button], [role=tab]`), `:focus-visible` rings, and library
       cards made `role="button" tabindex="0"` with Enter/Space handled by one
       delegated keydown. Fixed the measured defects: `#search` 159x40,
       `#search-mode-btn` 70x32, `#detail-back` 4x19, `#mob-input-start/end`
-      98x32, sheet Done 63x38 (the presets and the Clips link were fixed in
-      v2.6.9/v2.6.10). The CI geometry check asked for here now exists:
-      `tests/frontend/specs/geometry.spec.js`, Playwright at 390x844 and
-      360x800, 44x44 plus `elementFromPoint` at the centre, rows under a sticky
-      bar skipped per the withdrawn item. Still open: keyboard traversal of the
-      mark/fine-tune flow and a documented keyboard map.
+      98x32, sheet Done 63x38. Keyboard traversal: focus parks on Back when a
+      film opens and returns to the card on Escape; the tab row takes
+      Left/Right/Home/End without nudging the selection; `docs/KEYBOARD.md` is
+      the documented map; `tests/frontend/specs/keyboard.spec.js` presses every
+      key and `geometry.spec.js` is the CI geometry check, at 390x844 and
+      360x800, with rows under a sticky bar skipped per the withdrawn item.
 
 ## P2.6 · Performance (audit 2026-12-22; F1 shipped v2.6.3, F4 v2.6.4)
 

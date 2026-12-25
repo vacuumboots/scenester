@@ -1,5 +1,41 @@
 # Scenester Changelog
 
+## 2026-12-25 · v2.6.15: keyboard path through the editor, and the clip-flow smoke
+
+Finishes the accessibility item (keyboard traversal plus a documented map) and
+the Frontend tests item (the clip flow, in CI). Cache buster: app.js 127.
+
+- **Tabs follow the ARIA pattern.** The tab row was already one tab stop
+  (`setEditorTab` gives the chosen tab `tabindex="0"`, the rest `-1`), but Left
+  and Right on a focused tab nudged the clip start instead of moving between
+  tabs. The row now owns Left/Right (and Home/End) and the nudge handler skips
+  arrows inside `.editor-tabs`, so the two never fight.
+- **Focus goes where the user is.** Opening a film parks focus on **Back**
+  (previously it stayed on the card, now covered by the detail view); `Escape`
+  returns it to the card the film was opened from, via `_focusOpenedCard`, which
+  both exits call (the history path popstate -> `goHome` never reached the tail
+  of `goBack`). The card id remembered is the one the film was opened with,
+  because a film's `media_id` can differ from the id the library listed.
+- **`docs/KEYBOARD.md`** is the map: library, film (I, O, arrows, Shift for
+  10 s, Alt for the End edge, Space, Enter, Escape), tabs, the time-field digit
+  rules, and the focus ring.
+- **Bug found by the new clip-flow smoke: the export button stuck on
+  "Clipping..." disabled after an export settled.** `downloadClip` wrote the
+  text and disabled state directly, while `_mobRender` only writes when the
+  label or disabled state differs from what it last wrote, so its cache still
+  said "Export clip 15.0s" and nothing repaired the button until the range
+  changed. Fixed by clearing `_mobLast.dl` and `_mobLast.dlDisabled` when the
+  in-flight text is written, so the render at the end of the export restores
+  the real label. `tests/frontend/specs/clipflow.spec.js` pins it.
+- **Playwright**: `keyboard.spec.js` (focus open/return, tab arrows without a
+  nudge, I/O plus arrows producing "Export clip 15.0s" -> 14.0s -> 4.0s ->
+  3.0s, time fields with Enter and blur commit) and `clipflow.spec.js` (mark
+  two edges, POST /api/clip body 12.5-27.5, status poll, the saved name
+  "Little Forest (2018) 0m12s-0m27s.mp4", status line "Downloaded ... (15s)").
+  20 runs across the two viewports, all green; CI runs them on every push.
+- The shared `openEditor(page)` fixture moved into `specs/fixtures.js` so the
+  three specs use one copy.
+
 ## 2026-12-24 · v2.6.14: the touch floor is enforced, and CI measures it
 
 Accessibility pass, first half (the measured defects and the geometry check),

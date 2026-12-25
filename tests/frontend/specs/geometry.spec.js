@@ -6,30 +6,11 @@
 // unlabelled x next to Download, and four more under-floor controls were found
 // by a measured pass, not by a test.
 const { test, expect } = require("@playwright/test");
-const { stubApi, MEASURE } = require("./fixtures");
+const { stubApi, MEASURE, openEditor } = require("./fixtures");
 
 test.beforeEach(async ({ page }) => {
   await stubApi(page);
 });
-
-// Opening a film needs no video: the fixture has metadata, lines and beats.
-// There is no media stream behind it, so the player shows its "preview not
-// available" overlay (which sits above the tabs). That is a stub artifact, not
-// a layout, so it is removed before anything is measured.
-async function openEditor(page) {
-  await page.evaluate(() => selectItem(8434));
-  await page.waitForSelector("#detail-view", { state: "visible" });
-  await page.evaluate(() => {
-    document.querySelectorAll("#preview-error, .preview-error").forEach((e) => e.remove());
-    // The app kicks these off from the video element's loadedmetadata event,
-    // which never fires with no stream behind the stub. Calling the same two
-    // functions fills the Lines and Moments panels as the real load does.
-    loadCaptionLines(8434);
-    loadBeats(8434);
-  });
-  await page.waitForFunction(() => !document.getElementById("tab-lines").disabled);
-  await page.waitForTimeout(200);
-}
 
 test("home: every visible control reaches 44x44 and takes its own tap", async ({ page }) => {
   await page.goto("/index.html");

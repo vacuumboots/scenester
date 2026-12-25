@@ -74,4 +74,23 @@ const MEASURE = `(() => {
   return out;
 })()`;
 
-module.exports = { stubApi, MEASURE, load };
+// Opening a film needs no video: the fixture has metadata, lines and beats.
+// There is no media stream behind it, so the player shows its "preview not
+// available" overlay (which sits above the tabs). That is a stub artifact, not
+// a layout, so it is removed before anything is measured. The app kicks the
+// Lines and Moments loads off the video element's loadedmetadata event, which
+// never fires without a stream; calling the same two functions fills the panels
+// as a real load does.
+async function openEditor(page) {
+  await page.evaluate(() => selectItem(8434));
+  await page.waitForSelector("#detail-view", { state: "visible" });
+  await page.evaluate(() => {
+    document.querySelectorAll("#preview-error, .preview-error").forEach((e) => e.remove());
+    loadCaptionLines(8434);
+    loadBeats(8434);
+  });
+  await page.waitForFunction(() => !document.getElementById("tab-lines").disabled);
+  await page.waitForTimeout(200);
+}
+
+module.exports = { stubApi, MEASURE, load, openEditor };

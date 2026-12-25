@@ -784,6 +784,10 @@ function escAttr(str) {
 
 var _histBackPending = false;
 var _galleryScroll = 0;
+// The id of the card the open film was clicked from, so focus can go back to
+// that card on Escape (state.currentItem.media_id can differ from the card id
+// when the library listed the film under another id).
+var _openedFromId = null;
 
 // One in-app history.back(), never two. A phone tap that lands twice while the
 // popstate is still in flight used to pop twice: the second pop threw away the
@@ -800,6 +804,16 @@ function _inAppBack(ms) {
     _histBackPending = false;
     return false;
   }
+}
+
+// After a keyboard Escape from the detail view, focus returns to the card the
+// film was opened from, not to the top of the document. The history path
+// (popstate → goHome) never reaches the tail of goBack, so both go through here.
+function _focusOpenedCard() {
+  var id = _openedFromId;
+  if (id == null || !dom.libraryGrid) return;
+  var card = dom.libraryGrid.querySelector('.card[data-id="' + id + '"]');
+  if (card) { try { card.focus({ preventScroll: true }); } catch (e) {} }
 }
 
 function goHome() {
@@ -837,6 +851,7 @@ function goHome() {
     _videoFailed = false;
     if (dom.previewError) dom.previewError.style.display = "none";
     if (dom.previewLoading) dom.previewLoading.style.display = "none";
+    _focusOpenedCard();
     if (typeof destroyMobileDetail === "function") destroyMobileDetail();
     return;
   }
@@ -962,6 +977,7 @@ async function selectItem(mediaId) {
     // don't yank them back into the detail view.
     if (_navCounter !== navAtStart) return;
     state.currentItem = item;
+    _openedFromId = mediaId;
     recordOpened(mediaId);
     showDetailView();
   } catch (err) {
@@ -1095,6 +1111,12 @@ function showDetailView() {
   if (window.history && history.pushState) {
     try { history.pushState({ view: "detail" }, ""); } catch (e) {}
   }
+
+  // A keyboard user arrives with focus still on the card that is now covered by
+  // the detail view. Park it on Back, the one control that reverses the move,
+  // without scrolling the panel that just opened.
+  var _backBtn = document.getElementById("detail-back");
+  if (_backBtn) { try { _backBtn.focus({ preventScroll: true }); } catch (e) {} }
 }
 
 function goBack() {
@@ -1122,6 +1144,7 @@ function goBack() {
   if (dom.previewError) dom.previewError.style.display = "none";
   if (dom.previewLoading) dom.previewLoading.style.display = "none";
   renderLibrary(dom.search ? dom.search.value : "");
+  _focusOpenedCard();
   if (typeof destroyMobileDetail === 'function') destroyMobileDetail();
 }
 
@@ -3422,7 +3445,16 @@ async function downloadClip() {
 
   _clipInFlight = true;
   if (typeof _stopCutPreview === "function") _stopCutPreview();
-  if (dom.btnDownload) { dom.btnDownload.disabled = true; dom.btnDownload.textContent = "Clipping..."; }
+  if (dom.btnDownload) {
+    dom.btnDownload.disabled = true;
+    dom.btnDownload.textContent = "Clipping...";
+    // _mobRender writes the label and disabled state only when they differ from
+    // what it last wrote. Writing here without clearing that cache left the
+    // button on "Clipping..." (disabled) after the export settled, because the
+    // renderer saw nothing to change. Clearing the two fields makes the render
+    // at the end of the export put the real label back.
+    if (typeof _mobLast !== "undefined" && _mobLast) { _mobLast.dl = null; _mobLast.dlDisabled = null; }
+  }
   if (dom.clipStatus) dom.clipStatus.textContent = "";
   // Progress UI (unified #mob-clip-progress* — dom.clipProgress* re-point there)
   if (dom.clipProgress) dom.clipProgress.style.display = "block";
@@ -3779,6 +3811,29 @@ function init() {
     selectItem(Number(card.dataset.id));
   });
 
+  // ARIA tab pattern: the tabs are one tab stop (setEditorTab gives the chosen
+  // one tabIndex 0 and the rest -1). Left/Right and Home/End move and activate,
+  // which is how a keyboard user changes panel; the nudge handler below skips
+  // arrows that land inside the tab row so the two never fight.
+  document.addEventListener("keydown", function(ev) {
+    var t = ev.target;
+    if (!t || !t.classList || !t.classList.contains("editor-tab")) return;
+    var tabs = [];
+    var all = document.querySelectorAll(".editor-tab");
+    for (var i = 0; i < all.length; i++) if (!all[i].disabled) tabs.push(all[i]);
+    var idx = tabs.indexOf(t);
+    if (idx < 0) return;
+    var next = -1;
+    if (ev.key === "ArrowRight") next = (idx + 1) % tabs.length;
+    else if (ev.key === "ArrowLeft") next = (idx - 1 + tabs.length) % tabs.length;
+    else if (ev.key === "Home") next = 0;
+    else if (ev.key === "End") next = tabs.length - 1;
+    if (next < 0) return;
+    ev.preventDefault();
+    tabs[next].focus();
+    setEditorTab(tabs[next].dataset.tab);
+  });
+
   // Detect mobile at init
   _isMobile = window.innerWidth <= 768;
   window.addEventListener("resize", function() {
@@ -3827,6 +3882,9 @@ function init() {
       goBack();
       return;
     }
+    // Tab row: its own handler owns arrows (ARIA tabs), and Space/Enter on a
+    // focused tab must reach the button rather than the player.
+    if (e.target.closest && e.target.closest(".editor-tabs")) return;
     // Only in detail view
     if (!dom.detailView || dom.detailView.style.display === "none") return;
     // Don't capture when typing in inputs
