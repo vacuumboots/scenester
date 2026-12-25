@@ -6,7 +6,7 @@ frame-accurate 1080p clip.
 
 [![CI](https://github.com/vacuumboots/scenester/actions/workflows/ci.yml/badge.svg)](https://github.com/vacuumboots/scenester/actions/workflows/ci.yml)
 [![Publish image](https://github.com/vacuumboots/scenester/actions/workflows/docker-publish.yml/badge.svg)](https://github.com/vacuumboots/scenester/actions/workflows/docker-publish.yml)
-[![tests](https://img.shields.io/badge/tests-406%20passing-brightgreen)](#development)
+[![tests](https://img.shields.io/badge/tests-414%20passing-brightgreen)](#development)
 [![python](https://img.shields.io/badge/python-3.12-blue)](https://www.python.org)
 [![license](https://img.shields.io/badge/license-MIT-lightgrey)](LICENSE)
 [![release](https://img.shields.io/github/v/release/vacuumboots/scenester)](https://github.com/vacuumboots/scenester/releases)

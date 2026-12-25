@@ -381,16 +381,17 @@ cache-busters move.
       `/api/sessions` 6.3 ms cold then 3.2 ms. The 90% session-call drop and
       "no 502 in a week" are a log-read after a normal day of use. ~1 h as
       estimated.
-- [ ] **Frame single-flight and beat prewarm (F3).** Cold frame extraction is
-      p90 2.05 s, p99 4.26 s (111 misses averaging 1.36 s). Two fixes, both
-      backend: an in-flight map keyed on the cache filename so a strip request
-      and a beat-row request for the same `(media_id, t)` share one ffmpeg;
-      and a sequential background prewarm of beat-start frames after a beat
-      build, inside `_FRAME_SEM`. Done when: logs show one spawn per
-      `(media_id, t)` under a race, the beat panel's second open reads the
-      frame cache (`/metrics` hit counter moves), and a failed prewarm never
-      fails the build. Do not change `FRAME_WIDTH` or the seek form. ~1
-      evening.
+- [x] **Frame single-flight and beat prewarm (F3).** Shipped v2.6.8. One task
+      per frame cache filename (`_FRAME_INFLIGHT`, awaited through
+      `asyncio.shield`), so a strip request and a beat-row request for the same
+      `(media_id, t)` share one ffmpeg instead of two; a request that finds the
+      extraction already running bumps `scenester_cache_total{cache="frame",result="coalesced"}`
+      and every real spawn logs `frame.spawn`. When a beat build finishes, the
+      default preset's cover frames are extracted sequentially in a background
+      task on the same `_FRAME_SEM`, skipping what is cached, stopping at the
+      first failure, logged as `frames.prewarmed` / `frames.prewarm_stopped`,
+      and unable to fail the build. `FRAME_WIDTH` and the seek form untouched.
+      8 new tests (414 total).
 - [ ] **Beat scan throughput, measured (F2).** 3.3x realtime today (196 s for a
       10.7 min film); a 135 min film projects to ~30 min. One experiment at a
       time, each compared against the saved index for the same film: hardware

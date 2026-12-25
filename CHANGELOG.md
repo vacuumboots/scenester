@@ -1,5 +1,34 @@
 # Scenester Changelog
 
+## 2026-12-24 · v2.6.8: one ffmpeg per cover frame, and beat covers prewarmed
+
+P2.6 F3. Two backend changes: no UI, no clip-engine change, and the beat index
+itself is untouched (same scans, same arithmetic).
+
+- **Frame single-flight.** `GET /api/frame/{id}?t=` now runs through one task
+  per cache filename. The film strip and the beat panel ask for the same cover
+  timestamps at once (a cold beat panel used to put ~70 ffmpeg seeks in flight),
+  so the first caller spawns the extraction and the rest await its task
+  (`asyncio.shield`, so a client that walks away cannot cancel an extraction
+  somebody else is waiting on). A request that finds the extraction already
+  running bumps `scenester_cache_total{cache="frame",result="coalesced"}`, and
+  each real spawn logs one `frame.spawn` line with `media_id` and `t`.
+- **Beat-cover prewarm.** When a build finishes, the default preset's cover
+  frames (`beat.thumb`, the timestamps the panel requests) are extracted
+  sequentially in a background task on the same `_FRAME_SEM` as a request, one
+  prewarm at a time, skipping frames already on disk, and stopping at the first
+  failure instead of hammering a broken path. It logs `frames.prewarmed`
+  (warmed / already-cached counts) or `frames.prewarm_stopped`, joins the
+  shutdown pending list, and can never fail the build.
+- Tests 406 to 414 (new `tests/test_frames.py`): one spawn for a two-caller
+  race plus the coalesced counter, a different timestamp still spawning, the
+  slot released after a failure, the route extracting once then serving the
+  cached file, prewarm order and skip-if-cached, prewarm stopping at the first
+  failure, and a prewarm exception never failing the build.
+- Unchanged on purpose: `FRAME_WIDTH` and the seek form, the beat scan and
+  render, and the route docstrings, so the OpenAPI snapshot is byte-identical.
+  README badge 406 to 414.
+
 ## 2026-12-24 · v2.6.7: polls stop hitting Plex, the subtitle route stops re-reading the SRT
 
 P2.6 F6. Three small backend changes: no UI, no new dependency, same API.

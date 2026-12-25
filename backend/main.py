@@ -36,7 +36,7 @@ import captions
 import naming
 import plex
 
-APP_VERSION = "2.6.7"
+APP_VERSION = "2.6.8"
 
 
 def _env(suffix: str, default: str | None = None):
@@ -774,7 +774,8 @@ async def _shutdown_work(background: list) -> None:
     _SHUTTING_DOWN = True
     killed = _kill_active_encodes()
     pending = [
-        t for t in list(background) + list(_clip_tasks) + list(_BEAT_JOBS.values())
+        t for t in (list(background) + list(_clip_tasks) + list(_BEAT_JOBS.values())
+                    + list(_PREWARM_JOBS))
         if not t.done()
     ]
     for task in pending:
@@ -1284,6 +1285,102 @@ async def thumb(media_id: int):
 
 # ── API: Frame extraction ────────────────────────────────────────────────
 
+# One in-flight extraction per cache filename. The strip and the beat panel ask
+# for the same cover frames at once (a cold beat panel is ~70 seeks in flight),
+# so a second request for a (media, t) that is already extracting awaits the
+# first one's task instead of spawning a duplicate ffmpeg and throwing one
+# result away.
+_FRAME_INFLIGHT: dict[str, asyncio.Task] = {}
+
+
+def _frame_cache_path(media_id: int, t: float) -> Path:
+    """The cache file one (media, timestamp) frame lives in.
+
+    One rule, so the route and the background beat prewarm cannot disagree
+    about the key: both format the same float with the same precision.
+    """
+    return _cache_path(FRAME_CACHE_DIR, f"{media_id}_{t:.2f}.jpg")
+
+
+async def _extract_frame(media_id: int, t: float, file_path: str,
+                         cached: Path) -> bytes:
+    """Run one ffmpeg frame extraction, write the cache file, return the JPEG.
+
+    Raises HTTPException on failure: the route turns that into a status, the
+    prewarm catches it and stops.
+    """
+    _met_inc(_MET_CACHE, ("frame", "miss"))
+    log("frame.spawn", media_id=media_id, t=round(t, 2))
+    # Fast-seek to timestamp, extract one frame as JPEG (scaled for preview)
+    cmd = [
+        "ffmpeg", "-y",
+        "-ss", str(t),
+        "-i", file_path,
+        "-vframes", "1",
+        "-vf", f"scale={FRAME_WIDTH}:-1",
+        "-q:v", "4",
+        "-f", "image2pipe",
+        "-",
+    ]
+
+    started = time.perf_counter()
+    async with _FRAME_SEM:
+        proc = await asyncio.create_subprocess_exec(
+            *cmd,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.DEVNULL,
+        )
+        try:
+            stdout, _ = await asyncio.wait_for(proc.communicate(), FRAME_TIMEOUT)
+        except asyncio.TimeoutError:
+            proc.kill()
+            await proc.wait()
+            _met_inc(_MET_FRAME_TOTAL, "timeout")
+            raise HTTPException(status_code=504, detail="Frame extraction timed out")
+
+    if proc.returncode != 0 or not stdout:
+        _met_inc(_MET_FRAME_TOTAL, "error")
+        raise HTTPException(status_code=500, detail="Frame extraction failed")
+
+    _MET_FRAME_S.observe(time.perf_counter() - started)
+    _met_inc(_MET_FRAME_TOTAL, "ok")
+
+    try:
+        cached.write_bytes(stdout)
+    except OSError:
+        pass  # cache is best-effort
+
+    return stdout
+
+
+async def _frame_task(name: str, media_id: int, t: float, file_path: str,
+                      cached: Path) -> bytes:
+    """`_extract_frame` that also owns the single-flight slot for its name."""
+    try:
+        return await _extract_frame(media_id, t, file_path, cached)
+    finally:
+        _FRAME_INFLIGHT.pop(name, None)
+
+
+async def _frame_bytes(media_id: int, t: float, file_path: str,
+                       cached: Path) -> bytes:
+    """The JPEG for one (media, timestamp), extracting at most once at a time.
+
+    The first caller spawns ffmpeg; everybody asking for the same cache name
+    awaits that task. `shield` so a client that walks away mid-request does not
+    cancel an extraction another caller (or the prewarm) is waiting on.
+    """
+    name = cached.name
+    task = _FRAME_INFLIGHT.get(name)
+    if task is None:
+        task = asyncio.create_task(
+            _frame_task(name, media_id, t, file_path, cached))
+        _FRAME_INFLIGHT[name] = task
+    else:
+        _met_inc(_MET_CACHE, ("frame", "coalesced"))
+    return await asyncio.shield(task)
+
+
 @app.get("/api/frame/{media_id}")
 async def get_frame(media_id: int, t: float = 0):
     """Extract a single JPEG frame at timestamp t (seconds) from the original media file.
@@ -1293,7 +1390,7 @@ async def get_frame(media_id: int, t: float = 0):
     ffmpeg process seeking into a multi-GB file on a spinning disk. The strip
     alone asks for 8-16 of them, so cache to disk and cap concurrency.
     """
-    cached = _cache_path(FRAME_CACHE_DIR, f"{media_id}_{t:.2f}.jpg")
+    cached = _frame_cache_path(media_id, t)
     if cached.exists():
         _met_inc(_MET_CACHE, ("frame", "hit"))
         return FileResponse(
@@ -1320,7 +1417,7 @@ async def get_frame(media_id: int, t: float = 0):
     duration_s = (meta.get("duration") or 0) / 1000
     if duration_s > 0:
         t = min(t, max(0.0, duration_s - 0.1))
-        cached = _cache_path(FRAME_CACHE_DIR, f"{media_id}_{t:.2f}.jpg")
+        cached = _frame_cache_path(media_id, t)
         if cached.exists():
             _met_inc(_MET_CACHE, ("frame", "hit"))
             return FileResponse(
@@ -1329,47 +1426,8 @@ async def get_frame(media_id: int, t: float = 0):
                 headers={"Cache-Control": "public, max-age=3600"},
             )
 
-    _met_inc(_MET_CACHE, ("frame", "miss"))
-    # Fast-seek to timestamp, extract one frame as JPEG (scaled for preview)
-    cmd = [
-        "ffmpeg", "-y",
-        "-ss", str(t),
-        "-i", file_path,
-        "-vframes", "1",
-        "-vf", f"scale={FRAME_WIDTH}:-1",
-        "-q:v", "4",
-        "-f", "image2pipe",
-        "-",
-    ]
-
-    _frame_started = time.perf_counter()
-    async with _FRAME_SEM:
-        proc = await asyncio.create_subprocess_exec(
-            *cmd,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.DEVNULL,
-        )
-        try:
-            stdout, _ = await asyncio.wait_for(proc.communicate(), FRAME_TIMEOUT)
-        except asyncio.TimeoutError:
-            proc.kill()
-            await proc.wait()
-            _met_inc(_MET_FRAME_TOTAL, "timeout")
-            raise HTTPException(status_code=504, detail="Frame extraction timed out")
-
-    if proc.returncode != 0 or not stdout:
-        _met_inc(_MET_FRAME_TOTAL, "error")
-        raise HTTPException(status_code=500, detail="Frame extraction failed")
-
-    _MET_FRAME_S.observe(time.perf_counter() - _frame_started)
-    _met_inc(_MET_FRAME_TOTAL, "ok")
-
-    try:
-        cached.write_bytes(stdout)
-    except OSError:
-        pass  # cache is best-effort
-
-    return Response(content=stdout, media_type="image/jpeg",
+    data = await _frame_bytes(media_id, t, file_path, cached)
+    return Response(content=data, media_type="image/jpeg",
                     headers={"Cache-Control": "public, max-age=3600"})
 
 
@@ -1422,6 +1480,13 @@ async def _beat_build(media_id: int, file_path: str, subtitle_path: str | None) 
                 seconds=index.get("scan_seconds"))
             _MET_BEAT_S.observe(float(index.get("scan_seconds") or 0))
             _met_inc(_MET_BEAT_TOTAL, "ok")
+            # The cover frames the panel will ask for, fetched before it asks.
+            # Its own task: a prewarm failure is logged and dropped, never a
+            # failed build.
+            warm = asyncio.create_task(
+                _prewarm_beat_frames(media_id, file_path, index))
+            _PREWARM_JOBS.add(warm)
+            warm.add_done_callback(_PREWARM_JOBS.discard)
     except Exception as e:
         _met_inc(_MET_BEAT_TOTAL, "error")
         log("beats.failed", level="error", media_id=media_id, error=str(e))
@@ -1430,6 +1495,51 @@ async def _beat_build(media_id: int, file_path: str, subtitle_path: str | None) 
         _BEAT_PROGRESS.pop(media_id, None)
         if _BEAT_ACTIVE == media_id:
             _BEAT_ACTIVE = None
+
+
+# A built index leaves the beat panel cold: its rows ask for one cover frame
+# each (the `thumb` timestamp in every beat), and on a fresh build none of them
+# is cached. Warming them in the background, one at a time and inside the same
+# _FRAME_SEM as a request, means the panel's second open is all cache hits while
+# an interactive request only ever waits behind one prewarm slot.
+_PREWARM_JOBS: set[asyncio.Task] = set()
+_PREWARM_SEM = asyncio.Semaphore(1)
+
+
+async def _prewarm_beat_frames(media_id: int, file_path: str,
+                               index: dict) -> None:
+    """Extract a film's beat cover frames into the frame cache, sequentially.
+
+    Best-effort by construction: it runs as its own task, every failure is
+    logged and swallowed, and the first failed extraction ends the run instead
+    of hammering a broken path for a hundred more frames. Frames already on disk
+    are skipped, so re-running after a restart costs nothing.
+    """
+    warmed = cached_hits = 0
+    try:
+        async with _PREWARM_SEM:
+            beat_list = beats.render(index, "default")["beats"]
+            for b in beat_list:
+                t = float(b.get("thumb") or b.get("start") or 0.0)
+                path = _frame_cache_path(media_id, t)
+                if path.exists():
+                    cached_hits += 1
+                    continue
+                try:
+                    await _frame_bytes(media_id, t, file_path, path)
+                    warmed += 1
+                except Exception as e:
+                    log("frames.prewarm_stopped", level="warning",
+                        media_id=media_id, t=round(t, 2),
+                        warmed=warmed, error=str(e))
+                    return
+            log("frames.prewarmed", media_id=media_id, beats=len(beat_list),
+                warmed=warmed, cached=cached_hits)
+    except asyncio.CancelledError:
+        raise
+    except Exception as e:
+        log("frames.prewarm_failed", level="warning", media_id=media_id,
+            error=str(e))
 
 
 @app.get("/api/beats/jobs")
