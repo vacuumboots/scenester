@@ -4,7 +4,7 @@ Scenester is a tool I actually use to clip films out of my Plex library, not a
 demo built to look like one. This roadmap is ordered by what a stranger hits
 first: the repo, the README, the code, then the details.
 
-Last updated 2026-12-24 (added P2.8, phone flow audit). Current state: P0 and P1 are shipped (unprivileged
+Last updated 2026-12-24 (added P2.8, phone flow audit, and its second pass at v2.6.6). Current state: P0 and P1 are shipped (unprivileged
 container, no published port, shared-secret API gate, pinned build inputs, a
 shipped compose file, a generated demo loop, a rebuilt README and tagged
 releases through v2.1.0), and P3 is most of the way: the write-up is live, the
@@ -307,6 +307,16 @@ because each one is a defect class rather than a feature.
       scroll margin so the panel can never sit under the row. Done when a tap
       anywhere on the search field focuses it at every scroll position,
       asserted with `elementFromPoint`.
+
+      **Re-measured 2026-12-24 evening at v2.6.6** (Little Forest, film strip
+      open, IN pinned) and it still reproduces, by overlap rather than by
+      transparency: at `main.scrollTop` 250 `#mob-unset-row` is y 404-532 and
+      `#mob-lines-search` is y 405-449 with an opaque background, so the field
+      is painted under the row's Loop button. `elementFromPoint` at the field
+      centre (191, 427) is `BUTTON#mob-btn-loop`, and a tap leaves
+      `activeElement` on that button; at `scrollTop` 40 the field is y 610-654,
+      clear of the row, and receives the tap. Any fix has to stop the two
+      occupying the same band, not just give the row a background.
 - [ ] **Frontend tests.** There is no frontend test framework at all — CI only
       syntax-checks the JS. A headless Playwright smoke of the clip flow,
       running in CI, would catch the class of regression that currently only
@@ -318,7 +328,11 @@ because each one is a defect class rather than a feature.
       not by a test, which is the point of adding one. Measured 2026-12-24 on
       a 390x844 phone, four more under the floor: `#detail-back` is 4x19 with
       0 padding, the six clip-duration presets are 23x34 on 4px gaps, the
-      "Clips" shortcut link is 50x27, and the sheet's "Done" is 63x38. A CI
+      "Clips" shortcut link is 50x27, and the sheet's "Done" is 63x38. A second
+      pass at v2.6.6 added `#search` (159x40), `#search-mode-btn` "Dialogue"
+      (70x32) and `#mob-input-start` / `#mob-input-end` (98x32), and found that
+      library cards are `div.card[onclick]` with no `tabindex` or `role`, so a
+      keyboard or screen reader cannot open a film at all. A CI
       geometry check should measure the effective hit box (any transparent
       hit-area extension included) at 360 and 390 and assert every interactive
       node reaches 44x44 and that `elementFromPoint` at its centre returns it.
@@ -493,7 +507,10 @@ impression; screenshots are in the session scratch, not committed.
       makes.** One tap produced `Little_Forest_SummerAutumn_2014_20486_156.8-171.8.mp4`
       with no filename or length shown first. Rename to Export clip and put
       the name and duration on the control, or add one confirm. Done when the
-      label names the outcome.
+      label names the outcome. *At v2.6.6 the length is now shown: a tapped
+      beat prints `Beat 17:21 → 18:09 · 46.8s · IN and OUT set` and the export
+      reports the file it downloaded; the label still reads "Set clip" and the
+      name is still the machine one.*
 - [ ] **A synopsis line on library cards.** Three "Little Forest" poster cards
       differ only by year and runtime, so the 2018 Korean remake and the 2014
       Japanese two-parter cannot be told apart without opening each. Fix: one
@@ -510,13 +527,61 @@ impression; screenshots are in the session scratch, not committed.
       scroll `main`. Done when the first row of the active panel is on screen
       without a scroll.
 
+**Second pass, same evening, at v2.6.6.** A different non-editor (61, retired
+welder, shaky hands), same 390x844 viewport, one task: get a clip of *Tampopo*
+out to X. Same driver; read-only except the one export the task needed, which
+landed as `/opt/hms-docker/apps/scenester/clips/Tampopo_1985_19829_1041.3-1088.1.mp4`
+(34,948,352 bytes). What it added:
+
+- [ ] **A search with no matches is a blank page with no way out.** Query
+      "zzqqxx": `.grid-meta` reads "0 films", `#empty-state` is `display:none`
+      (and its copy, "Nothing here yet. Add media to your Plex library", is the
+      wrong message for this case anyway), and `.search-wrap` holds the input
+      and the "Dialogue" button and nothing else, so there is no clear control.
+      The only escape is select-all and backspace. Add a no-matches state that
+      names the query and offers a clear button. Done when a zero-result query
+      shows one sentence and one tap clears it.
+- [ ] **A film with no sidecar subtitle silently loses the Lines tab.**
+      *Tampopo* at v2.6.6: `#tab-lines` is `display:none`, so the tab row holds
+      Beats and Film strip only and nothing on screen says why. *Little Forest*
+      (871 lines) shows all three, and embedded subtitles look identical to
+      none because `_find_subtitle_path` matches sidecar `.srt` only. Show the
+      tab disabled with "no subtitle file" beside it. Done when a film with no
+      subtitles says why Lines is unavailable.
+- [ ] **A cold film has no beats, and the app's own remedy is a 30 to 71 minute
+      build.** The Beats tab answers "No beats yet. Build the index under ... in
+      the footer", and BEAT INDEX in the Clip options sheet offers "Build beat
+      index" with no time estimate. Server-side `beats.built` events on 2.6.6
+      measure 1819.6s (BURN, 291 shots) and 4277.0s (Heaven's Story, 1284
+      shots), and only 23 of 2,121 films carry an index. Fix: put the estimate
+      on the button and queue the build from the sheet, or make the film strip
+      the documented answer for a cold film. Done when a first visit to a film
+      says how long the build takes before it starts.
+- [ ] **Exported clips live 345,692px below the grid.** At 2,121 films the
+      library grid is 345,348px tall and starts at 344, so `#clip-gallery`
+      begins at 345,692 and runs 36,693px for 136 clips. The only shortcut is
+      `#clip-shortcut-link`, 50x27. A persona who has just exported cannot find
+      the clip again without it. Fix: a pinned entry point on the phone header,
+      or a "your clips" section above the grid. Done when the last export is
+      one tap from the library. (The link's size belongs to the accessibility
+      item in P2.)
+- [ ] **The exported filename is a serial number.**
+      `Tampopo_1985_19829_1041.3-1088.1.mp4` is what lands on a phone that has
+      to post it, and it is also what the success line prints. Done when a
+      downloaded clip can be identified in a camera roll.
+
 **Not in this phase:** performance (P2.6 is measured and closed), the back
 control and the preset-chip sizes (they belong to the accessibility item in
-P2), and anything moment-first, which stays declined. Also unmeasured and left
-as open questions rather than checkboxes: the Clips re-download flow, the
-library's Dialogue search mode, the Film strip tab, and a 360px width sweep.
+P2), and anything moment-first, which stays declined. Also still unmeasured and
+left as open questions rather than checkboxes: the Clips re-download flow, the
+library's Dialogue search mode, and a 360px width sweep. The second pass did
+cover the Film strip tab (it opens a row of 92x52 frames inside the player card
+and the tab underline stays on Beats, which reads as a toggle) and a one-cut
+tray, which showed "Cut · 1 range · 3.3s" and renamed the primary button to
+"Make cut (1)".
 
-**Effort:** about two evenings including the dead-zone fix and the sizes.
+**Effort:** about two evenings for the first pass including the dead-zone fix
+and the sizes, plus about one more for the second pass.
 
 ## P3 — Distribution
 
@@ -643,7 +708,7 @@ Written to be pasted, with numbers that are measured rather than estimated:
 | P2 depth | ~3-4 evenings | Ongoing, one item per sitting |
 | P2.6 performance | ~3 evenings | After the 2026-12-22 audit, cheapest item first |
 | P2.7 code craft | ~3-4 evenings | Started 2026-12-22, one extraction per commit |
-| P2.8 phone flow audit | ~2 evenings | After P2.7; the dead-zone fix in P2 can go first |
+| P2.8 phone flow audit | ~3 evenings | After P2.7; the dead-zone fix in P2 can go first |
 | P3 distribution | ~2-3 h plus publishing | After P1 |
 | P4 semantic beats | ~1-2 evenings | Not doing: the direction it belonged to was declined |
 
