@@ -419,7 +419,7 @@ cache-busters move.
       3,763 ms (`aaa`: 2,845 ms -> 7.9 ms). RSS 823.7 MiB -> 55.5 MiB. Cold
       load 4.12 s -> 0.21 s (verify + reuse, zero re-parses; one-off build from
       no cache parsed 1,536 subtitles in ~2.5 min, quotes.sqlite 168 MB).
-      tests/test_quote_sqlite.py` (10 tests): 21 recorded queries row for row,
+      `tests/test_quote_sqlite.py` (10 tests): 21 recorded queries row for row,
       caps, per-film limit, route body, rename/drop/new film, FTS5 fallback.
       Live runs it: `SCENESTER_QUOTE_STORE=sqlite` is set in
       `~/Git/scenester/.env` on plexy-1; reverting is removing that line and
