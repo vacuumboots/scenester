@@ -331,6 +331,7 @@ Every setting is optional and documented with its default in
 | `SCENESTER_DISABLE_VAAPI` | none | Force the CPU encoder |
 | `SCENESTER_BEAT_FFMPEG_THREADS` | none | Decoder threads for a beat scan (scans already run niced at idle I/O) |
 | `SCENESTER_SESSIONS_TTL` | `15` | Seconds `/api/sessions` (Now Playing) is cached; `0` turns the cache off |
+| `SCENESTER_QUOTE_STORE` | `json` | `sqlite` keeps the subtitle-line index on disk (FTS5) instead of in memory; same answers, ~300 MB less RSS |
 
 On a dedicated host, only `PLEX_URL` and `PLEX_TOKEN` matter. On a box shared
 with Plex, the two concurrency settings decide whether opening the film strip

@@ -1,5 +1,31 @@
 # Scenester Changelog
 
+## 2026-12-24 · v2.6.12: the quote index can live on disk (F5, opt-in)
+
+`SCENESTER_QUOTE_STORE=sqlite` moves the subtitle-line index out of the process
+and into `quotes.sqlite` beside `quotes.json`, with an FTS5 phrase index over
+the text. `json` stays the default and the endpoint, response shape and rules
+are unchanged.
+
+- **Same answers, not similar ones.** FTS5 only narrows candidates; every
+  candidate is still checked with `_quote_pattern`, the word-boundary rule, so
+  the two stores return identical lists, in the same order (films in library
+  order, lines in file order, 3 per film, 1000 overall). Pinned by
+  `tests/test_quote_sqlite.py`: 21 recorded queries (case, phrases, `cat's`,
+  `don't`, `3.14`, `foo_bar`, `foo-bar`, `café`, a no-token `...`, `the`, a
+  two-letter word) compared row for row, plus the caps, the per-film limit and
+  the route body.
+- **The store is its own cache.** Same fingerprint rule as the JSON cache
+  (path, size, mtime): an unchanged subtitle is a stat, an edited one is
+  re-parsed, a dropped film's lines and FTS rows are deleted, a renamed film's
+  title is rewritten, and the next build reuses everything else. Titles and
+  years come from the library listing, never from the database.
+- **FTS5 missing falls back.** If the sqlite build has no FTS5 the mode logs
+  `quotes.sqlite_unavailable` and the JSON index answers, rather than failing
+  boot. python:3.12-slim (3.46.1) and the Mac (3.55.0) both have it.
+- `quotes.sqlite_built` logs `parsed` and `films`; `SCENESTER_QUOTE_STORE` is in
+  the README config table.
+
 ## 2026-12-24 · v2.6.11: the last three P2.8 items (synopsis, plain words, panel in view)
 
 P2.8 batch 3. Cache busters: style.css 137, app.js 124, mobile.js 100.

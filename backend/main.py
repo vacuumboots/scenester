@@ -15,6 +15,7 @@ import os
 import re
 import secrets
 import shutil
+import sqlite3
 import subprocess
 import tempfile
 import time
@@ -36,7 +37,7 @@ import captions
 import naming
 import plex
 
-APP_VERSION = "2.6.11"
+APP_VERSION = "2.6.12"
 
 
 def _env(suffix: str, default: str | None = None):
@@ -126,7 +127,8 @@ async def _lifespan(_app: FastAPI):
 
     tasks = [
         asyncio.create_task(_cache_prune_loop()),
-        asyncio.create_task(_warm_quote_index()),
+        asyncio.create_task(_warm_quote_store() if QUOTE_STORE_SQLITE
+                            else _warm_quote_index()),
     ]
     try:
         yield
@@ -2043,6 +2045,233 @@ def _search_quote_index(
     return matches
 
 
+# ── F5: the same quote index on SQLite + FTS5 (SCENESTER_QUOTE_STORE) ────
+# The JSON index lives in the process: 1.48M lines as lists of tuples is about
+# 300 MB of RSS out of 681 MB, and a cold load reads 76 MB of JSON in 4.4 s.
+# The SQLite store keeps the same rows on disk with an FTS5 phrase index over
+# the text, so the process holds a file path instead of the corpus. JSON stays
+# the default and the answer shape does not change: same matches, same order,
+# same caps. Parity is the whole contract, so FTS5 only NARROWS candidates —
+# every candidate is still checked with _quote_pattern, which is the exact rule.
+_QUOTE_DB = CACHE_ROOT / "quotes.sqlite"
+
+_QUOTE_SQL = """
+CREATE TABLE IF NOT EXISTS films (
+    media_id INTEGER PRIMARY KEY,
+    title TEXT NOT NULL,
+    year,
+    ord INTEGER NOT NULL,
+    src_path TEXT, src_size INTEGER, src_mtime INTEGER
+);
+CREATE TABLE IF NOT EXISTS lines (
+    id INTEGER PRIMARY KEY,
+    media_id INTEGER NOT NULL,
+    ord INTEGER NOT NULL,
+    start REAL NOT NULL,
+    end REAL NOT NULL,
+    text TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS lines_by_film ON lines(media_id, ord);
+CREATE VIRTUAL TABLE IF NOT EXISTS lines_fts USING fts5(
+    text, content='lines', content_rowid='id', tokenize='unicode61'
+);
+CREATE TRIGGER IF NOT EXISTS lines_ai AFTER INSERT ON lines BEGIN
+    INSERT INTO lines_fts(rowid, text) VALUES (new.id, new.text);
+END;
+CREATE TRIGGER IF NOT EXISTS lines_ad AFTER DELETE ON lines BEGIN
+    INSERT INTO lines_fts(lines_fts, rowid, text) VALUES ('delete', old.id, old.text);
+END;
+CREATE TRIGGER IF NOT EXISTS lines_au AFTER UPDATE ON lines BEGIN
+    INSERT INTO lines_fts(lines_fts, rowid, text) VALUES ('delete', old.id, old.text);
+    INSERT INTO lines_fts(rowid, text) VALUES (new.id, new.text);
+END;
+"""
+
+
+def _fts5_available() -> bool:
+    """FTS5 compiled in? SQLite in python:3.12-slim and the Mac both have it,
+    but a store that cannot be queried must fall back rather than fail boot."""
+    try:
+        with sqlite3.connect(":memory:") as conn:
+            conn.execute("CREATE VIRTUAL TABLE t USING fts5(x)")
+        return True
+    except sqlite3.Error:
+        return False
+
+
+QUOTE_STORE = (_env("QUOTE_STORE", "json") or "json").strip().lower()
+QUOTE_STORE_SQLITE = QUOTE_STORE == "sqlite" and _fts5_available()
+if QUOTE_STORE == "sqlite" and not QUOTE_STORE_SQLITE:
+    log("quotes.sqlite_unavailable", reason="no FTS5 in this sqlite", fallback="json")
+
+_quote_db_ready = False
+_quote_db_ts = 0.0
+_quote_db_sig: tuple | None = None
+_quote_db_lock = asyncio.Lock()
+
+
+def _quote_db_connect(path: Path | str | None = None) -> sqlite3.Connection:
+    """One connection per call: a search is a single read and the file is
+    local, so this costs microseconds and keeps no state in the process."""
+    conn = sqlite3.connect(str(path or _QUOTE_DB), timeout=10)
+    conn.executescript(_QUOTE_SQL)
+    return conn
+
+
+def _quote_fts_query(query: str) -> str | None:
+    """FTS5 phrase for a query, or None when FTS cannot help.
+
+    Tokens are split the way unicode61 does (runs of word characters), so
+    "don't" becomes the phrase "don t" and "3.14" becomes "3 14". A query with
+    no tokens at all ("...") returns None and the caller scans `lines` with the
+    regex alone. Either way the candidate set is a superset of the regex hits,
+    which is what keeps sqlite and json answers identical.
+    """
+    toks = re.findall(r"[^\W_]+", query or "", re.UNICODE)
+    if not toks:
+        return None
+    return '"' + " ".join(t.replace('"', '""') for t in toks) + '"'
+
+
+def _sqlite_quote_build(items: list[dict], path: Path | str | None = None):
+    """Bring quotes.sqlite in line with the library.
+
+    Per film: the same fingerprint rule as the JSON cache (path, size, mtime).
+    Matching rows are kept; changed or new subtitles are parsed and their lines
+    replaced. Titles and years are rewritten every time, so a renamed film
+    never shows its old name. Returns (sig, parsed, films) with the same
+    signature the JSON path computes.
+    """
+    conn = _quote_db_connect(path)
+    parsed = 0
+    try:
+        have = {mid: (title, year, ord_, p, sz, mt) for mid, title, year, ord_, p, sz, mt in
+                conn.execute("SELECT media_id, title, year, ord, src_path, src_size, "
+                             "src_mtime FROM films")}
+        keep: set[int] = set()
+        sig_rows = []
+        with conn:
+            for ord_i, item in enumerate(items):
+                mid = item["media_id"]
+                fp = item.get("file_path") or ""
+                sub_path = plex._find_subtitle_path(fp) if fp else None
+                source = _quote_source(sub_path) if sub_path else None
+                if source is None:
+                    continue
+                sig_rows.append((mid, fp, (source["path"], source["size"], source["mtime"])))
+                key = (source["path"], source["size"], source["mtime"])
+                prev = have.get(mid)
+                if prev and prev[3:] == key:
+                    if prev[0] != item["title"] or prev[1] != (item.get("year") or "") \
+                            or prev[2] != ord_i:
+                        conn.execute("UPDATE films SET title=?, year=?, ord=? WHERE media_id=?",
+                                     (item["title"], item.get("year") or "", ord_i, mid))
+                    keep.add(mid)
+                    continue
+                lines = captions.parse_srt(sub_path)
+                conn.execute("DELETE FROM lines WHERE media_id=?", (mid,))
+                conn.execute(
+                    "INSERT OR REPLACE INTO films(media_id, title, year, ord, src_path, "
+                    "src_size, src_mtime) VALUES (?,?,?,?,?,?,?)",
+                    (mid, item["title"], item.get("year") or "", ord_i,
+                     source["path"], source["size"], source["mtime"]))
+                if lines:
+                    conn.executemany(
+                        "INSERT INTO lines(media_id, ord, start, end, text) VALUES (?,?,?,?,?)",
+                        [(mid, j, l["start"], l["end"], l["text"]) for j, l in enumerate(lines)])
+                    parsed += 1
+                keep.add(mid)
+            drop = [mid for mid in have if mid not in keep]
+            for mid in drop:
+                conn.execute("DELETE FROM lines WHERE media_id=?", (mid,))
+                conn.execute("DELETE FROM films WHERE media_id=?", (mid,))
+        films = len(keep)
+        return tuple(sorted(sig_rows)), parsed, films
+    finally:
+        conn.close()
+
+
+def _sqlite_quote_search(query: str, path: Path | str | None = None,
+                         cap: int = _QUOTE_MAX_MATCHES,
+                         per_movie: int = _QUOTE_LINES_PER_MOVIE) -> list[dict]:
+    """Search the SQLite store with the JSON path's rules.
+
+    Order matches the JSON path exactly: films in library order (films.ord),
+    lines in file order (lines.ord), three per film, cap overall.
+    """
+    rx = _quote_pattern(query)
+    if rx is None:
+        return []
+    fts = _quote_fts_query(query)
+    if fts is None:
+        sql = ("SELECT f.media_id, f.title, f.year, l.start, l.end, l.text "
+               "FROM lines l JOIN films f ON f.media_id = l.media_id "
+               "ORDER BY f.ord, l.ord")
+        params: tuple = ()
+    else:
+        sql = ("SELECT f.media_id, f.title, f.year, l.start, l.end, l.text "
+               "FROM lines_fts JOIN lines l ON l.id = lines_fts.rowid "
+               "JOIN films f ON f.media_id = l.media_id "
+               "WHERE lines_fts MATCH ? ORDER BY f.ord, l.ord")
+        params = (fts,)
+    conn = _quote_db_connect(path)
+    try:
+        matches: list[dict] = []
+        per: dict[int, int] = {}
+        for mid, title, year, start, end, text in conn.execute(sql, params):
+            if per.get(mid, 0) >= per_movie:
+                continue
+            if not rx.search(text):
+                continue
+            matches.append({"media_id": mid, "title": title, "year": year,
+                            "start": start, "end": end, "text": text})
+            per[mid] = per.get(mid, 0) + 1
+            if len(matches) >= cap:
+                break
+        return matches
+    finally:
+        conn.close()
+
+
+async def _refresh_quote_store(force: bool = False) -> None:
+    """SQLite twin of _refresh_quote_index: same TTL, same signature rule."""
+    global _quote_db_ready, _quote_db_ts, _quote_db_sig
+    async with _quote_db_lock:
+        if (not force and _quote_db_ready
+                and time.time() - _quote_db_ts < _QUOTE_INDEX_TTL_SECONDS):
+            return
+        try:
+            items = await plex.get_library_sections()
+            sig, parsed, films = await asyncio.to_thread(_sqlite_quote_build, items)
+        except Exception:
+            return
+        if _quote_db_ready and sig == _quote_db_sig:
+            _quote_db_ts = time.time()
+            return
+        _quote_db_ready, _quote_db_ts, _quote_db_sig = True, time.time(), sig
+        log("quotes.sqlite_built", parsed=parsed, films=films)
+
+
+async def _warm_quote_store() -> None:
+    """Build or verify the SQLite store once at boot, off the event loop."""
+    try:
+        await _refresh_quote_store()
+    except Exception:
+        pass
+
+
+async def _get_quote_store() -> bool:
+    """True when the SQLite store can answer; stale is served while it
+    refreshes, exactly as the JSON index does."""
+    if _quote_db_ready and time.time() - _quote_db_ts < _QUOTE_INDEX_TTL_SECONDS:
+        return True
+    if _quote_db_ready:
+        asyncio.create_task(_refresh_quote_store())
+        return True
+    await _refresh_quote_store()
+    return _quote_db_ready
+
+
 @app.get("/api/quotes")
 async def search_quotes(q: str = ""):
     """Search subtitle lines across every movie in the library.
@@ -2055,6 +2284,12 @@ async def search_quotes(q: str = ""):
     """
     if len((q or "").strip()) < 2:
         return {"matches": [], "truncated": False, "note": "type at least 2 characters"}
+    if QUOTE_STORE_SQLITE:
+        ready = await _get_quote_store()
+        if not ready:
+            raise HTTPException(status_code=502, detail="Subtitle index unavailable")
+        matches = await asyncio.to_thread(_sqlite_quote_search, q)
+        return {"matches": matches, "truncated": len(matches) >= _QUOTE_MAX_MATCHES}
     index = await _get_quote_index()
     if index is None:
         raise HTTPException(status_code=502, detail="Subtitle index unavailable")
