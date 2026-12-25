@@ -371,13 +371,14 @@ cache-busters move.
       gzip median 115.4 ms before and 3.3 ms after, identity 64.4 ms and 3.6 ms;
       the gzip body is byte-identical (98,771 bytes, sha256 35a3b7681744937b).
       4 new tests.
-- [ ] **Polls and retries (F6).** `/api/sessions` is called 495 times in 22.9 h
-      and hits Plex each time: give it `SCENESTER_SESSIONS_TTL` (default 15 s).
-      `plex.fetch_image` has no retry and `/api/thumb` answered 502 twice on
-      Plex blips: one retry after 0.2 s. `/api/subtitle/{id}` re-reads an .srt
-      the quote index already parsed (p50 78 ms): serve from the index or a
-      cached .vtt. Done when: session calls down more than 90 %, no 502 in a
-      week, subtitle route p50 under 20 ms. ~1 h.
+- [x] **Polls and retries (F6).** Shipped v2.6.7. `/api/sessions` is cached for
+      `SCENESTER_SESSIONS_TTL` (default 15 s, 0 turns it off), `plex.fetch_image`
+      retries once 0.2 s later, and `/api/subtitle/{id}` serves a WebVTT cached
+      under the subtitle's (size, mtime) fingerprint in `/data/cache/vtt`
+      instead of re-reading the .srt on every request. 5 new tests (406 total).
+      The 90% session-call drop and the subtitle p50 are a log-read after a
+      normal day of use; the route-level check on the live container is in the
+      changelog. ~1 h as estimated.
 - [ ] **Frame single-flight and beat prewarm (F3).** Cold frame extraction is
       p90 2.05 s, p99 4.26 s (111 misses averaging 1.36 s). Two fixes, both
       backend: an in-flight map keyed on the cache filename so a strip request

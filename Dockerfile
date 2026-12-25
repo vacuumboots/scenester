@@ -56,7 +56,7 @@ COPY --from=frontend /app/static ./static
 # Running as uid 1000 means files created in those binds are owned by the host
 # user, so no privileged chown before a rebuild and no root-owned leftovers.
 RUN useradd --uid 1000 --user-group --no-create-home --shell /usr/sbin/nologin scenester \
-    && mkdir -p /tmp/clips /data/cache/frames /data/cache/thumbs \
+    && mkdir -p /tmp/clips /data/cache/frames /data/cache/thumbs /data/cache/vtt \
     && chown -R 1000:1000 /data /tmp/clips
 USER 1000:1000
 

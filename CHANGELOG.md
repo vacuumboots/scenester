@@ -1,5 +1,29 @@
 # Scenester Changelog
 
+## 2026-12-24 · v2.6.7: polls stop hitting Plex, the subtitle route stops re-reading the SRT
+
+P2.6 F6. Three small backend changes: no UI, no new dependency, same API.
+
+- **`/api/sessions` is cached for `SCENESTER_SESSIONS_TTL` (default 15 s).**
+  The Now Playing banner's poll was a Plex roundtrip on every call: 495 of them
+  in 22.9 h of uptime. `0` turns the cache off; a failed refresh still answers
+  502, and a cached answer is served only while fresh.
+- **`plex.fetch_image` retries once, 0.2 s later.** `/api/thumb` answered 502
+  twice on Plex blips, and an image fetch is idempotent, so one dropped
+  connection no longer reaches the browser. The second failure still raises.
+- **`/api/subtitle/{id}` serves a cached WebVTT keyed on the subtitle's
+  fingerprint (size, mtime).** The route re-read a multi-megabyte .srt off the
+  spinners and re-ran the timestamp regex on every request (p50 78 ms). The
+  cache lives at `/data/cache/vtt/{id}_{size}_{mtime}.vtt`, follows the same
+  rule as the quote and beat indexes (a rewritten SRT is a new key, never stale
+  text), rides the existing cache sweep, and is best-effort: an unwritable
+  cache still serves the converted text.
+- Tests: 401 to 406 (the sessions TTL and TTL 0, the VTT cache hit and the
+  re-key on an edited subtitle, the image retry and its give-up). README badge
+  corrected from 398 to 406.
+- Not changed on purpose: the route docstrings are kept verbatim, so the
+  committed OpenAPI snapshot stays byte-identical.
+
 ## 2026-12-24 · v2.6.6: a subtitle added mid-session shows up
 
 Bazarr wrote an `.en.srt` for a film already open in Scenester and nothing

@@ -21,23 +21,26 @@ def _age(path, seconds_ago=3600):
 # ── _prune_cache ───────────────────────────────────────────────────────────
 
 def test_prune_cache_expires_old_frames_and_thumbs_only(monkeypatch, tmp_path):
-    frames, thumbs, beats = (tmp_path / n for n in ("frames", "thumbs", "beats"))
-    for d in (frames, thumbs, beats):
+    frames, thumbs, beats, vtts = (tmp_path / n for n in ("frames", "thumbs", "beats", "vtt"))
+    for d in (frames, thumbs, beats, vtts):
         d.mkdir()
     old_frame, new_frame = frames / "old.jpg", frames / "new.jpg"
     old_frame.write_bytes(b"x"); new_frame.write_bytes(b"x")
     _age(old_frame)
     old_thumb = thumbs / "old.jpg"; old_thumb.write_bytes(b"x"); _age(old_thumb)
     old_beat = beats / "old.json"; old_beat.write_bytes(b"x"); _age(old_beat)
+    old_vtt = vtts / "1_10_100.vtt"; old_vtt.write_bytes(b"x"); _age(old_vtt)
     (frames / "a_directory").mkdir()                      # left alone
 
     monkeypatch.setattr(main, "FRAME_CACHE_DIR", frames)
     monkeypatch.setattr(main, "THUMB_CACHE_DIR", thumbs)
     monkeypatch.setattr(main, "BEAT_CACHE_DIR", beats)
+    monkeypatch.setattr(main, "VTT_CACHE_DIR", vtts)
 
-    assert main._prune_cache(max_age=60) == 3
+    assert main._prune_cache(max_age=60) == 4
     assert not old_frame.exists() and new_frame.exists()
     assert not old_thumb.exists() and not old_beat.exists()
+    assert not old_vtt.exists()
     assert (frames / "a_directory").exists()
 
 
@@ -46,6 +49,7 @@ def test_prune_cache_survives_a_missing_directory(monkeypatch, tmp_path):
     monkeypatch.setattr(main, "FRAME_CACHE_DIR", missing)
     monkeypatch.setattr(main, "THUMB_CACHE_DIR", missing)
     monkeypatch.setattr(main, "BEAT_CACHE_DIR", missing)
+    monkeypatch.setattr(main, "VTT_CACHE_DIR", missing)
     assert main._prune_cache(max_age=60) == 0
 
 

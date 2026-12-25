@@ -69,6 +69,36 @@ def test_fetch_image_returns_bytes_and_content_type(serve):
     assert ctype == "image/jpeg"
 
 
+def test_fetch_image_retries_once_after_a_blip(serve, monkeypatch):
+    calls = []
+
+    def handler(request):
+        calls.append(request.url.path)
+        if len(calls) == 1:
+            return httpx.Response(502, text="blip")
+        return httpx.Response(200, content=b"\xff\xd8jpeg",
+                              headers={"content-type": "image/jpeg"})
+
+    serve(handler)
+    monkeypatch.setattr(plex, "IMAGE_RETRY_DELAY", 0)
+    body, _ctype = _run(plex.fetch_image("/library/metadata/1/thumb/2"))
+    assert body == b"\xff\xd8jpeg" and len(calls) == 2
+
+
+def test_fetch_image_gives_up_after_the_second_failure(serve, monkeypatch):
+    calls = []
+
+    def handler(request):
+        calls.append(request.url.path)
+        return httpx.Response(502, text="down")
+
+    serve(handler)
+    monkeypatch.setattr(plex, "IMAGE_RETRY_DELAY", 0)
+    with pytest.raises(httpx.HTTPStatusError):
+        _run(plex.fetch_image("/library/metadata/1/thumb/2"))
+    assert len(calls) == 2
+
+
 # ── OAuth PIN flow ─────────────────────────────────────────────────────────
 
 def test_create_pin_posts_to_plex_tv_and_returns_id_and_code(serve, monkeypatch):

@@ -6,7 +6,7 @@ frame-accurate 1080p clip.
 
 [![CI](https://github.com/vacuumboots/scenester/actions/workflows/ci.yml/badge.svg)](https://github.com/vacuumboots/scenester/actions/workflows/ci.yml)
 [![Publish image](https://github.com/vacuumboots/scenester/actions/workflows/docker-publish.yml/badge.svg)](https://github.com/vacuumboots/scenester/actions/workflows/docker-publish.yml)
-[![tests](https://img.shields.io/badge/tests-398%20passing-brightgreen)](#development)
+[![tests](https://img.shields.io/badge/tests-406%20passing-brightgreen)](#development)
 [![python](https://img.shields.io/badge/python-3.12-blue)](https://www.python.org)
 [![license](https://img.shields.io/badge/license-MIT-lightgrey)](LICENSE)
 [![release](https://img.shields.io/github/v/release/vacuumboots/scenester)](https://github.com/vacuumboots/scenester/releases)
@@ -330,6 +330,7 @@ Every setting is optional and documented with its default in
 | `SCENESTER_CLIP_MAX_AGE_DAYS` | `0` | Prune finished clips (0 = keep) |
 | `SCENESTER_DISABLE_VAAPI` | none | Force the CPU encoder |
 | `SCENESTER_BEAT_FFMPEG_THREADS` | none | Decoder threads for a beat scan (scans already run niced at idle I/O) |
+| `SCENESTER_SESSIONS_TTL` | `15` | Seconds `/api/sessions` (Now Playing) is cached; `0` turns the cache off |
 
 On a dedicated host, only `PLEX_URL` and `PLEX_TOKEN` matter. On a box shared
 with Plex, the two concurrency settings decide whether opening the film strip

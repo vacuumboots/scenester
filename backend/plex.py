@@ -10,6 +10,7 @@ enters a code at https://plex.tv/link. The resulting token is persisted to
 /data/plex_token.json so it survives container restarts.
 """
 
+import asyncio
 import json
 import os
 import uuid
@@ -154,18 +155,32 @@ async def _get(path: str) -> dict:
     return resp.json()
 
 
+# One retry for an image fetch, 0.2 s apart (Plex blips twice in a week).
+IMAGE_RETRY_DELAY = 0.2
+
+
 async def fetch_image(thumb_path: str) -> tuple[bytes, str]:
     """Download a raw image (poster/fanart) from Plex by its thumb path.
 
     Takes the thumb path directly (e.g. "/library/metadata/123/thumb/456")
     so callers that already hold metadata never pay a second API roundtrip
     just to re-read the path.
+
+    One retry 0.2 s later: /api/thumb answered 502 twice on Plex blips, and an
+    image fetch is idempotent, so a single dropped connection should not reach
+    the browser.
     """
     client = get_client()
     url = urljoin(PLEX_URL, thumb_path)
-    resp = await client.get(url, headers=_headers())
-    resp.raise_for_status()
-    return resp.content, resp.headers.get("content-type", "image/jpeg")
+    for attempt in (1, 2):
+        try:
+            resp = await client.get(url, headers=_headers())
+            resp.raise_for_status()
+            return resp.content, resp.headers.get("content-type", "image/jpeg")
+        except Exception:
+            if attempt == 2:
+                raise
+            await asyncio.sleep(IMAGE_RETRY_DELAY)
 
 
 # ── OAuth: PIN flow ───────────────────────────────────────────────────────

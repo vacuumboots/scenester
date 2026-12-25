@@ -36,7 +36,7 @@ import captions
 import naming
 import plex
 
-APP_VERSION = "2.6.6"
+APP_VERSION = "2.6.7"
 
 
 def _env(suffix: str, default: str | None = None):
@@ -536,6 +536,7 @@ def _pick_cache_root(preferred: Path) -> Path:
             (candidate / "frames").mkdir(parents=True, exist_ok=True)
             (candidate / "thumbs").mkdir(parents=True, exist_ok=True)
             (candidate / "beats").mkdir(parents=True, exist_ok=True)
+            (candidate / "vtt").mkdir(parents=True, exist_ok=True)
             _CACHE_FELL_BACK = candidate != preferred
             return candidate
         except OSError:
@@ -548,6 +549,7 @@ CACHE_ROOT = _pick_cache_root(CACHE_DIR)
 FRAME_CACHE_DIR = CACHE_ROOT / "frames"
 THUMB_CACHE_DIR = CACHE_ROOT / "thumbs"
 BEAT_CACHE_DIR = CACHE_ROOT / "beats"
+VTT_CACHE_DIR = CACHE_ROOT / "vtt"
 
 # Frame extraction is the single most expensive thing the app does per unit of
 # output (fresh ffmpeg process + seek into a multi-GB file). Unbounded parallel
@@ -573,8 +575,13 @@ _CLIP_SEM = asyncio.Semaphore(CLIP_CONCURRENCY)
 # roundtrip on every frame, thumb and clip request.
 META_TTL = float(_env("META_TTL", "300"))
 LIBRARY_TTL = float(_env("LIBRARY_TTL", "60"))
+# The Now Playing banner polls /api/sessions and each call was a Plex
+# roundtrip: 495 of them in 22.9 h of uptime. Fifteen seconds is invisible to a
+# banner and well above the poll interval. 0 turns the cache off.
+SESSIONS_TTL = float(_env("SESSIONS_TTL", "15"))
 
 _meta_cache: dict[int, tuple[float, dict]] = {}
+_sessions_cache: dict = {"items": None, "ts": 0.0}
 # `raw` and `gzip` are the encoded body for the cached `items`, built once per
 # refresh: serving bytes is a copy, while encoding 532 KB of JSON and gzipping
 # it inside the request cost 46.6 ms of CPU for the gzip alone (measured).
@@ -664,7 +671,7 @@ def _prune_cache(max_age: float = CACHE_MAX_AGE) -> int:
     """
     cutoff = time.time() - max_age
     removed = 0
-    for directory in (FRAME_CACHE_DIR, THUMB_CACHE_DIR, BEAT_CACHE_DIR):
+    for directory in (FRAME_CACHE_DIR, THUMB_CACHE_DIR, BEAT_CACHE_DIR, VTT_CACHE_DIR):
         try:
             for f in directory.iterdir():
                 try:
@@ -1137,10 +1144,19 @@ async def auth_logout(response: Response):
 @app.get("/api/sessions")
 async def sessions():
     """Return currently active Plex sessions."""
+    # Cached for SESSIONS_TTL: the Now Playing banner polls this and every
+    # call used to be a Plex roundtrip (495 of them in 22.9 h of uptime).
+    now = time.time()
+    cached = _sessions_cache["items"]
+    if cached is not None and (now - _sessions_cache["ts"]) < SESSIONS_TTL:
+        return {"sessions": cached}
     try:
-        return {"sessions": await plex.get_sessions()}
+        items = await plex.get_sessions()
     except Exception as e:
         raise HTTPException(status_code=502, detail=f"Plex error: {e}")
+    _sessions_cache["items"] = items
+    _sessions_cache["ts"] = time.time()
+    return {"sessions": items}
 
 
 # ── API: Library ─────────────────────────────────────────────────────────
@@ -1583,6 +1599,32 @@ async def subtitle_lines(media_id: int):
     return {"lines": captions.parse_srt(subtitle_path)}
 
 
+def _srt_to_vtt(srt_content: str) -> str:
+    """SRT text to WebVTT text: header plus comma-to-period in timestamps."""
+    vtt = "WEBVTT\n\n"
+    vtt += re.sub(
+        r'(\d{2}:\d{2}:\d{2}),(\d{3})',
+        r'\1.\2',
+        srt_content
+    )
+    return vtt
+
+
+def _vtt_cache_path(media_id: int, subtitle_path: str) -> Path | None:
+    """Cache file for one film's WebVTT, keyed on the subtitle's fingerprint.
+
+    Same rule as the quote and beat indexes: the key carries the source's size
+    and mtime, so a rewritten SRT is a new file rather than stale text, and a
+    subtitle that has vanished returns None. The conversion used to re-read a
+    multi-megabyte .srt off the spinners on every request (p50 78 ms).
+    """
+    source = _quote_source(subtitle_path)
+    if source is None:
+        return None
+    return _cache_path(VTT_CACHE_DIR,
+                       f"{media_id}_{source['size']}_{source['mtime']}.vtt")
+
+
 @app.get("/api/subtitle/{media_id}")
 async def serve_subtitle(media_id: int):
     """Serve the subtitle file as WebVTT for browser <track> support.
@@ -1591,6 +1633,8 @@ async def serve_subtitle(media_id: int):
     from SRT (commas) to WebVTT (periods), and returns with
     Content-Type: text/vtt. Browsers render this natively via <track>.
     """
+    # The converted file is cached on disk under its source fingerprint, so only
+    # the first request pays for the read off the spinners and the regex.
     try:
         meta = await _metadata(media_id)
     except ValueError as e:
@@ -1602,19 +1646,32 @@ async def serve_subtitle(media_id: int):
     if not subtitle_path or not os.path.isfile(subtitle_path):
         raise HTTPException(status_code=404, detail="No subtitle file found")
 
+    cached = _vtt_cache_path(media_id, subtitle_path)
+    if cached is not None:
+        try:
+            if cached.is_file():
+                return Response(content=cached.read_bytes(), media_type="text/vtt")
+        except OSError:
+            pass   # a corrupt cache entry is simply rewritten below
+
     try:
         with open(subtitle_path, "r", encoding="utf-8", errors="replace") as f:
             srt_content = f.read()
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
-    # Convert SRT to WebVTT: add header, replace comma with period in timestamps
-    vtt = "WEBVTT\n\n"
-    vtt += re.sub(
-        r'(\d{2}:\d{2}:\d{2}),(\d{3})',
-        r'\1.\2',
-        srt_content
-    )
+    vtt = _srt_to_vtt(srt_content)
+
+    if cached is not None:
+        tmp = cached.with_suffix(".part")
+        try:
+            tmp.write_text(vtt, encoding="utf-8")
+            os.replace(tmp, cached)
+        except OSError:
+            try:
+                tmp.unlink()
+            except OSError:
+                pass   # cache is best-effort; the response below is what matters
 
     return Response(content=vtt, media_type="text/vtt")
 

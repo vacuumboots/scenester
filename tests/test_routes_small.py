@@ -64,6 +64,7 @@ def test_sessions_wraps_plex_and_reports_a_plex_failure(client, monkeypatch):
         return [{"media_id": 1, "title": "Film"}]
 
     monkeypatch.setattr(main.plex, "get_sessions", ok)
+    monkeypatch.setattr(main, "_sessions_cache", {"items": None, "ts": 0.0})
     assert client.get("/api/sessions").json() == {
         "sessions": [{"media_id": 1, "title": "Film"}]}
 
@@ -71,8 +72,42 @@ def test_sessions_wraps_plex_and_reports_a_plex_failure(client, monkeypatch):
         raise RuntimeError("plex down")
 
     monkeypatch.setattr(main.plex, "get_sessions", boom)
+    monkeypatch.setattr(main, "_sessions_cache", {"items": None, "ts": 0.0})
     r = client.get("/api/sessions")
     assert r.status_code == 502 and "plex down" in r.json()["detail"]
+
+
+def test_sessions_are_cached_within_the_ttl(client, monkeypatch):
+    calls = []
+
+    async def fake():
+        calls.append(1)
+        return [{"media_id": len(calls)}]
+
+    monkeypatch.setattr(main.plex, "get_sessions", fake)
+    monkeypatch.setattr(main, "_sessions_cache", {"items": None, "ts": 0.0})
+    monkeypatch.setattr(main, "SESSIONS_TTL", 15.0)
+    assert client.get("/api/sessions").json()["sessions"] == [{"media_id": 1}]
+    assert client.get("/api/sessions").json()["sessions"] == [{"media_id": 1}]
+    assert len(calls) == 1
+    main._sessions_cache["ts"] -= 16          # aged past the TTL
+    assert client.get("/api/sessions").json()["sessions"] == [{"media_id": 2}]
+    assert len(calls) == 2
+
+
+def test_sessions_cache_is_off_at_ttl_zero(client, monkeypatch):
+    calls = []
+
+    async def fake():
+        calls.append(1)
+        return [{"media_id": 1}]
+
+    monkeypatch.setattr(main.plex, "get_sessions", fake)
+    monkeypatch.setattr(main, "_sessions_cache", {"items": None, "ts": 0.0})
+    monkeypatch.setattr(main, "SESSIONS_TTL", 0.0)
+    client.get("/api/sessions")
+    client.get("/api/sessions")
+    assert len(calls) == 2
 
 
 def test_library_item_maps_unknown_to_404_and_plex_failure_to_502(client, monkeypatch):
@@ -405,6 +440,36 @@ def test_serve_subtitle_converts_srt_to_vtt(client, monkeypatch, tmp_path):
 def test_serve_subtitle_404s_without_a_file(client, monkeypatch):
     _meta(monkeypatch, subtitle_path="")
     assert client.get("/api/subtitle/1").status_code == 404
+
+
+def test_serve_subtitle_caches_the_vtt_under_the_source_fingerprint(client, monkeypatch, tmp_path):
+    vtt_dir = tmp_path / "vtt"
+    vtt_dir.mkdir()
+    srt = tmp_path / "Film.en.srt"
+    srt.write_text(SRT, encoding="utf-8")
+    _meta(monkeypatch, subtitle_path=str(srt))
+    monkeypatch.setattr(main, "VTT_CACHE_DIR", vtt_dir)
+    conversions = []
+    real = main._srt_to_vtt
+
+    def spy(text):
+        conversions.append(1)
+        return real(text)
+
+    monkeypatch.setattr(main, "_srt_to_vtt", spy)
+    first = client.get("/api/subtitle/1")
+    second = client.get("/api/subtitle/1")
+    assert first.status_code == 200 and second.text == first.text
+    assert len(conversions) == 1                       # second hit the cache
+    [cached] = list(vtt_dir.iterdir())
+    assert cached.suffix == ".vtt" and str(srt.stat().st_size) in cached.name
+
+    # A rewritten subtitle is a new key, never stale text.
+    srt.write_text(SRT.replace("Hello there.", "Goodbye now."), encoding="utf-8")
+    os.utime(srt, (0, srt.stat().st_mtime + 10))
+    third = client.get("/api/subtitle/1")
+    assert "Goodbye now." in third.text and "Hello there" not in third.text
+    assert len(conversions) == 2 and len(list(vtt_dir.iterdir())) == 2
 
 
 # ── the library route's cold/stale branches ───────────────────────────────
