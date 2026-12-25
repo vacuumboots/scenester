@@ -37,7 +37,7 @@ import captions
 import naming
 import plex
 
-APP_VERSION = "2.6.13"
+APP_VERSION = "2.6.14"
 
 
 def _env(suffix: str, default: str | None = None):

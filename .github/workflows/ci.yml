@@ -23,7 +23,7 @@ jobs:
         run: python -m pytest -q
 
   frontend:
-    name: Frontend syntax check
+    name: Frontend checks
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -34,6 +34,17 @@ jobs:
         run: |
           node --check frontend/static/app.js
           node --check frontend/static/mobile.js
+      # Playwright: the touch floor and hit test at 390 and 360, plus the
+      # keyboard-openable card. A dev-only dependency in tests/frontend; the app
+      # itself still has no build step and no runtime dependency.
+      - name: Install frontend test dependencies
+        working-directory: tests/frontend
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Frontend geometry tests
+        working-directory: tests/frontend
+        run: npx playwright test
 
   image:
     name: Dockerfile builds

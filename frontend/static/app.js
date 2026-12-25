@@ -756,7 +756,9 @@ function renderCard(item) {
     : "";
 
   return (
-    '<div class="card" onclick="selectItem(' + mid + ')" data-id="' + mid + '">' +
+    // role=button + tabindex: a card was a div with an onclick, so a keyboard or
+    // a screen reader could not open a film at all (measured 2026-12-24).
+    '<div class="card" role="button" tabindex="0" onclick="selectItem(' + mid + ')" data-id="' + mid + '">' +
       '<div class="card-poster">' + thumbHtml + '</div>' +
       '<div class="card-name">' + escHtml(title) + '</div>' +
       (tail ? '<div class="card-tail">' + escHtml(tail) + '</div>' : '') +
@@ -3765,6 +3767,16 @@ function init() {
     // entries deliberately does NOT re-render anything, because that is what a
     // refresh looks like.
     try { history.pushState({ view: "home" }, ""); } catch (err) {}
+  });
+
+  // Cards are role=button tabindex=0; Enter and Space open the film, the way
+  // a real button does. Delegated on the grid so 2,121 cards cost one listener.
+  if (dom.libraryGrid) dom.libraryGrid.addEventListener("keydown", function(ev) {
+    if (ev.key !== "Enter" && ev.key !== " ") return;
+    var card = ev.target && ev.target.closest ? ev.target.closest(".card") : null;
+    if (!card) return;
+    ev.preventDefault();
+    selectItem(Number(card.dataset.id));
   });
 
   // Detect mobile at init

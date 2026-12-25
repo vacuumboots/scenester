@@ -1,5 +1,44 @@
 # Scenester Changelog
 
+## 2026-12-24 · v2.6.14: the touch floor is enforced, and CI measures it
+
+Accessibility pass, first half (the measured defects and the geometry check),
+plus the first Playwright suite in CI. Cache busters: style.css 138, app.js 126.
+
+- **44x44 floor declared once.** `button, a[href], input, select, textarea,
+  [role=button], [role=tab]` all carry `min-height: 44px; min-width: 44px` now.
+  What was under it: `#search` 159x40, `#search-mode-btn` 70x32, `#detail-back`
+  4x19, `#mob-input-start`/`#mob-input-end` 98x32 and the sheet Done 63x38.
+  `.detail-back` also became an inline-flex centring box so the chevron sits in
+  the middle of the 44px target instead of the corner.
+- **Focus rings.** `:focus-visible` draws a 2px accent outline at 2px offset on
+  every control; the search field keeps drawing its ring on the wrapper
+  (focus-within), so it does not double up.
+- **Cards open from the keyboard.** Library cards were `div.card[onclick]` with
+  no role and no tabindex, so a keyboard or screen reader could not open a film.
+  They are `role="button" tabindex="0"` now, and one delegated keydown on the
+  grid handles Enter and Space (2,121 cards, one listener).
+- **tests/frontend: Playwright, chromium, no app dependency.** `npm test` in
+  `tests/frontend` serves `frontend/` with `python3 -m http.server` and answers
+  every `/api/` call from recorded fixtures (copies of live responses captured
+  2026-12-24), so CI needs no Plex, no ffmpeg and no token. The app itself
+  still has no build step; `@playwright/test` is dev-only.
+  - Config has two projects, 390x844 and 360x800, `serviceWorkers: "block"`
+    (sw.js owns every fetch and a live worker bypasses `page.route`) and one
+    worker (ten pages at once against one http.server timed out the first
+    grid render).
+  - The measure function is the roadmap's bar: every interactive node whose
+    centre is on screen must be at least 44x44 and win `elementFromPoint` at
+    that centre. Rows scrolled under a fixed or sticky bar are skipped, because
+    a withdrawn item on 2026-12-24 established that a control under a sticky
+    surface is covered by layout, not broken. Five tests (home geometry, card
+    keyboard, editor geometry on both tabs, footer fits and label reads "Export
+    clip", focus ring visible), 10 runs across the two viewports.
+  - Wired into `.github/workflows/ci.yml` as the Frontend checks job: `npm ci`,
+    `npx playwright install --with-deps chromium`, `npx playwright test`.
+- Not yet: the Playwright smoke of the clip flow itself (export a 15 s clip out
+  of a fixture film) stays open in the Frontend tests box.
+
 ## 2026-12-24 · v2.6.13: beat scans decode on the iGPU (F2)
 
 `beats.cuts_cmd` and `beats.sample_cmd` now put `-hwaccel vaapi

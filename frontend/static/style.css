@@ -3746,3 +3746,35 @@ main {
 .player-card .editor-tab {
   min-height: 46px;
 }
+
+/* ── Touch floor and focus rings (P2 accessibility pass, v2.6.14) ────────
+   tests/frontend/geometry.spec.js measures this at 360 and 390: every
+   interactive node reaches 44x44 and elementFromPoint at its centre returns
+   it. A floor declared once is better than forty per-component heights: a
+   control added later inherits it. What was under it on 2026-12-24: #search
+   159x40, #search-mode-btn 70x32, #detail-back 4x19, #mob-input-start/end
+   98x32 and the sheet's Done 63x38. */
+button, a[href], input:not([type="hidden"]), select, textarea,
+[role="button"], [role="tab"] {
+  min-height: 44px;
+  min-width: 44px;
+}
+
+button:focus-visible, a[href]:focus-visible, input:focus-visible,
+select:focus-visible, textarea:focus-visible,
+[role="button"]:focus-visible, [role="tab"]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* The search field draws its ring on the wrapper (focus-within above), so the
+   input itself needs no second outline. */
+.search-wrap input:focus-visible {
+  outline: none;
+}
+
+.detail-back {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}

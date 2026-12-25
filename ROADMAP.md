@@ -317,25 +317,25 @@ because each one is a defect class rather than a feature.
       panel to its top, like every other row in the panel). If that is worth
       changing it is a UX improvement, not a defect: make the search row sticky
       under the block, or scroll it into view when Lines is chosen.
-- [ ] **Frontend tests.** There is no frontend test framework at all — CI only
-      syntax-checks the JS. A headless Playwright smoke of the clip flow,
-      running in CI, would catch the class of regression that currently only
-      real-device testing catches.
-- [ ] **Accessibility pass.** Keyboard traversal of the mark/fine-tune flow,
-      `aria-label` on every icon control, a 44px touch floor enforced in CSS
-      rather than by convention, visible focus rings. The delete control was
-      once a 22x20px unlabelled x next to Download; that was found by review,
-      not by a test, which is the point of adding one. Measured 2026-12-24 on
-      a 390x844 phone, four more under the floor: `#detail-back` is 4x19 with
-      0 padding, the six clip-duration presets are 23x34 on 4px gaps, the
-      "Clips" shortcut link is 50x27, and the sheet's "Done" is 63x38. A second
-      pass at v2.6.6 added `#search` (159x40), `#search-mode-btn` "Dialogue"
-      (70x32) and `#mob-input-start` / `#mob-input-end` (98x32), and found that
-      library cards are `div.card[onclick]` with no `tabindex` or `role`, so a
-      keyboard or screen reader cannot open a film at all. A CI
-      geometry check should measure the effective hit box (any transparent
-      hit-area extension included) at 360 and 390 and assert every interactive
-      node reaches 44x44 and that `elementFromPoint` at its centre returns it.
+- [ ] **Frontend tests (started v2.6.14).** There is now a Playwright suite in
+      `tests/frontend` (dev-only dependency, recorded API fixtures, no Plex or
+      ffmpeg needed) and CI runs it after the syntax check, with two viewport
+      projects, 390x844 and 360x800. Shipped: the geometry and hit-test checks
+      and the keyboard-openable card. **Still open: a smoke of the clip flow** —
+      mark a start and end out of a fixture film, export, and read the label and
+      the status back — which is what this box was written for.
+- [x] **Accessibility pass, first half (v2.6.14; the keyboard map stays open).**
+      A 44x44 floor declared once for every control (`button, a, input, select,
+      textarea, [role=button], [role=tab]`), `:focus-visible` rings, and library
+      cards made `role="button" tabindex="0"` with Enter/Space handled by one
+      delegated keydown. Fixed the measured defects: `#search` 159x40,
+      `#search-mode-btn` 70x32, `#detail-back` 4x19, `#mob-input-start/end`
+      98x32, sheet Done 63x38 (the presets and the Clips link were fixed in
+      v2.6.9/v2.6.10). The CI geometry check asked for here now exists:
+      `tests/frontend/specs/geometry.spec.js`, Playwright at 390x844 and
+      360x800, 44x44 plus `elementFromPoint` at the centre, rows under a sticky
+      bar skipped per the withdrawn item. Still open: keyboard traversal of the
+      mark/fine-tune flow and a documented keyboard map.
 
 ## P2.6 · Performance (audit 2026-12-22; F1 shipped v2.6.3, F4 v2.6.4)
 

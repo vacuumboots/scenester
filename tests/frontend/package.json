@@ -1,0 +1,11 @@
+{
+  "name": "scenester-frontend-tests",
+  "private": true,
+  "description": "Playwright checks for the Scenester frontend: the touch floor, the focus rings, and the clip flow.",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.56.0"
+  }
+}
