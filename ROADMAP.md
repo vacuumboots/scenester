@@ -398,19 +398,18 @@ cache-busters move.
       `coalesced` +3; a 1.6-minute film's build (3 beats) logged
       `frames.prewarmed warmed 3 cached 0` and the covers then answered in
       7.8 / 6.0 / 11.7 ms.
-- [ ] **Beat scan throughput, measured (F2).** 3.3x realtime today (196 s for a
-      10.7 min film); a 135 min film projects to ~30 min. One experiment at a
-      time, each compared against the saved index for the same film: hardware
-      decode for passes 1 and 2 (`-hwaccel vaapi`, decode only); a `scale`
-      before `select='gt(scene,0.30)'` **only if** the ground truth still holds
-      (17 beats, median 34.5 s on the reviewed episode; 11 beats, median 44.5 s
-      on the slow film), because 0.30 is calibrated at full resolution;
-      merging passes 1 and 2 only if peak RSS stays under 1.5 GB (the
-      single-pass build died at 2.7 GB inside the 3 GB cap); `SAMPLE_FPS` 3 to
-      2. A faster scan that returns different beats is a regression. Commit the
-      bench script beside `scripts/bench_encode.sh`. Done when: one experiment
-      gives at least 1.5x realtime on the same film with identical beats, or
-      each is reverted with its numbers written into the audit. ~1 evening.
+- [x] **Beat scan throughput, measured (F2, v2.6.13).** One experiment cleared
+      the bar: VAAPI decode (decode only) on the two video passes, 1.58x
+      faster with identical signals, on a 641 s clip of Lady Battle Cop
+      (media 12566): base 63.5 s / 10.1x realtime, hwdec 40.1 s / 16.0x, same
+      56 shots and grids, same pauses and fades, same 11 beats.
+      `scripts/bench_scan.py` commits the harness. Rejected with numbers:
+      `scale=640` before `select` was identical but 0.92x (slower), and
+      SAMPLE_FPS 3 -> 2 changed the shots (10 beats, not 11) for 0.97x. The
+      merge of the two video passes was not attempted: it repeats the
+      single-pass build that died at 2.7 GB inside the 3 GB cap, and the bar
+      was already met. `SCENESTER_DISABLE_VAAPI=1` or a missing render node
+      leaves the commands exactly as they were.
 - [x] **Quote store on SQLite + FTS5, behind a flag (F5, v2.6.12).**
       `SCENESTER_QUOTE_STORE=sqlite|json` (json default), endpoint and shape
       unchanged. FTS5 narrows candidates and `_quote_pattern` still decides

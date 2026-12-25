@@ -1,5 +1,30 @@
 # Scenester Changelog
 
+## 2026-12-24 · v2.6.13: beat scans decode on the iGPU (F2)
+
+`beats.cuts_cmd` and `beats.sample_cmd` now put `-hwaccel vaapi
+-hwaccel_device /dev/dri/renderD128` before `-i` when the render node exists
+and `SCENESTER_DISABLE_VAAPI` is not `1`. Decode only: frames come back to
+system memory for the filters, so the 0.30 scene threshold and the 8x8 grids
+are computed exactly as before.
+
+Measured with `scripts/bench_scan.py` on a 641 s clip cut from *Lady Battle
+Cop* (media 12566) on plexy-1, one variant at a time, each a full `beats.scan`:
+
+| variant | seconds | realtime | vs base | signals |
+|---|---|---|---|---|
+| base | 63.5 | 10.1x | | 56 shots, 11 beats |
+| hwdec | 40.1 | 16.0x | 1.58x | identical (shots, grids, pauses, fades, beats) |
+| scaled (scale=640 before select) | 69.5 | 9.2x | 0.92x | identical, but slower: rejected |
+| fps2 (SAMPLE_FPS 3 -> 2) | 66.1 | 9.7x | 0.97x | different: 10 beats, not adopted |
+
+The audit's bar was one experiment at at least 1.5x realtime with identical
+beats; hwdec cleared it, the other two were reverted with their numbers
+recorded here and in the ROADMAP. The third experiment (merging the cut and
+sample passes into one ffmpeg) was not attempted: the single-pass build it
+would repeat died at 2.7 GB inside the 3 GB cap, and hwdec already meets the
+bar. `scripts/bench_scan.py` is committed beside `scripts/bench_encode.sh`.
+
 ## 2026-12-24 · v2.6.12: the quote index can live on disk (F5, opt-in)
 
 `SCENESTER_QUOTE_STORE=sqlite` moves the subtitle-line index out of the process

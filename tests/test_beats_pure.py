@@ -300,3 +300,40 @@ def test_a_beat_at_exactly_max_beat_is_closed():
     shots = [_shot(0), _shot(150.0)]
     out = beats.merge_beats(shots, [], [], threshold=0.99)
     assert out[0]["why"] == "max"
+
+
+# ── VAAPI decode (F2) ──────────────────────────────────────────────────────
+
+def test_hwdec_args_ride_before_input_on_both_video_passes(monkeypatch):
+    monkeypatch.delenv("SCENESTER_DISABLE_VAAPI", raising=False)
+    monkeypatch.delenv("CLIPARR_DISABLE_VAAPI", raising=False)
+    monkeypatch.setattr(beats.os.path, "exists", lambda p: p == beats.VAAPI_DEVICE)
+    for build in (beats.cuts_cmd, beats.sample_cmd):
+        cmd = build("/media/Film.mkv")
+        i = cmd.index("-i")
+        assert cmd[i - 4:i] == ["-hwaccel", "vaapi", "-hwaccel_device", beats.VAAPI_DEVICE]
+        # Still one -i, and the thread cap lands right before it.
+        assert cmd.count("-i") == 1
+        limited = beats.with_limits(cmd, threads=2)
+        assert limited[limited.index("-threads") + 2:limited.index("-threads") + 4] == ["-i", "/media/Film.mkv"]
+
+
+def test_no_hwdec_without_a_device_or_when_disabled(monkeypatch):
+    monkeypatch.delenv("SCENESTER_DISABLE_VAAPI", raising=False)
+    monkeypatch.setattr(beats.os.path, "exists", lambda p: False)
+    assert "-hwaccel" not in beats.cuts_cmd("/media/Film.mkv")
+    assert "-hwaccel" not in beats.sample_cmd("/media/Film.mkv")
+
+    monkeypatch.setattr(beats.os.path, "exists", lambda p: True)
+    monkeypatch.setenv("SCENESTER_DISABLE_VAAPI", "1")
+    assert "-hwaccel" not in beats.cuts_cmd("/media/Film.mkv")
+
+    monkeypatch.delenv("SCENESTER_DISABLE_VAAPI")
+    monkeypatch.setenv("CLIPARR_DISABLE_VAAPI", "1")     # pre-rename name still honoured
+    assert "-hwaccel" not in beats.sample_cmd("/media/Film.mkv")
+
+
+def test_the_audio_pass_does_not_ask_for_hwaccel(monkeypatch):
+    monkeypatch.delenv("SCENESTER_DISABLE_VAAPI", raising=False)
+    monkeypatch.setattr(beats.os.path, "exists", lambda p: True)
+    assert "-hwaccel" not in beats.audio_cmd("/media/Film.mkv")

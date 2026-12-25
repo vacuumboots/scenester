@@ -123,6 +123,28 @@ def with_limits(cmd: list[str], threads: int | None = None) -> list[str]:
     return out
 
 
+# VAAPI decode for the two video passes, when there is a render node. F2 bench
+# (scripts/bench_scan.py, a 641 s clip of Lady Battle Cop on plexy-1): base
+# 63.5 s = 10.1x realtime, hwdec 40.1 s = 16.0x realtime, 1.58x faster, with
+# byte-identical signals (56 shots and their grids, pauses, fades, the same 11
+# merged beats). Decode only: the frames come back to system memory for the
+# filters, so the 0.30 scene threshold and the 8x8 grids are computed exactly
+# as before. The other two F2 experiments lost: scale=640 before select was
+# identical but 0.92x (slower), and SAMPLE_FPS 2 changed the shots (10 beats
+# instead of 11) for 0.97x.
+VAAPI_DEVICE = "/dev/dri/renderD128"
+
+
+def _hwdec_prefix() -> list[str]:
+    """The VAAPI decode args to put before -i, or nothing when unavailable."""
+    if os.environ.get("SCENESTER_DISABLE_VAAPI") == "1" \
+            or os.environ.get("CLIPARR_DISABLE_VAAPI") == "1":
+        return []
+    if not os.path.exists(VAAPI_DEVICE):
+        return []
+    return ["-hwaccel", "vaapi", "-hwaccel_device", VAAPI_DEVICE]
+
+
 def cuts_cmd(path: str) -> list[str]:
     """Scene score above threshold, timestamped per cut, in the log.
 
@@ -132,13 +154,13 @@ def cuts_cmd(path: str) -> list[str]:
     """
     chain = (f"blackdetect=d={FADE_MIN:g}:pix_th=0.12,"
              f"select='gt(scene,{SCENE_THRESHOLD:.2f})',metadata=print")
-    return ["ffmpeg", "-nostdin", "-v", "info", "-i", path,
+    return ["ffmpeg", "-nostdin", "-v", "info", *_hwdec_prefix(), "-i", path,
             "-vf", chain, "-an", *_PROGRESS, "-f", "null", "-"]
 
 
 def sample_cmd(path: str) -> list[str]:
     """Small RGB frames on stdout: the descriptors, one grid per sampled frame."""
-    return ["ffmpeg", "-nostdin", "-v", "info", "-i", path,
+    return ["ffmpeg", "-nostdin", "-v", "info", *_hwdec_prefix(), "-i", path,
             "-vf", f"fps={SAMPLE_FPS:g},scale={SAMPLE_W}:{SAMPLE_H},format=rgb24",
             "-an", *_PROGRESS, "-f", "rawvideo", "-pix_fmt", "rgb24", "-"]
 
