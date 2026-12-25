@@ -9,16 +9,18 @@ live verification in the release notes, not pretended about here.
 """
 
 import captions
-import main
+import clips
+import config
+import housekeeping
 
 # ── geometry ───────────────────────────────────────────────────────────────
 
 def test_horizontal_scales_to_1920_and_keeps_aspect():
-    assert main._scale_filter(False) == "scale=1920:-2"
+    assert clips.scale_filter(False) == "scale=1920:-2"
 
 
 def test_vertical_crops_the_centre_then_fills_9x16():
-    assert main._scale_filter(True) == "crop=ih*9/16:ih:(iw-ow)/2:0,scale=1080:1920"
+    assert clips.scale_filter(True) == "crop=ih*9/16:ih:(iw-ow)/2:0,scale=1080:1920"
 
 
 # ── caption style ──────────────────────────────────────────────────────────
@@ -128,7 +130,7 @@ def test_an_empty_subtitle_file_means_no_caption_filter():
 # ── metadata ───────────────────────────────────────────────────────────────
 
 def test_a_movie_gets_a_title_a_date_and_the_tool_credit():
-    args = main._meta_args({"title": "Little Forest", "year": 2014})
+    args = clips.meta_args({"title": "Little Forest", "year": 2014})
     assert "-metadata" in args
     assert "title=Little Forest" in args
     assert "date=2014" in args
@@ -136,7 +138,7 @@ def test_a_movie_gets_a_title_a_date_and_the_tool_credit():
 
 
 def test_an_episode_carries_its_show_and_numbers():
-    args = main._meta_args({"type": "episode", "title": "Pilot",
+    args = clips.meta_args({"type": "episode", "title": "Pilot",
                             "show_title": "The Show", "season": 2,
                             "episode": 7, "year": 2019})
     assert "title=The Show - Pilot" in args
@@ -147,27 +149,27 @@ def test_an_episode_carries_its_show_and_numbers():
 
 
 def test_no_metadata_still_credits_the_tool():
-    assert main._meta_args(None) == []
+    assert clips.meta_args(None) == []
 
 
 # ── gif pipeline ───────────────────────────────────────────────────────────
 
 def test_a_gif_is_480_wide_and_palettised():
-    vf = main._gif_vf(["scale=1920:-2"], False)
+    vf = clips.gif_vf(["scale=1920:-2"], False)
     assert vf.startswith("scale=480:-2")
     assert "fps=15" in vf
     assert "palettegen" in vf and "paletteuse" in vf
 
 
 def test_a_vertical_gif_keeps_the_crop_and_still_palettises():
-    vf = main._gif_vf([main._scale_filter(True)], True)
+    vf = clips.gif_vf([clips.scale_filter(True)], True)
     assert "crop=ih*9/16" in vf
     assert "scale=480:-2" in vf
     assert "scale=1080:1920" not in vf, "the GIF scale replaces the 1080 one"
 
 
 def test_a_captioned_gif_keeps_its_subtitle_filter():
-    vf = main._gif_vf(["scale=1920:-2", "subtitles=/tmp/x.srt:force_style='x'"],
+    vf = clips.gif_vf(["scale=1920:-2", "subtitles=/tmp/x.srt:force_style='x'"],
                       False)
     assert "subtitles=" in vf
 
@@ -179,19 +181,19 @@ def test_an_abandoned_caption_srt_is_swept(tmp_path, monkeypatch):
     import os
     import time as _time
 
-    monkeypatch.setattr(main, "CLIPS_DIR", tmp_path)
+    monkeypatch.setattr(config, "CLIPS_DIR", tmp_path)
     stale = tmp_path / ".caption_Film_2014_19774_600.0-840.0-cap3.mp4.srt"
     stale.write_text("1\n00:00:01,000 --> 00:00:02,000\nX\n")
     old = _time.time() - 7200
     os.utime(stale, (old, old))
 
-    assert main._prune_partials(3600) >= 1
+    assert housekeeping.prune_partials(3600) >= 1
     assert not stale.exists()
 
 
 def test_a_caption_file_in_use_is_left_alone(tmp_path, monkeypatch):
-    monkeypatch.setattr(main, "CLIPS_DIR", tmp_path)
+    monkeypatch.setattr(config, "CLIPS_DIR", tmp_path)
     live = tmp_path / ".caption_now.mp4.srt"
     live.write_text("1\n")
-    assert main._prune_partials(3600) == 0
+    assert housekeeping.prune_partials(3600) == 0
     assert live.exists()

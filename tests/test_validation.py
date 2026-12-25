@@ -12,9 +12,13 @@ clip cache.
 """
 
 
+import clips
+import config
 import main
 import naming
 import pytest
+import state
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 # ── env precedence ─────────────────────────────────────────────────────────
@@ -22,33 +26,33 @@ from fastapi.testclient import TestClient
 def test_scenester_name_wins_over_the_legacy_cliparr_name(monkeypatch):
     monkeypatch.setenv("SCENESTER_FOO", "new")
     monkeypatch.setenv("CLIPARR_FOO", "old")
-    assert main._env("FOO") == "new"
+    assert config.env("FOO") == "new"
 
 
 def test_the_legacy_name_is_still_read_when_the_new_one_is_absent(monkeypatch):
     monkeypatch.delenv("SCENESTER_FOO", raising=False)
     monkeypatch.setenv("CLIPARR_FOO", "old")
-    assert main._env("FOO") == "old", "a container from before the rename must work"
+    assert config.env("FOO") == "old", "a container from before the rename must work"
 
 
 def test_neither_name_returns_the_default(monkeypatch):
     monkeypatch.delenv("SCENESTER_FOO", raising=False)
     monkeypatch.delenv("CLIPARR_FOO", raising=False)
-    assert main._env("FOO", "fallback") == "fallback"
-    assert main._env("FOO") is None
+    assert config.env("FOO", "fallback") == "fallback"
+    assert config.env("FOO") is None
 
 
 def test_an_empty_new_value_still_wins(monkeypatch):
     """Pinned deliberately: `is not None` is the rule, so "" is a value."""
     monkeypatch.setenv("SCENESTER_FOO", "")
     monkeypatch.setenv("CLIPARR_FOO", "old")
-    assert main._env("FOO") == ""
+    assert config.env("FOO") == ""
 
 
 def test_the_suffix_is_used_verbatim(monkeypatch):
     monkeypatch.setenv("SCENESTER_CLIP_QUEUE_MAX", "3")
-    assert main._env("CLIP_QUEUE_MAX") == "3"
-    assert main._env("clip_queue_max") is None, "names are case-sensitive"
+    assert config.env("CLIP_QUEUE_MAX") == "3"
+    assert config.env("clip_queue_max") is None, "names are case-sensitive"
 
 
 # ── range validation, as a table ───────────────────────────────────────────
@@ -56,34 +60,34 @@ def test_the_suffix_is_used_verbatim(monkeypatch):
 @pytest.mark.parametrize("start,end,ok", [
     (0.0, 10.0, True),
     (5.0, 15.5, True),
-    (0.0, main.MIN_CLIP_SECONDS, True),          # exactly the floor
+    (0.0, clips.MIN_CLIP_SECONDS, True),          # exactly the floor
     (10.0, 10.0, False),                          # zero length
     (10.0, 9.999, False),                         # inverted
     (-5.0, 5.0, True),                            # negative start is clamped
-    (0.0, main.MIN_CLIP_SECONDS - 0.001, False),  # just under the floor
+    (0.0, clips.MIN_CLIP_SECONDS - 0.001, False),  # just under the floor
     (0.0, 1e6, True),                             # the endpoint clamps to EOF
 ])
 def test_check_clip_range_table(start, end, ok):
     if ok:
-        assert main._check_clip_range(start, end) == pytest.approx(end - start)
+        assert clips.check_clip_range(start, end) == pytest.approx(end - start)
     else:
-        with pytest.raises(main.HTTPException) as err:
-            main._check_clip_range(start, end)
+        with pytest.raises(HTTPException) as err:
+            clips.check_clip_range(start, end)
         assert err.value.status_code == 400
 
 
 def test_a_sweep_of_short_ranges_never_gets_through():
     """A 0.04s range used to be accepted and produced an unplayable clip."""
     for i in range(1, 50):
-        with pytest.raises(main.HTTPException):
-            main._check_clip_range(0.0, i / 1000.0)
+        with pytest.raises(HTTPException):
+            clips.check_clip_range(0.0, i / 1000.0)
 
 
 def test_a_sweep_of_valid_ranges_all_get_through():
     for i in range(1, 50):
         start = i * 3.7
-        duration = main.MIN_CLIP_SECONDS + i * 0.5
-        assert main._check_clip_range(start, start + duration) == \
+        duration = clips.MIN_CLIP_SECONDS + i * 0.5
+        assert clips.check_clip_range(start, start + duration) == \
             pytest.approx(duration)
 
 
@@ -103,17 +107,17 @@ def clip_env(tmp_path, monkeypatch):
     async def no_encode(*args, **kwargs):
         return None
 
-    monkeypatch.setattr(main, "_metadata", fake_metadata)
-    monkeypatch.setattr(main, "_run_ffmpeg_clip", no_encode)
-    monkeypatch.setattr(main, "_run_ffmpeg_multi", no_encode)
-    monkeypatch.setattr(main, "_SHUTTING_DOWN", False)
-    monkeypatch.setattr(main, "CLIP_QUEUE_MAX", 100)
+    monkeypatch.setattr(state, "metadata", fake_metadata)
+    monkeypatch.setattr(clips, "run_ffmpeg_clip", no_encode)
+    monkeypatch.setattr(clips, "run_ffmpeg_multi", no_encode)
+    monkeypatch.setattr(clips, "SHUTTING_DOWN", False)
+    monkeypatch.setattr(config, "CLIP_QUEUE_MAX", 100)
     yield media
-    for name in list(main.clip_jobs):
-        main.clip_jobs.pop(name, None)
-    main._CLIP_QUEUE.clear()
-    main._REQUESTED_CLIPS.clear()
-    main._clip_tasks.clear()
+    for name in list(clips.clip_jobs):
+        clips.clip_jobs.pop(name, None)
+    clips.CLIP_QUEUE.clear()
+    clips.REQUESTED_CLIPS.clear()
+    clips.clip_tasks.clear()
 
 
 @pytest.fixture
@@ -144,7 +148,7 @@ def test_neither_range_form_is_a_400(client, clip_env):
 
 def test_too_many_ranges_is_refused(client, clip_env):
     ranges = [{"start_sec": i, "end_sec": i + 1}
-              for i in range(main.MAX_CUT_RANGES + 1)]
+              for i in range(clips.MAX_CUT_RANGES + 1)]
     r = client.post("/api/clip", json={"media_id": 1, "ranges": ranges})
     assert r.status_code == 400
     assert "limited to" in r.json()["detail"]
@@ -164,7 +168,7 @@ def test_a_cut_over_the_length_ceiling_is_refused(client, clip_env, monkeypatch)
         return {"title": "Long", "duration": 900_000,
                 "file_path": str(clip_env)}
 
-    monkeypatch.setattr(main, "_metadata", long_metadata)
+    monkeypatch.setattr(state, "metadata", long_metadata)
     ranges = [{"start_sec": i * 60.0, "end_sec": i * 60.0 + 60.0}
               for i in range(6)]
     r = client.post("/api/clip", json={"media_id": 1, "ranges": ranges})
@@ -177,7 +181,7 @@ def test_a_media_file_missing_from_disk_is_a_404(client, clip_env, monkeypatch):
         return {"title": "Gone", "duration": 100_000,
                 "file_path": "/media/does-not-exist.mkv"}
 
-    monkeypatch.setattr(main, "_metadata", gone)
+    monkeypatch.setattr(state, "metadata", gone)
     r = client.post("/api/clip", json={"media_id": 1, "start_sec": 0,
                                        "end_sec": 5})
     assert r.status_code == 404

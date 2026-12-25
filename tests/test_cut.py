@@ -8,9 +8,13 @@ rejected before any ffmpeg starts.
 
 import asyncio
 
-import main
+import clips
+import config
+import housekeeping
 import naming
 import pytest
+import routes_clips
+import state
 from fastapi import HTTPException
 
 META = {
@@ -32,8 +36,8 @@ def media(tmp_path, monkeypatch):
     f = tmp_path / "episode.mkv"
     f.write_bytes(b"not really a video")
     meta = dict(META, file_path=str(f))
-    monkeypatch.setattr(main, "CLIPS_DIR", tmp_path, raising=False)
-    monkeypatch.setattr(main, "_prune_clip_jobs", lambda: None, raising=False)
+    monkeypatch.setattr(config, "CLIPS_DIR", tmp_path, raising=False)
+    monkeypatch.setattr(clips, "prune_clip_jobs", lambda: None, raising=False)
     return meta
 
 
@@ -47,14 +51,14 @@ def _install(monkeypatch, meta, calls):
     async def fake_single(filename, file_path, start_sec, duration, *a, **kw):
         calls.append(("single", filename, start_sec, duration))
 
-    monkeypatch.setattr(main, "_metadata", fake_meta)
-    monkeypatch.setattr(main, "_run_ffmpeg_multi", fake_multi)
-    monkeypatch.setattr(main, "_run_ffmpeg_clip", fake_single)
+    monkeypatch.setattr(state, "metadata", fake_meta)
+    monkeypatch.setattr(clips, "run_ffmpeg_multi", fake_multi)
+    monkeypatch.setattr(clips, "run_ffmpeg_clip", fake_single)
 
 
 async def _start(req):
     """Run the endpoint and let the background task begin before returning."""
-    result = await main.create_clip(req)
+    result = await routes_clips.create_clip(req)
     await asyncio.sleep(0)
     return result
 
@@ -90,10 +94,10 @@ def test_cut_tag_counts_ranges():
 def test_multi_range_dispatches_to_multi_and_names_the_cut(media, monkeypatch):
     calls = []
     _install(monkeypatch, media, calls)
-    req = main.ClipRequest(
+    req = routes_clips.ClipRequest(
         media_id=42,
-        ranges=[main.ClipRange(start_sec=10, end_sec=14),
-                main.ClipRange(start_sec=30, end_sec=33)],
+        ranges=[routes_clips.ClipRange(start_sec=10, end_sec=14),
+                routes_clips.ClipRange(start_sec=30, end_sec=33)],
     )
     result = asyncio.run(_start(req))
 
@@ -107,7 +111,7 @@ def test_multi_range_dispatches_to_multi_and_names_the_cut(media, monkeypatch):
 def test_single_range_keeps_the_legacy_filename(media, monkeypatch):
     calls = []
     _install(monkeypatch, media, calls)
-    req = main.ClipRequest(media_id=42, start_sec=10, end_sec=14)
+    req = routes_clips.ClipRequest(media_id=42, start_sec=10, end_sec=14)
     result = asyncio.run(_start(req))
 
     expected = naming.clip_basename(media, 10.0, 14.0) + ".mp4"
@@ -118,8 +122,8 @@ def test_single_range_keeps_the_legacy_filename(media, monkeypatch):
 def test_one_element_ranges_list_still_uses_the_single_path(media, monkeypatch):
     calls = []
     _install(monkeypatch, media, calls)
-    req = main.ClipRequest(
-        media_id=42, ranges=[main.ClipRange(start_sec=10, end_sec=14)],
+    req = routes_clips.ClipRequest(
+        media_id=42, ranges=[routes_clips.ClipRange(start_sec=10, end_sec=14)],
     )
     result = asyncio.run(_start(req))
     assert calls[0][0] == "single"
@@ -129,10 +133,10 @@ def test_one_element_ranges_list_still_uses_the_single_path(media, monkeypatch):
 def test_cut_end_clamps_to_runtime(media, monkeypatch):
     calls = []
     _install(monkeypatch, media, calls)
-    req = main.ClipRequest(
+    req = routes_clips.ClipRequest(
         media_id=42,
-        ranges=[main.ClipRange(start_sec=590, end_sec=900),
-                main.ClipRange(start_sec=1, end_sec=3)],
+        ranges=[routes_clips.ClipRange(start_sec=590, end_sec=900),
+                routes_clips.ClipRange(start_sec=1, end_sec=3)],
     )
     result = asyncio.run(_start(req))
     assert calls[0][2] == [(590, 600.0), (1, 3)]
@@ -144,38 +148,38 @@ def test_cut_end_clamps_to_runtime(media, monkeypatch):
 def _expect_400(media, monkeypatch, req, match=None):
     _install(monkeypatch, media, [])
     with pytest.raises(HTTPException) as exc:
-        asyncio.run(main.create_clip(req))
+        asyncio.run(routes_clips.create_clip(req))
     assert exc.value.status_code == 400
     if match:
         assert match in exc.value.detail
 
 
 def test_no_range_at_all_is_rejected(media, monkeypatch):
-    _expect_400(media, monkeypatch, main.ClipRequest(media_id=42), "start_sec")
+    _expect_400(media, monkeypatch, routes_clips.ClipRequest(media_id=42), "start_sec")
 
 
 def test_too_many_ranges_is_rejected(media, monkeypatch):
-    ranges = [main.ClipRange(start_sec=i, end_sec=i + 1)
-              for i in range(main.MAX_CUT_RANGES + 1)]
-    _expect_400(media, monkeypatch, main.ClipRequest(media_id=42, ranges=ranges),
+    ranges = [routes_clips.ClipRange(start_sec=i, end_sec=i + 1)
+              for i in range(clips.MAX_CUT_RANGES + 1)]
+    _expect_400(media, monkeypatch, routes_clips.ClipRequest(media_id=42, ranges=ranges),
                 "limited to")
 
 
 def test_gif_cut_is_rejected(media, monkeypatch):
-    req = main.ClipRequest(
+    req = routes_clips.ClipRequest(
         media_id=42, format="gif",
-        ranges=[main.ClipRange(start_sec=1, end_sec=3),
-                main.ClipRange(start_sec=5, end_sec=7)],
+        ranges=[routes_clips.ClipRange(start_sec=1, end_sec=3),
+                routes_clips.ClipRange(start_sec=5, end_sec=7)],
     )
     _expect_400(media, monkeypatch, req, "GIF")
 
 
 def test_total_duration_cap_is_enforced(media, monkeypatch):
     # 2 ranges of 200s each is over the 300s ceiling.
-    req = main.ClipRequest(
+    req = routes_clips.ClipRequest(
         media_id=42,
-        ranges=[main.ClipRange(start_sec=0, end_sec=200),
-                main.ClipRange(start_sec=250, end_sec=450)],
+        ranges=[routes_clips.ClipRange(start_sec=0, end_sec=200),
+                routes_clips.ClipRange(start_sec=250, end_sec=450)],
     )
     _expect_400(media, monkeypatch, req, "limit")
 
@@ -183,23 +187,23 @@ def test_total_duration_cap_is_enforced(media, monkeypatch):
 def test_range_past_end_of_media_is_rejected(media, monkeypatch):
     _expect_400(
         media, monkeypatch,
-        main.ClipRequest(media_id=42, start_sec=601, end_sec=605),
+        routes_clips.ClipRequest(media_id=42, start_sec=601, end_sec=605),
         "past the end",
     )
 
 
 def test_short_range_inside_a_cut_is_rejected(media, monkeypatch):
-    req = main.ClipRequest(
+    req = routes_clips.ClipRequest(
         media_id=42,
-        ranges=[main.ClipRange(start_sec=1, end_sec=5),
-                main.ClipRange(start_sec=20, end_sec=20.1)],
+        ranges=[routes_clips.ClipRange(start_sec=1, end_sec=5),
+                routes_clips.ClipRange(start_sec=20, end_sec=20.1)],
     )
     _expect_400(media, monkeypatch, req)
 
 
 def test_reversed_range_is_rejected(media, monkeypatch):
     _expect_400(media, monkeypatch,
-                main.ClipRequest(media_id=42, start_sec=10, end_sec=5))
+                routes_clips.ClipRequest(media_id=42, start_sec=10, end_sec=5))
 
 
 # ── Working-file hygiene ───────────────────────────────────────────────────
@@ -209,7 +213,7 @@ def test_prune_partials_sweeps_cut_working_files(tmp_path, monkeypatch):
     import os
     import time
 
-    monkeypatch.setattr(main, "CLIPS_DIR", tmp_path, raising=False)
+    monkeypatch.setattr(config, "CLIPS_DIR", tmp_path, raising=False)
     stale = time.time() - 7200
     names = (".seg0_Anything.mp4", ".seg1_Anything.mp4.part",
              ".concat_Anything.mp4.txt", "Finished_Clip.mp4")
@@ -218,7 +222,7 @@ def test_prune_partials_sweeps_cut_working_files(tmp_path, monkeypatch):
         p.write_bytes(b"x")
         os.utime(p, (stale, stale))
 
-    removed = main._prune_partials(3600)
+    removed = housekeeping.prune_partials(3600)
 
     assert removed == 3
     assert (tmp_path / "Finished_Clip.mp4").exists()
@@ -243,7 +247,7 @@ def test_clip_defaults_to_the_track_plex_marks_selected(media, monkeypatch):
     `selected`, and mapping a:0 exported the dub instead."""
     calls = []
     _install(monkeypatch, dict(media, **DUAL), calls)
-    req = main.ClipRequest(media_id=42, start_sec=10, end_sec=14)
+    req = routes_clips.ClipRequest(media_id=42, start_sec=10, end_sec=14)
     result = asyncio.run(_start(req))
 
     assert calls and calls[0][0] == "single"
@@ -253,7 +257,7 @@ def test_clip_defaults_to_the_track_plex_marks_selected(media, monkeypatch):
 def test_clip_takes_an_explicit_audio_track(media, monkeypatch):
     calls = []
     _install(monkeypatch, dict(media, **DUAL), calls)
-    req = main.ClipRequest(media_id=42, start_sec=10, end_sec=14, audio_track=0)
+    req = routes_clips.ClipRequest(media_id=42, start_sec=10, end_sec=14, audio_track=0)
     result = asyncio.run(_start(req))
 
     # Track 0 is the historical name, so an old clip still resolves.
@@ -263,9 +267,9 @@ def test_clip_takes_an_explicit_audio_track(media, monkeypatch):
 def test_clip_rejects_an_audio_track_that_does_not_exist(media, monkeypatch):
     calls = []
     _install(monkeypatch, dict(media, **DUAL), calls)
-    req = main.ClipRequest(media_id=42, start_sec=10, end_sec=14, audio_track=4)
+    req = routes_clips.ClipRequest(media_id=42, start_sec=10, end_sec=14, audio_track=4)
     with pytest.raises(HTTPException) as exc:
-        asyncio.run(main.create_clip(req))
+        asyncio.run(routes_clips.create_clip(req))
     assert exc.value.status_code == 400
     assert "audio_track" in str(exc.value.detail)
     assert calls == []          # refused before any encode was queued
@@ -274,9 +278,9 @@ def test_clip_rejects_an_audio_track_that_does_not_exist(media, monkeypatch):
 def test_clip_rejects_an_audio_track_on_a_silent_source(media, monkeypatch):
     calls = []
     _install(monkeypatch, dict(media, audio_tracks=[], audio_track=None), calls)
-    req = main.ClipRequest(media_id=42, start_sec=10, end_sec=14, audio_track=0)
+    req = routes_clips.ClipRequest(media_id=42, start_sec=10, end_sec=14, audio_track=0)
     with pytest.raises(HTTPException) as exc:
-        asyncio.run(main.create_clip(req))
+        asyncio.run(routes_clips.create_clip(req))
     assert exc.value.status_code == 400
 
 
@@ -291,12 +295,12 @@ def test_clip_passes_no_track_through_for_a_silent_source(media, monkeypatch):
         seen.update(kw)
         seen["filename"] = filename
 
-    monkeypatch.setattr(main, "CLIPS_DIR", main.CLIPS_DIR, raising=False)
-    monkeypatch.setattr(main, "_prune_clip_jobs", lambda: None, raising=False)
-    monkeypatch.setattr(main, "_metadata", fake_meta)
-    monkeypatch.setattr(main, "_run_ffmpeg_clip", fake_single)
+    monkeypatch.setattr(config, "CLIPS_DIR", config.CLIPS_DIR, raising=False)
+    monkeypatch.setattr(clips, "prune_clip_jobs", lambda: None, raising=False)
+    monkeypatch.setattr(state, "metadata", fake_meta)
+    monkeypatch.setattr(clips, "run_ffmpeg_clip", fake_single)
 
-    req = main.ClipRequest(media_id=42, start_sec=10, end_sec=14)
+    req = routes_clips.ClipRequest(media_id=42, start_sec=10, end_sec=14)
     result = asyncio.run(_start(req))
 
     assert seen.get("audio_track") is None

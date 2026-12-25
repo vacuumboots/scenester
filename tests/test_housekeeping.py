@@ -8,8 +8,12 @@ import asyncio
 import os
 import time
 
+import config
+import eventlog
+import housekeeping
 import main
 import pytest
+import quotes
 
 
 def _age(path, seconds_ago=3600):
@@ -38,12 +42,12 @@ def test_prune_cache_expires_old_frames_and_thumbs_only(monkeypatch, tmp_path):
     _age(old_vtt)
     (frames / "a_directory").mkdir()                      # left alone
 
-    monkeypatch.setattr(main, "FRAME_CACHE_DIR", frames)
-    monkeypatch.setattr(main, "THUMB_CACHE_DIR", thumbs)
-    monkeypatch.setattr(main, "BEAT_CACHE_DIR", beats)
-    monkeypatch.setattr(main, "VTT_CACHE_DIR", vtts)
+    monkeypatch.setattr(config, "FRAME_CACHE_DIR", frames)
+    monkeypatch.setattr(config, "THUMB_CACHE_DIR", thumbs)
+    monkeypatch.setattr(config, "BEAT_CACHE_DIR", beats)
+    monkeypatch.setattr(config, "VTT_CACHE_DIR", vtts)
 
-    assert main._prune_cache(max_age=60) == 4
+    assert housekeeping.prune_cache(max_age=60) == 4
     assert not old_frame.exists() and new_frame.exists()
     assert not old_thumb.exists() and not old_beat.exists()
     assert not old_vtt.exists()
@@ -52,11 +56,11 @@ def test_prune_cache_expires_old_frames_and_thumbs_only(monkeypatch, tmp_path):
 
 def test_prune_cache_survives_a_missing_directory(monkeypatch, tmp_path):
     missing = tmp_path / "nowhere"
-    monkeypatch.setattr(main, "FRAME_CACHE_DIR", missing)
-    monkeypatch.setattr(main, "THUMB_CACHE_DIR", missing)
-    monkeypatch.setattr(main, "BEAT_CACHE_DIR", missing)
-    monkeypatch.setattr(main, "VTT_CACHE_DIR", missing)
-    assert main._prune_cache(max_age=60) == 0
+    monkeypatch.setattr(config, "FRAME_CACHE_DIR", missing)
+    monkeypatch.setattr(config, "THUMB_CACHE_DIR", missing)
+    monkeypatch.setattr(config, "BEAT_CACHE_DIR", missing)
+    monkeypatch.setattr(config, "VTT_CACHE_DIR", missing)
+    assert housekeeping.prune_cache(max_age=60) == 0
 
 
 # ── _prune_clips ───────────────────────────────────────────────────────────
@@ -67,8 +71,8 @@ def test_prune_clips_is_off_by_default(monkeypatch, tmp_path):
     old = clips / "old.mp4"
     old.write_bytes(b"x")
     _age(old, 10**6)
-    monkeypatch.setattr(main, "CLIPS_DIR", clips)
-    assert main._prune_clips(max_age=0) == 0
+    monkeypatch.setattr(config, "CLIPS_DIR", clips)
+    assert housekeeping.prune_clips(max_age=0) == 0
     assert old.exists()
 
 
@@ -84,8 +88,8 @@ def test_prune_clips_deletes_old_exports_but_not_working_files(monkeypatch, tmp_
     for f in (old_mp4, old_gif, part, hidden):
         _age(f)
 
-    monkeypatch.setattr(main, "CLIPS_DIR", clips)
-    assert main._prune_clips(max_age=60) == 2
+    monkeypatch.setattr(config, "CLIPS_DIR", clips)
+    assert housekeeping.prune_clips(max_age=60) == 2
     assert not old_mp4.exists() and not old_gif.exists()
     assert new_mp4.exists() and part.exists() and hidden.exists()
 
@@ -106,8 +110,8 @@ def test_prune_partials_sweeps_every_working_file_pattern(monkeypatch, tmp_path)
     exported.write_bytes(b"x")
     _age(exported)
 
-    monkeypatch.setattr(main, "CLIPS_DIR", clips)
-    assert main._prune_partials(max_age=60) == 4
+    monkeypatch.setattr(config, "CLIPS_DIR", clips)
+    assert housekeeping.prune_partials(max_age=60) == 4
     assert all(not f.exists() for f in stale)
     assert fresh.exists() and exported.exists()
 
@@ -125,15 +129,15 @@ def test_cache_prune_loop_prunes_once_a_day_then_yields_to_cancel(monkeypatch):
             raise asyncio.CancelledError
 
     pruned = []
-    monkeypatch.setattr(main, "asyncio", type("A", (), {
+    monkeypatch.setattr(housekeeping, "asyncio", type("A", (), {
         "sleep": staticmethod(fake_sleep),
         "to_thread": staticmethod(lambda fn, *a, **k: _immediate(fn, *a, **k)),
         "CancelledError": asyncio.CancelledError,
     }))
-    monkeypatch.setattr(main, "_prune_cache", lambda: pruned.append(1) or 0)
+    monkeypatch.setattr(housekeeping, "prune_cache", lambda: pruned.append(1) or 0)
 
     with pytest.raises(asyncio.CancelledError):
-        asyncio.run(main._cache_prune_loop())
+        asyncio.run(housekeeping.cache_prune_loop())
     assert sleeps == [86400, 86400]
     assert pruned == [1]
 
@@ -145,9 +149,9 @@ async def _immediate(fn, *a, **k):
 def test_lifespan_prunes_logs_and_starts_background_work(monkeypatch):
     events, started, stopped = [], [], []
 
-    monkeypatch.setattr(main, "_prune_cache", lambda: 2)
-    monkeypatch.setattr(main, "_prune_clips", lambda: 3)
-    monkeypatch.setattr(main, "_prune_partials", lambda age: 4)
+    monkeypatch.setattr(housekeeping, "prune_cache", lambda: 2)
+    monkeypatch.setattr(housekeeping, "prune_clips", lambda: 3)
+    monkeypatch.setattr(housekeeping, "prune_partials", lambda age: 4)
 
     async def fake_loop():
         started.append("prune")
@@ -158,13 +162,13 @@ def test_lifespan_prunes_logs_and_starts_background_work(monkeypatch):
     async def fake_shutdown(tasks):
         stopped.append(list(tasks))
 
-    monkeypatch.setattr(main, "_cache_prune_loop", fake_loop)
-    monkeypatch.setattr(main, "_warm_quote_index", fake_warm)
-    monkeypatch.setattr(main, "_shutdown_work", fake_shutdown)
-    monkeypatch.setattr(main, "log", lambda event, **kw: events.append((event, kw)))
+    monkeypatch.setattr(housekeeping, "cache_prune_loop", fake_loop)
+    monkeypatch.setattr(quotes, "warm_quote_index", fake_warm)
+    monkeypatch.setattr(main, "shutdown_work", fake_shutdown)
+    monkeypatch.setattr(eventlog, "log", lambda event, **kw: events.append((event, kw)))
 
     async def run():
-        async with main._lifespan(main.app):
+        async with main.lifespan(main.app):
             pass
 
     asyncio.run(run())

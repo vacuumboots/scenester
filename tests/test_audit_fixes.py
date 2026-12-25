@@ -7,9 +7,14 @@ production bugs rather than crashes.
 import asyncio
 import json
 
+import clips
+import config
 import main
 import naming
 import pytest
+import quotes
+import routes_clips
+import routes_quotes
 from pydantic import ValidationError
 
 # ── a truncated encode must never be reported as ready ────────────────────
@@ -17,45 +22,45 @@ from pydantic import ValidationError
 def test_clip_is_playable_rejects_empty_file(tmp_path):
     f = tmp_path / "empty.mp4"
     f.write_bytes(b"")
-    assert main._clip_is_playable(f) is False
+    assert clips.clip_is_playable(f) is False
 
 
 def test_clip_is_playable_rejects_truncated_mp4(tmp_path):
     """A killed encode leaves bytes but no moov atom: exists, unplayable."""
     f = tmp_path / "truncated.mp4"
     f.write_bytes(b"\x00\x00\x00\x18ftypmp42" + b"\x00" * 4096)
-    assert main._clip_is_playable(f) is False
+    assert clips.clip_is_playable(f) is False
 
 
 def test_finalize_clip_discards_a_failed_part(tmp_path, monkeypatch):
     part = tmp_path / "x.mp4.part"
     out = tmp_path / "x.mp4"
     part.write_bytes(b"partial")
-    main.clip_jobs["x.mp4"] = {"progress": 0.5, "done": False, "error": None,
+    clips.clip_jobs["x.mp4"] = {"progress": 0.5, "done": False, "error": None,
                               "started_at": 1.0}
-    monkeypatch.setattr(main, "_clip_is_playable", lambda p: False)
+    monkeypatch.setattr(clips, "clip_is_playable", lambda p: False)
 
-    main._finalize_clip("x.mp4", part, out, rc=0, err_tail="")
+    clips.finalize_clip("x.mp4", part, out, rc=0, err_tail="")
 
     assert not part.exists(), "failed encode leaves a .part behind"
     assert not out.exists(), "unplayable output must not be promoted"
-    assert main.clip_jobs["x.mp4"]["done"] is True
-    assert main.clip_jobs["x.mp4"]["error"]
+    assert clips.clip_jobs["x.mp4"]["done"] is True
+    assert clips.clip_jobs["x.mp4"]["error"]
 
 
 def test_finalize_clip_promotes_a_verified_part(tmp_path, monkeypatch):
     part = tmp_path / "y.mp4.part"
     out = tmp_path / "y.mp4"
     part.write_bytes(b"video bytes")
-    main.clip_jobs["y.mp4"] = {"progress": 0.5, "done": False, "error": None,
+    clips.clip_jobs["y.mp4"] = {"progress": 0.5, "done": False, "error": None,
                               "started_at": 1.0}
-    monkeypatch.setattr(main, "_clip_is_playable", lambda p: True)
+    monkeypatch.setattr(clips, "clip_is_playable", lambda p: True)
 
-    main._finalize_clip("y.mp4", part, out, rc=0, err_tail="")
+    clips.finalize_clip("y.mp4", part, out, rc=0, err_tail="")
 
     assert out.exists() and not part.exists()
-    assert main.clip_jobs["y.mp4"]["progress"] == 1.0
-    assert main.clip_jobs["y.mp4"]["error"] is None
+    assert clips.clip_jobs["y.mp4"]["progress"] == 1.0
+    assert clips.clip_jobs["y.mp4"]["error"] is None
 
 
 # ── request validation ────────────────────────────────────────────────────
@@ -63,26 +68,26 @@ def test_finalize_clip_promotes_a_verified_part(tmp_path, monkeypatch):
 def test_nan_range_is_rejected_by_the_model():
     """NaN passes `duration <= 0` and `duration < MIN` (both False)."""
     with pytest.raises(ValidationError):
-        main.ClipRequest(media_id=1, start_sec=float("nan"), end_sec=10.0)
+        routes_clips.ClipRequest(media_id=1, start_sec=float("nan"), end_sec=10.0)
 
 
 def test_negative_start_is_rejected_by_the_model():
     with pytest.raises(ValidationError):
-        main.ClipRequest(media_id=1, start_sec=-5.0, end_sec=10.0)
+        routes_clips.ClipRequest(media_id=1, start_sec=-5.0, end_sec=10.0)
 
 
 @pytest.mark.parametrize("color", ["yellow:x", "a/../../evil", "white'; rm -rf /"])
 def test_caption_colour_cannot_reach_the_filename(color):
     with pytest.raises(ValidationError):
-        main.ClipRequest(media_id=1, start_sec=0, end_sec=5, caption_color=color)
+        routes_clips.ClipRequest(media_id=1, start_sec=0, end_sec=5, caption_color=color)
 
 
 def test_caption_position_and_format_are_enumerated():
     for bad in ("left", "middle-center", "bottom; rm -rf /"):
         with pytest.raises(ValidationError):
-            main.ClipRequest(media_id=1, start_sec=0, end_sec=5, caption_position=bad)
+            routes_clips.ClipRequest(media_id=1, start_sec=0, end_sec=5, caption_position=bad)
     with pytest.raises(ValidationError):
-        main.ClipRequest(media_id=1, start_sec=0, end_sec=5, format="exe")
+        routes_clips.ClipRequest(media_id=1, start_sec=0, end_sec=5, format="exe")
 
 
 def test_every_caption_option_value_is_accepted():
@@ -92,21 +97,21 @@ def test_every_caption_option_value_is_accepted():
         for size in ("small", "medium", "large"):
             for style in ("outline", "box"):
                 for colour in ("white", "yellow"):
-                    main.ClipRequest(
+                    routes_clips.ClipRequest(
                         media_id=1, start_sec=0, end_sec=5, captions=True,
                         caption_position=pos, caption_size=size,
                         caption_style=style, caption_color=colour,
                     )
     with pytest.raises(ValidationError):
-        main.ClipRequest(media_id=1, start_sec=0, end_sec=5, caption_size="huge")
+        routes_clips.ClipRequest(media_id=1, start_sec=0, end_sec=5, caption_size="huge")
     with pytest.raises(ValidationError):
-        main.ClipRequest(media_id=1, start_sec=0, end_sec=5, caption_style="glow")
+        routes_clips.ClipRequest(media_id=1, start_sec=0, end_sec=5, caption_style="glow")
 
 
 def test_words_per_chunk_is_bounded():
     for bad in (0, -1, 999):
         with pytest.raises(ValidationError):
-            main.ClipRequest(media_id=1, start_sec=0, end_sec=5, words_per_chunk=bad)
+            routes_clips.ClipRequest(media_id=1, start_sec=0, end_sec=5, words_per_chunk=bad)
 
 
 # ── quote search ─────────────────────────────────────────────────────────
@@ -119,8 +124,8 @@ def test_short_quote_query_does_not_scan(monkeypatch):
         called["n"] += 1
         raise AssertionError("search must not run for a 1-char query")
 
-    monkeypatch.setattr(main, "_search_quote_index", boom)
-    result = asyncio.run(main.search_quotes("e"))
+    monkeypatch.setattr(quotes, "search_quote_index", boom)
+    result = asyncio.run(routes_quotes.search_quotes("e"))
     assert result["matches"] == []
     assert called["n"] == 0
 
@@ -128,7 +133,7 @@ def test_short_quote_query_does_not_scan(monkeypatch):
 # ── health probe ─────────────────────────────────────────────────────────
 
 def test_healthz_reports_problems_not_a_bare_200(monkeypatch):
-    monkeypatch.setattr(main, "_CACHE_FELL_BACK", True)
+    monkeypatch.setattr(config, "CACHE_FELL_BACK", True)
     resp = asyncio.run(main.healthz())
     body = json.loads(resp.body)
     assert resp.status_code == 503

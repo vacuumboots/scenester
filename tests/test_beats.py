@@ -15,8 +15,10 @@ import asyncio
 import json
 
 import beats
-import main
+import config
 import pytest
+import routes_beats
+import state
 from fastapi import HTTPException
 
 LOG = """\
@@ -294,7 +296,7 @@ def env(tmp_path, monkeypatch):
     meta = {"media_id": 11, "title": "Film", "file_path": str(media),
             "duration": 60_000, "subtitle_path": None}
 
-    monkeypatch.setattr(main, "BEAT_CACHE_DIR", tmp_path / "beats")
+    monkeypatch.setattr(config, "BEAT_CACHE_DIR", tmp_path / "beats")
     (tmp_path / "beats").mkdir()
 
     async def fake_meta(_media_id):
@@ -314,11 +316,11 @@ def env(tmp_path, monkeypatch):
                 "source": beats._fingerprint(path),
                 "generated_at": 1700000000}
 
-    monkeypatch.setattr(main, "_metadata", fake_meta)
+    monkeypatch.setattr(state, "metadata", fake_meta)
     monkeypatch.setattr(beats, "build_index", fake_build)
-    monkeypatch.setattr(main, "_BEAT_JOBS", {})
-    monkeypatch.setattr(main, "_BEAT_PROGRESS", {})
-    monkeypatch.setattr(main, "_BEAT_ACTIVE", None)
+    monkeypatch.setattr(routes_beats, "BEAT_JOBS", {})
+    monkeypatch.setattr(routes_beats, "BEAT_PROGRESS", {})
+    monkeypatch.setattr(routes_beats, "BEAT_ACTIVE", None)
     return meta, calls
 
 
@@ -328,7 +330,7 @@ async def _drain(turns=5):
     The build runs in a worker thread, so yielding the loop is not enough:
     await the tracked task itself.
     """
-    task = main._BEAT_JOBS.get(11)
+    task = routes_beats.BEAT_JOBS.get(11)
     if task is not None:
         await task
     for _ in range(turns):
@@ -347,7 +349,7 @@ async def _async(value):
 
 
 def test_get_beats_before_any_index(env):
-    out = asyncio.run(main.get_beats(11))
+    out = asyncio.run(routes_beats.get_beats(11))
     assert out["status"] == "none"
     assert out["beats"] == []
     assert out["progress"] == 0
@@ -356,9 +358,9 @@ def test_get_beats_before_any_index(env):
 
 def test_progress_is_reported_while_building(env):
     """A poll during a build says how far along it is, not just 'busy'."""
-    main._BEAT_JOBS[11] = object()
-    main._BEAT_PROGRESS[11] = 42
-    out = asyncio.run(main.get_beats(11))
+    routes_beats.BEAT_JOBS[11] = object()
+    routes_beats.BEAT_PROGRESS[11] = 42
+    out = asyncio.run(routes_beats.get_beats(11))
     assert out["status"] == "building"
     assert out["progress"] == 42
 
@@ -367,9 +369,9 @@ def test_post_then_get_is_ready(env):
     _meta, calls = env
 
     async def scenario():
-        started = await main.build_beats(11)
+        started = await routes_beats.build_beats(11)
         await _drain()
-        return started, await main.get_beats(11)
+        return started, await routes_beats.get_beats(11)
 
     started, out = asyncio.run(scenario())
     assert started.status_code == 202
@@ -386,9 +388,9 @@ def test_post_when_already_indexed_does_not_rescan(env):
     _meta, calls = env
 
     async def scenario():
-        await main.build_beats(11)
+        await routes_beats.build_beats(11)
         await _drain()
-        return await main.build_beats(11)
+        return await routes_beats.build_beats(11)
 
     assert _body(asyncio.run(scenario()))["status"] == "ready"
     assert calls["n"] == 1
@@ -396,9 +398,9 @@ def test_post_when_already_indexed_does_not_rescan(env):
 
 def test_duplicate_post_is_a_conflict(env):
     # the registry is what the endpoint checks; a live task is not required
-    main._BEAT_JOBS[11] = object()
+    routes_beats.BEAT_JOBS[11] = object()
     with pytest.raises(HTTPException) as exc:
-        asyncio.run(main.build_beats(11))
+        asyncio.run(routes_beats.build_beats(11))
     assert exc.value.status_code == 409
 
 
@@ -406,11 +408,11 @@ def test_stale_index_reports_none(env, tmp_path):
     meta, _calls = env
 
     async def scenario():
-        await main.build_beats(11)
+        await routes_beats.build_beats(11)
         await _drain()
         with open(meta["file_path"], "ab") as fh:
             fh.write(b"more bytes")        # the source changed under the index
-        return await main.get_beats(11)
+        return await routes_beats.get_beats(11)
 
     assert asyncio.run(scenario())["status"] == "none"
 
@@ -419,10 +421,10 @@ def test_preset_is_served_without_a_rescan(env):
     _meta, calls = env
 
     async def scenario():
-        await main.build_beats(11)
+        await routes_beats.build_beats(11)
         await _drain()
-        return (await main.get_beats(11, preset="fewer"),
-                await main.get_beats(11, preset="more"))
+        return (await routes_beats.get_beats(11, preset="fewer"),
+                await routes_beats.get_beats(11, preset="more"))
 
     fewer, more = asyncio.run(scenario())
     assert fewer["preset"] == "fewer" and more["preset"] == "more"
@@ -434,23 +436,23 @@ def test_get_beats_for_unknown_media_is_404(env, monkeypatch):
     async def missing(_media_id):
         raise ValueError("unknown media")
 
-    monkeypatch.setattr(main, "_metadata", missing)
+    monkeypatch.setattr(state, "metadata", missing)
     with pytest.raises(HTTPException) as exc:
-        asyncio.run(main.get_beats(999))
+        asyncio.run(routes_beats.get_beats(999))
     assert exc.value.status_code == 404
 
 
 def test_build_refuses_a_file_that_is_not_on_disk(env, monkeypatch):
     meta, _calls = env
-    monkeypatch.setattr(main, "_metadata", lambda *_: _async({**meta, "file_path": "/nope.mkv"}))
+    monkeypatch.setattr(state, "metadata", lambda *_: _async({**meta, "file_path": "/nope.mkv"}))
     with pytest.raises(HTTPException) as exc:
-        asyncio.run(main.build_beats(11))
+        asyncio.run(routes_beats.build_beats(11))
     assert exc.value.status_code == 404
 
 
 def test_index_file_lands_in_the_cache_dir(env, tmp_path):
     async def scenario():
-        await main.build_beats(11)
+        await routes_beats.build_beats(11)
         await _drain()
 
     asyncio.run(scenario())
@@ -461,13 +463,13 @@ def test_index_file_lands_in_the_cache_dir(env, tmp_path):
 
 def test_a_queued_scan_says_so(env):
     """Scans are serialised, so a waiting film must not read as a 0% working one."""
-    main._BEAT_JOBS[11] = object()
-    main._BEAT_JOBS[12] = object()
-    main._BEAT_PROGRESS[12] = 37
-    main._BEAT_ACTIVE = 12          # 12 holds the slot; 11 is behind it
+    routes_beats.BEAT_JOBS[11] = object()
+    routes_beats.BEAT_JOBS[12] = object()
+    routes_beats.BEAT_PROGRESS[12] = 37
+    routes_beats.BEAT_ACTIVE = 12          # 12 holds the slot; 11 is behind it
 
-    queued = asyncio.run(main.get_beats(11))
-    working = asyncio.run(main.get_beats(12))
+    queued = asyncio.run(routes_beats.get_beats(11))
+    working = asyncio.run(routes_beats.get_beats(12))
 
     assert queued["status"] == "building" and queued["queued"] is True
     assert working["status"] == "building" and working["queued"] is False
@@ -477,12 +479,12 @@ def test_a_queued_scan_says_so(env):
 def test_jobs_reports_cached_ids_and_live_scans(env, tmp_path):
     (tmp_path / "beats" / "42.json").write_text("{}")
     (tmp_path / "beats" / "not-an-id.json").write_text("{}")
-    main._BEAT_JOBS[11] = object()
-    main._BEAT_JOBS[12] = object()
-    main._BEAT_PROGRESS[12] = 55
-    main._BEAT_ACTIVE = 12
+    routes_beats.BEAT_JOBS[11] = object()
+    routes_beats.BEAT_JOBS[12] = object()
+    routes_beats.BEAT_PROGRESS[12] = 55
+    routes_beats.BEAT_ACTIVE = 12
 
-    out = asyncio.run(main.beat_jobs())
+    out = asyncio.run(routes_beats.beat_jobs())
 
     assert out["indexed"] == [42]
     jobs = {j["media_id"]: j for j in out["jobs"]}
@@ -492,15 +494,15 @@ def test_jobs_reports_cached_ids_and_live_scans(env, tmp_path):
 
 def test_finishing_a_scan_releases_the_slot(env):
     async def scenario():
-        await main.build_beats(11)
+        await routes_beats.build_beats(11)
         await _drain()
 
     asyncio.run(scenario())
-    assert main._BEAT_ACTIVE is None
+    assert routes_beats.BEAT_ACTIVE is None
 
 
 def test_jobs_route_is_declared_before_the_media_id_route():
     """FastAPI matches in declaration order: `/api/beats/jobs` must not be
     swallowed by `/api/beats/{media_id}` and 422 on the int conversion."""
-    paths = [getattr(r, "path", "") for r in main.app.routes]
+    paths = [getattr(r, "path", "") for r in routes_beats.router.routes]
     assert paths.index("/api/beats/jobs") < paths.index("/api/beats/{media_id}")

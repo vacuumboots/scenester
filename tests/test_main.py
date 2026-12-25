@@ -6,24 +6,28 @@ don't silently change clip naming, subtitle parsing, or the video MIME map.
 """
 
 import captions
+import clips
+import config
 import main
 import naming
+import quotes
+import routes_media
 
 # ── _video_mime ────────────────────────────────────────────────────────────
 
 
 def test_video_mime_known_extensions():
-    assert main._video_mime("/media/movies/Film.mkv") == "video/x-matroska"
-    assert main._video_mime("/media/Film.m4v") == "video/mp4"
-    assert main._video_mime("/media/Film.ts") == "video/mp2t"
+    assert routes_media.video_mime("/media/movies/Film.mkv") == "video/x-matroska"
+    assert routes_media.video_mime("/media/Film.m4v") == "video/mp4"
+    assert routes_media.video_mime("/media/Film.ts") == "video/mp2t"
 
 
 def test_video_mime_unknown_falls_back_to_mp4():
-    assert main._video_mime("/media/Film.xyz") == "video/mp4"
+    assert routes_media.video_mime("/media/Film.xyz") == "video/mp4"
 
 
 def test_video_mime_case_insensitive():
-    assert main._video_mime("/media/Film.MKV") == "video/x-matroska"
+    assert routes_media.video_mime("/media/Film.MKV") == "video/x-matroska"
 
 
 # ── _slugify ───────────────────────────────────────────────────────────────
@@ -131,7 +135,7 @@ def test_build_clip_cmd_drops_source_chapters():
     """Chapters carry absolute source timestamps — copied into a clip they
     stretch the output to the chapter's end time (a 78s clip of a 2h40m film
     read as 19:42 in players)."""
-    cmd = main._build_clip_cmd(
+    cmd = clips.build_clip_cmd(
         "/media/Film.mp4", 8807.9, 78.4, "/clips/out.mp4",
         "scale=1920:-2", [], use_vaapi=False, hw_decode=False, simple_scale=True,
     )
@@ -142,7 +146,7 @@ def test_build_clip_cmd_drops_source_chapters():
 def test_build_clip_cmd_maps_the_requested_audio_track():
     """`-map 0:a:0` exported the wrong language on files that carry a dub at
     index 0 with the original at index 1."""
-    cmd = main._build_clip_cmd(
+    cmd = clips.build_clip_cmd(
         "/media/Film.mkv", 10.0, 20.0, "/clips/out.mp4",
         "scale=1920:-2", [], use_vaapi=False, hw_decode=False, simple_scale=True,
         audio_track=1,
@@ -157,7 +161,7 @@ def test_build_clip_cmd_maps_the_requested_audio_track():
 def test_build_clip_cmd_leaves_silent_sources_without_an_audio_map():
     """Mapping 0:a:0 on a film with no audio stream makes ffmpeg exit with
     "Stream map '0:a:0' matches no streams", so no clip ever rendered."""
-    cmd = main._build_clip_cmd(
+    cmd = clips.build_clip_cmd(
         "/media/Silent.mkv", 10.0, 20.0, "/clips/out.mp4",
         "scale=1920:-2", [], use_vaapi=False, hw_decode=False, simple_scale=True,
         audio_track=None,
@@ -167,7 +171,7 @@ def test_build_clip_cmd_leaves_silent_sources_without_an_audio_map():
 
 
 def test_build_clip_cmd_keeps_seek_semantics():
-    cmd = main._build_clip_cmd(
+    cmd = clips.build_clip_cmd(
         "/media/Film.mp4", 8807.9, 78.4, "/clips/out.mp4",
         "scale=1920:-2", [], use_vaapi=False, hw_decode=False, simple_scale=True,
     )
@@ -179,7 +183,7 @@ def test_build_clip_cmd_keeps_seek_semantics():
 def test_build_clip_cmd_forces_8bit_output_on_the_x264_tier():
     """libx264 inherits the source bit depth: a 10-bit film used to produce a
     High 10 / yuv420p10le MP4 that QuickTime, Safari and X refuse to play."""
-    cmd = main._build_clip_cmd(
+    cmd = clips.build_clip_cmd(
         "/media/Film.mkv", 10.0, 20.0, "/clips/out.mp4",
         "scale=1920:-2", [], use_vaapi=False, hw_decode=False, simple_scale=True,
     )
@@ -187,7 +191,7 @@ def test_build_clip_cmd_forces_8bit_output_on_the_x264_tier():
 
 
 def test_build_clip_cmd_faststarts_the_moov():
-    cmd = main._build_clip_cmd(
+    cmd = clips.build_clip_cmd(
         "/media/Film.mkv", 10.0, 20.0, "/clips/out.mp4",
         "scale=1920:-2", [], use_vaapi=False, hw_decode=False, simple_scale=True,
     )
@@ -199,27 +203,27 @@ def test_build_clip_cmd_faststarts_the_moov():
 
 def test_ffmpeg_error_surfaces_the_last_real_line(capsys):
     tail = "frame=12\nprogress=continue\n[mov,mp4 @ 0x1] moov atom not found"
-    msg = main._ffmpeg_error(1, tail)
+    msg = clips.ffmpeg_error(1, tail)
     assert msg == "ffmpeg exited with code 1: [mov,mp4 @ 0x1] moov atom not found"
     # the full tail is logged for diagnosis
     assert "moov atom not found" in capsys.readouterr().out
 
 
 def test_ffmpeg_error_plain_exit_code_when_no_stderr():
-    assert main._ffmpeg_error(1, "") == "ffmpeg exited with code 1"
+    assert clips.ffmpeg_error(1, "") == "ffmpeg exited with code 1"
 
 
 def test_progress_lines_are_not_treated_as_errors():
     for line in ("frame=1", "fps=0.00", "out_time_us=1000", "speed=1.2x", "progress=end"):
-        assert main._PROGRESS_LINE.match(line)
-    assert not main._PROGRESS_LINE.match("[libx264 @ 0x1] width or height too large")
+        assert clips.PROGRESS_LINE.match(line)
+    assert not clips.PROGRESS_LINE.match("[libx264 @ 0x1] width or height too large")
 
 
 # ── _check_clip_range ──────────────────────────────────────────────────────
 
 
 def test_check_clip_range_accepts_a_real_clip():
-    assert main._check_clip_range(10.0, 15.5) == 5.5
+    assert clips.check_clip_range(10.0, 15.5) == 5.5
 
 
 def test_check_clip_range_rejects_the_one_edge_seed_range():
@@ -228,7 +232,7 @@ def test_check_clip_range_rejects_the_one_edge_seed_range():
     from fastapi import HTTPException
 
     with pytest.raises(HTTPException) as err:
-        main._check_clip_range(100.0, 100.04)
+        clips.check_clip_range(100.0, 100.04)
     assert err.value.status_code == 400
     assert "at least" in err.value.detail
 
@@ -238,7 +242,7 @@ def test_check_clip_range_rejects_backwards_ranges():
     from fastapi import HTTPException
 
     with pytest.raises(HTTPException) as err:
-        main._check_clip_range(100.0, 100.0)
+        clips.check_clip_range(100.0, 100.0)
     assert err.value.detail == "End must be after start"
 
 
@@ -397,15 +401,15 @@ def test_chunk_skips_empty_entries():
 def test_prune_clip_jobs_removes_only_done_stale_entries():
     import time
 
-    main.clip_jobs.clear()
+    clips.clip_jobs.clear()
     now = time.time()
-    main.clip_jobs["old_done"] = {"progress": 1.0, "done": True, "started_at": now - 7200}
-    main.clip_jobs["recent_done"] = {"progress": 1.0, "done": True, "started_at": now}
-    main.clip_jobs["in_flight"] = {"progress": 0.5, "done": False, "started_at": now - 7200}
-    main._prune_clip_jobs()
-    assert "old_done" not in main.clip_jobs
-    assert "recent_done" in main.clip_jobs
-    assert "in_flight" in main.clip_jobs
+    clips.clip_jobs["old_done"] = {"progress": 1.0, "done": True, "started_at": now - 7200}
+    clips.clip_jobs["recent_done"] = {"progress": 1.0, "done": True, "started_at": now}
+    clips.clip_jobs["in_flight"] = {"progress": 0.5, "done": False, "started_at": now - 7200}
+    clips.prune_clip_jobs()
+    assert "old_done" not in clips.clip_jobs
+    assert "recent_done" in clips.clip_jobs
+    assert "in_flight" in clips.clip_jobs
 
 
 def test_run_ffmpeg_clip_cages_unexpected_exception(monkeypatch):
@@ -414,10 +418,10 @@ def test_run_ffmpeg_clip_cages_unexpected_exception(monkeypatch):
     async def boom(*args, **kwargs):
         raise RuntimeError("ffmpeg binary missing")
 
-    monkeypatch.setattr(main, "_clip_impl", boom)
-    main.clip_jobs.clear()
-    asyncio.run(main._run_ffmpeg_clip("test_cage.mp4", "/nonexistent/input.mkv", 0.0, 1.0))
-    job = main.clip_jobs["test_cage.mp4"]
+    monkeypatch.setattr(clips, "clip_impl", boom)
+    clips.clip_jobs.clear()
+    asyncio.run(clips.run_ffmpeg_clip("test_cage.mp4", "/nonexistent/input.mkv", 0.0, 1.0))
+    job = clips.clip_jobs["test_cage.mp4"]
     assert job["done"] is True
     assert job["error"] == "ffmpeg binary missing"
     assert job["progress"] == 0.0
@@ -442,7 +446,7 @@ def _sample_quote_index():
 
 
 def test_quote_search_finds_word():
-    matches = main._search_quote_index(_sample_quote_index(), "resilient")
+    matches = quotes.search_quote_index(_sample_quote_index(), "resilient")
     assert len(matches) == 1
     assert matches[0]["media_id"] == 1
     assert matches[0]["title"] == "Inception"
@@ -453,13 +457,13 @@ def test_quote_search_finds_word():
 
 
 def test_quote_search_case_insensitive():
-    matches = main._search_quote_index(_sample_quote_index(), "WAKE UP")
+    matches = quotes.search_quote_index(_sample_quote_index(), "WAKE UP")
     assert len(matches) == 1
     assert matches[0]["media_id"] == 2
 
 
 def test_quote_search_spans_movies():
-    matches = main._search_quote_index(_sample_quote_index(), "is")
+    matches = quotes.search_quote_index(_sample_quote_index(), "is")
     assert len(matches) == 2
     assert {m["media_id"] for m in matches} == {1, 2}
 
@@ -471,11 +475,11 @@ def test_quote_search_word_boundaries():
         (2.0, 3.0, "Scared of the dark."),
     ]}]
     # "cat" as a word matches "The cat sat." — and never "indications"
-    cat = main._search_quote_index(idx, "cat")
+    cat = quotes.search_quote_index(idx, "cat")
     assert len(cat) == 1
     assert cat[0]["text"] == "The cat sat."
     # "red" must not match inside "Scared"
-    assert main._search_quote_index(idx, "red") == []
+    assert quotes.search_quote_index(idx, "red") == []
 
 
 def test_quote_search_phrase_keeps_adjacency():
@@ -483,7 +487,7 @@ def test_quote_search_phrase_keeps_adjacency():
         (0.0, 2.0, "Let's do it again."),
         (2.0, 4.0, "Do you think it will happen again?"),
     ]}]
-    hits = main._search_quote_index(idx, "do it again")
+    hits = quotes.search_quote_index(idx, "do it again")
     assert len(hits) == 1
     assert hits[0]["text"] == "Let's do it again."
 
@@ -495,18 +499,18 @@ def test_quote_search_limits_per_movie():
         {"media_id": 2, "title": "B", "year": 0,
          "lines": [(float(i), float(i + 1), "the word") for i in range(5)]},
     ]
-    matches = main._search_quote_index(idx, "word", cap=50, per_movie=3)
+    matches = quotes.search_quote_index(idx, "word", cap=50, per_movie=3)
     assert len(matches) == 6          # 3 from each movie, not 10
     assert [m["media_id"] for m in matches] == [1, 1, 1, 2, 2, 2]
 
 
 def test_quote_search_empty_query_returns_nothing():
-    assert main._search_quote_index(_sample_quote_index(), "") == []
-    assert main._search_quote_index(_sample_quote_index(), "   ") == []
+    assert quotes.search_quote_index(_sample_quote_index(), "") == []
+    assert quotes.search_quote_index(_sample_quote_index(), "   ") == []
 
 
 def test_quote_search_no_match():
-    assert main._search_quote_index(_sample_quote_index(), "zzzz") == []
+    assert quotes.search_quote_index(_sample_quote_index(), "zzzz") == []
 
 
 def test_quote_search_caps_at_limit():
@@ -515,7 +519,7 @@ def test_quote_search_caps_at_limit():
          "lines": [(0.0, 1.0, "the quick brown fox")]}
         for i in range(10)
     ]
-    matches = main._search_quote_index(index, "the", cap=3)
+    matches = quotes.search_quote_index(index, "the", cap=3)
     assert len(matches) == 3
 
 
@@ -525,7 +529,7 @@ def test_quote_search_returns_all_when_under_cap():
          "lines": [(0.0, 1.0, "the word")]}
         for i in range(10)
     ]
-    matches = main._search_quote_index(index, "word")
+    matches = quotes.search_quote_index(index, "word")
     assert len(matches) == 10
 
 
@@ -534,8 +538,8 @@ def test_quote_search_escapes_regex_specials():
         (0.0, 1.0, "a+b is the answer"),
         (1.0, 2.0, "8 1/2 is a film"),
     ]}]
-    assert len(main._search_quote_index(idx, "a+b")) == 1
-    assert len(main._search_quote_index(idx, "8 1/2")) == 1
+    assert len(quotes.search_quote_index(idx, "a+b")) == 1
+    assert len(quotes.search_quote_index(idx, "8 1/2")) == 1
 
 
 # ── graceful shutdown (P2) ────────────────────────────────────────────────
@@ -546,30 +550,30 @@ def test_quote_search_escapes_regex_specials():
 
 
 def _restore_shutdown_state():
-    main._SHUTTING_DOWN = False
-    main._ACTIVE_ENCODES.clear()
-    main._REQUESTED_CLIPS.clear()
-    main.clip_jobs.clear()
+    clips.SHUTTING_DOWN = False
+    clips.ACTIVE_ENCODES.clear()
+    clips.REQUESTED_CLIPS.clear()
+    clips.clip_jobs.clear()
 
 
 def test_shutdown_sweeps_working_files_and_marks_jobs_interrupted(tmp_path, monkeypatch):
     import asyncio
 
     _restore_shutdown_state()
-    monkeypatch.setattr(main, "CLIPS_DIR", tmp_path)
+    monkeypatch.setattr(config, "CLIPS_DIR", tmp_path)
     for name in ("Film.mp4.part", ".seg0_Film.mp4", ".concat_Film.mp4.txt"):
         (tmp_path / name).write_bytes(b"x")
-    main.clip_jobs["Film.mp4"] = {"progress": 0.4, "done": False, "started_at": 0.0}
+    clips.clip_jobs["Film.mp4"] = {"progress": 0.4, "done": False, "started_at": 0.0}
 
-    asyncio.run(main._shutdown_work([]))
+    asyncio.run(main.shutdown_work([]))
 
     assert not list(tmp_path.glob("*.part"))
     assert not list(tmp_path.glob(".seg*"))
     assert not list(tmp_path.glob(".concat*"))
-    job = main.clip_jobs["Film.mp4"]
+    job = clips.clip_jobs["Film.mp4"]
     assert job["done"] is True
     assert "interrupted" in job["error"]
-    assert main._SHUTTING_DOWN is True
+    assert clips.SHUTTING_DOWN is True
     _restore_shutdown_state()
 
 
@@ -585,8 +589,8 @@ def test_shutdown_kills_a_running_ffmpeg(monkeypatch):
             stderr=asyncio.subprocess.DEVNULL,
             stdout=asyncio.subprocess.DEVNULL,
         )
-        main._ACTIVE_ENCODES[proc] = "test.mp4"
-        await main._shutdown_work([])
+        clips.ACTIVE_ENCODES[proc] = "test.mp4"
+        await main.shutdown_work([])
         return proc
 
     proc = asyncio.run(scenario())
@@ -598,7 +602,7 @@ def test_clip_request_is_refused_during_shutdown(monkeypatch):
     from fastapi.testclient import TestClient
 
     _restore_shutdown_state()
-    monkeypatch.setattr(main, "_SHUTTING_DOWN", True)
+    monkeypatch.setattr(clips, "SHUTTING_DOWN", True)
     client = TestClient(main.app)
     resp = client.post("/api/clip", json={"media_id": 1, "start_sec": 0, "end_sec": 5})
     assert resp.status_code == 503
@@ -611,7 +615,7 @@ def test_status_answers_for_a_job_this_process_never_accepted(tmp_path, monkeypa
     from fastapi.testclient import TestClient
 
     _restore_shutdown_state()
-    monkeypatch.setattr(main, "CLIPS_DIR", tmp_path)
+    monkeypatch.setattr(config, "CLIPS_DIR", tmp_path)
     client = TestClient(main.app)
 
     body = client.get("/api/clip/status/Some_Film_2020_1_10.0-20.0.mp4").json()
@@ -620,7 +624,7 @@ def test_status_answers_for_a_job_this_process_never_accepted(tmp_path, monkeypa
 
     # But a filename this process DID accept is still "starting", not an error:
     # the task may not have run yet when the first poll lands.
-    main._REQUESTED_CLIPS["Starting.mp4"] = 0.0
+    clips.REQUESTED_CLIPS["Starting.mp4"] = 0.0
     body = client.get("/api/clip/status/Starting.mp4").json()
     assert body["done"] is False
     assert body["error"] is None

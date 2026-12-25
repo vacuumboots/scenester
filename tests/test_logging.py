@@ -7,6 +7,9 @@ the encode a request started, which is the only reason the format earns its keep
 
 import json
 
+import clips
+import config
+import eventlog
 import main
 import pytest
 from fastapi.testclient import TestClient
@@ -32,29 +35,29 @@ def _lines(capsys) -> list[dict]:
 
 
 def test_a_line_is_one_json_object(capsys):
-    main.log("test.event", job="Film.mp4", seconds=1.5)
+    eventlog.log("test.event", job="Film.mp4", seconds=1.5)
     records = _lines(capsys)
     assert len(records) == 1
     record = records[0]
     assert record["event"] == "test.event"
     assert record["level"] == "info"
-    assert record["version"] == main.APP_VERSION
+    assert record["version"] == config.APP_VERSION
     assert record["job"] == "Film.mp4"
     assert record["seconds"] == 1.5
     assert isinstance(record["ts"], (int, float))
 
 
 def test_none_fields_are_dropped_not_serialised(capsys):
-    main.log("test.event", error=None, job="x")
+    eventlog.log("test.event", error=None, job="x")
     record = _lines(capsys)[0]
     assert "error" not in record
 
 
 def test_level_filter_suppresses_below_threshold(capsys, monkeypatch):
-    monkeypatch.setattr(main, "_LOG_THRESHOLD", 30)
-    main.log("test.debug", level="debug")
-    main.log("test.info", level="info")
-    main.log("test.warning", level="warning")
+    monkeypatch.setattr(eventlog, "LOG_THRESHOLD", 30)
+    eventlog.log("test.debug", level="debug")
+    eventlog.log("test.info", level="info")
+    eventlog.log("test.warning", level="warning")
     events = [r["event"] for r in _lines(capsys)]
     assert events == ["test.warning"]
 
@@ -81,7 +84,7 @@ def test_static_requests_are_not_logged(capsys, client):
 
 
 def test_the_context_is_reset_between_requests(capsys):
-    main.log("test.outside", job="x")
+    eventlog.log("test.outside", job="x")
     assert "request_id" not in _lines(capsys)[0]
 
 
@@ -90,14 +93,14 @@ def test_create_task_copies_the_log_context(capsys):
     import asyncio
 
     async def scenario():
-        token = main._bind_log_context(request_id="rid42", route="/api/clip")
+        token = eventlog.bind_log_context(request_id="rid42", route="/api/clip")
         try:
             async def child():
-                main.log("test.from_task")
+                eventlog.log("test.from_task")
 
             await asyncio.create_task(child())
         finally:
-            main._reset_log_context(token)
+            eventlog.reset_log_context(token)
 
     asyncio.run(scenario())
     record = _lines(capsys)[0]
@@ -109,15 +112,15 @@ def test_encode_started_and_finished_carry_the_job(capsys):
     import asyncio
 
     async def fake_impl(filename, *args, **kwargs):
-        main.clip_jobs[filename]["tier"] = "libx264"
+        clips.clip_jobs[filename]["tier"] = "libx264"
 
-    original = main._clip_impl
-    main._clip_impl = fake_impl
+    original = clips.clip_impl
+    clips.clip_impl = fake_impl
     try:
-        asyncio.run(main._run_ffmpeg_clip("logme.mp4", "/tmp/x.mkv", 0.0, 2.0))
+        asyncio.run(clips.run_ffmpeg_clip("logme.mp4", "/tmp/x.mkv", 0.0, 2.0))
     finally:
-        main._clip_impl = original
-        main.clip_jobs.pop("logme.mp4", None)
+        clips.clip_impl = original
+        clips.clip_jobs.pop("logme.mp4", None)
     records = [r for r in _lines(capsys) if r.get("job") == "logme.mp4"]
     events = {r["event"] for r in records}
     assert {"encode.started", "encode.finished"} <= events

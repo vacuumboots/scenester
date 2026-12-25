@@ -1,5 +1,35 @@
 # Scenester Changelog
 
+## 2026-12-25 · v2.7.0: the HTTP layer is seven routers, not one 3,400-line module
+
+ROADMAP P2 "Split the HTTP layer by cluster". No frontend change, so no cache
+buster moved. `tests/openapi_snapshot.json` is byte-identical: same 27 paths,
+same operation ids, same route docstrings, same models.
+
+- `backend/main.py` is 228 lines (was 3,438 lines and 112 top-level
+  definitions): the app object, middleware registration, the lifespan and its
+  shutdown sweep, the static mount, `/healthz` and `/metrics`.
+- Seven route modules, one per cluster, each an `APIRouter` carrying the
+  original paths, handler names and docstrings: `routes_auth.py`,
+  `routes_library.py`, `routes_frames.py`, `routes_beats.py`,
+  `routes_quotes.py`, `routes_media.py`, `routes_clips.py`. Flat files beside
+  `naming.py`, not a package, so the container's flat `/app` layout is unchanged.
+- The shared layer came out first: `config.py` (every `SCENESTER_*` knob,
+  `env()` with the `CLIPARR_*` fallback, paths and cache dirs), `eventlog.py`,
+  `metrics.py` (plus `render(beat_queue_depth)` for the scrape), `state.py` (the
+  metadata TTL cache), `access.py`, `middleware.py`, `housekeeping.py`.
+- Three engines: `clips.py` (job registry, admission queue, ffmpeg/VAAPI tiers),
+  `frames.py` (single-flight extraction and the beat-cover prewarm), `quotes.py`
+  (the JSON subtitle index and the SQLite+FTS5 store).
+- Names lost their leading underscores on the way out (`_metadata` became
+  `state.metadata`, `_build_clip_cmd` became `clips.build_clip_cmd`), and every
+  cross-module reference is qualified (`config.CLIPS_DIR`, `metrics.met_inc`),
+  so each rule is patched where it lives rather than through `main`.
+- One bug caught by the lint gate during the move: two locals in `clips.clip_impl`
+  shadowed the functions they called once renamed (`meta_args = meta_args(meta)`),
+  fixed before the suite ran.
+- Tests: 430 pass (same count), coverage 84.09 % (was 83.07 %), ruff clean.
+
 ## 2026-12-25 · v2.6.17: one ffmpeg progress parser instead of two
 
 Duplication sweep, the named pair. No frontend change, so no cache buster

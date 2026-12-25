@@ -12,6 +12,7 @@ import hashlib
 import json
 
 import main
+import routes_library
 from fastapi.testclient import TestClient
 
 ITEMS = [{"media_id": 1, "title": "Film", "year": "2001"},
@@ -19,7 +20,7 @@ ITEMS = [{"media_id": 1, "title": "Film", "year": "2001"},
 
 
 def _client(monkeypatch, items=ITEMS):
-    monkeypatch.setattr(main, "_library_cache",
+    monkeypatch.setattr(routes_library, "library_cache",
                         {"items": None, "ts": 0.0, "raw": b"", "gzip": b""})
 
     async def fake_sections():
@@ -42,12 +43,12 @@ def test_library_serves_the_same_json_gzipped_or_not(monkeypatch):
     # the headers and length are what prove the bytes were the cached gzip.
     assert json.loads(raw.content) == {"items": ITEMS}
     assert json.loads(gz.content) == {"items": ITEMS}
-    assert raw.content == main._library_cache["raw"]
-    assert int(gz.headers["content-length"]) == len(main._library_cache["gzip"])
+    assert raw.content == routes_library.library_cache["raw"]
+    assert int(gz.headers["content-length"]) == len(routes_library.library_cache["gzip"])
 
 
 def test_encoded_body_round_trips():
-    raw, gz = main._encode_library_body(ITEMS)
+    raw, gz = routes_library.encode_library_body(ITEMS)
     assert json.loads(raw) == {"items": ITEMS}
     assert gzip.decompress(gz) == raw
     assert gz[:2] == b"\x1f\x8b"
@@ -55,14 +56,14 @@ def test_encoded_body_round_trips():
 
 def test_the_body_is_encoded_once_and_reused(monkeypatch):
     calls = []
-    real = main._encode_library_body
+    real = routes_library.encode_library_body
 
     def counting(items):
         calls.append(1)
         return real(items)
 
     client = _client(monkeypatch)
-    monkeypatch.setattr(main, "_encode_library_body", counting)
+    monkeypatch.setattr(routes_library, "encode_library_body", counting)
     for _ in range(3):
         assert client.get("/api/library", headers={"accept-encoding": "gzip"}).status_code == 200
     assert len(calls) == 1
@@ -84,5 +85,5 @@ RAW_SHA256 = "7c11f7b8a508e3293c13dace6da2e5a35879531630781cacaf999b69449bbffb"
 
 
 def test_the_raw_body_is_pinned_byte_for_byte():
-    raw, _gz = main._encode_library_body(ITEMS)
+    raw, _gz = routes_library.encode_library_body(ITEMS)
     assert hashlib.sha256(raw).hexdigest() == RAW_SHA256

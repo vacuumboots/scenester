@@ -4,8 +4,8 @@ Scenester is a tool I actually use to clip films out of my Plex library, not a
 demo built to look like one. This roadmap is ordered by what a stranger hits
 first: the repo, the README, the code, then the details.
 
-Last updated 2026-12-24 (P2.8 phone flow audit and its second pass at v2.6.6;
-P2.6 F6 and F3 shipped as v2.6.7 and v2.6.8). Current state: P0 and P1 are shipped (unprivileged
+Last updated 2026-12-25 (P2.7 router split shipped as v2.7.0; P2.6 F1-F6
+closed, P2.8 first and second passes closed at v2.6.9-v2.6.11). Current state: P0 and P1 are shipped (unprivileged
 container, no published port, shared-secret API gate, pinned build inputs, a
 shipped compose file, a generated demo loop, a rebuilt README and tagged
 releases through v2.1.0), and P3 is most of the way: the write-up is live, the
@@ -432,12 +432,16 @@ cache-busters move.
       `tests/openapi_snapshot.json` pins the HTTP surface (27 paths, 5 models)
       and is the guard for every later extraction. `main.py` 3,336 to 3,022
       lines, 398 tests, coverage 81.7 %.
-- [ ] **Split the HTTP layer by cluster.** `auth`, `library`, `frames`,
-      `beats`, `quotes`, `clips`, `media` as `APIRouter` modules, shared state
-      (caches, semaphores, metrics, `log`) in one module, `main.py` reduced to
-      a factory, middleware and lifespan. Done when the app module is under 300
-      lines, `app.openapi()` still matches the snapshot exactly, and every
-      route has moved without a redirect.
+- [x] **Split the HTTP layer by cluster (v2.7.0).** Seven `APIRouter` modules
+      (`routes_auth`, `routes_library`, `routes_frames`, `routes_beats`,
+      `routes_quotes`, `routes_media`, `routes_clips`, flat files so the
+      container layout is unchanged) over three engines (`clips.py`,
+      `frames.py`, `quotes.py`); the shared layer lives in `config.py`,
+      `eventlog.py`, `metrics.py`, `state.py`, `access.py`, `middleware.py`
+      and `housekeeping.py`. `main.py` is 228 lines: app, middleware,
+      lifespan, static mount, `/healthz`, `/metrics`. `app.openapi()` still
+      matches the snapshot byte for byte, every route moved with no redirect,
+      430 tests green, coverage 84.09 %, ruff clean.
 - [ ] **One module per concern in the frontend.** `app.js` is 4,113 lines of
       globals. Split into native ES modules (api, store, player, ribbon,
       beats, lines, tray, export, library) with no bundler: a single version

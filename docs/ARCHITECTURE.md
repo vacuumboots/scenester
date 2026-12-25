@@ -8,19 +8,41 @@ is not visible from a diagram.
 
 ```
 backend/
-  main.py       the FastAPI app: middleware, routes, the clip engine
-  naming.py     clip filenames, variant suffixes, cut digests
-  captions.py   SRT parsing, caption chunking and timing, the caption look
-  beats.py      the beat index: scan passes, grouping, the cached artifact
-  plex.py       Plex metadata, subtitles, audio tracks, the PIN flow
+  main.py              the FastAPI app: middleware registration, lifespan,
+                       static mount, /healthz, /metrics (228 lines)
+  config.py            every SCENESTER_* knob, env() and the CLIPARR_* fallback,
+                       paths and cache directories
+  eventlog.py          the JSON event log and its request context
+  metrics.py           the Prometheus counters, histograms and the scrape text
+  state.py             the shared Plex metadata TTL cache
+  access.py            the shared-secret API gate
+  middleware.py        access gate, request body limit, per-request timing
+  housekeeping.py      cache/clip pruners and the daily prune loop
+  routes_auth.py       /api/auth/* (PIN flow, unlock, logout)
+  routes_library.py    /api/sessions, /api/library, /api/thumb
+  routes_frames.py     /api/frame
+  routes_beats.py      /api/beats/*
+  routes_quotes.py     /api/quotes
+  routes_media.py      /api/media/stream, /api/subtitle*
+  routes_clips.py      /api/clip*, /api/download, /api/clips
+  clips.py             the clip engine: ffmpeg command, VAAPI tiers, job queue
+  frames.py            frame extraction cache, single-flight, beat-cover prewarm
+  quotes.py            subtitle-line index (JSON) and SQLite+FTS5 store
+  naming.py            clip filenames, variant suffixes, cut digests
+  captions.py          SRT parsing, caption chunking and timing, the caption look
+  beats.py             the beat index: scan passes, grouping, the cached artifact
+  plex.py              Plex metadata, subtitles, audio tracks, the PIN flow
 ```
 
 One home per rule. `naming.py` is the only place a filename is decided, and a
 filename is the clip cache key; `captions.py` is the only place caption text and
 look are decided, and both are pure functions so they can be tested without an
-encode. `main.py` holds the HTTP layer and the clip engine and nothing else;
-P2.7 is moving the routes out of it, one cluster per commit, each proved by
-`tests/openapi_snapshot.json` (the generated schema) and the full suite.
+encode; `clips.py` owns the ffmpeg command and its encoder tiers. `main.py`
+wires the app together: each route cluster is an `APIRouter` over its engine,
+and every cross-module reference is qualified (`config.CLIPS_DIR`,
+`metrics.met_inc`) so a rule lives and is patched in one module. The generated
+schema in `tests/openapi_snapshot.json` is what proves a move changed nothing:
+the same 27 paths, operation ids and route docstrings.
 
 ---
 

@@ -9,9 +9,9 @@ import asyncio
 import json
 
 import captions
-import main
 import plex
 import pytest
+import quotes
 
 SRT = """1
 00:00:01,000 --> 00:00:03,000
@@ -41,7 +41,7 @@ def env(tmp_path, monkeypatch):
     items = {"rows": [{"media_id": 7, "title": "Film", "year": 1926,
                        "file_path": str(media)}]}
 
-    monkeypatch.setattr(main, "_QUOTE_CACHE", cache)
+    monkeypatch.setattr(quotes, "QUOTE_CACHE", cache)
     monkeypatch.setattr(plex, "get_library_sections", _async(items["rows"]))
     monkeypatch.setattr(plex, "_find_subtitle_path", lambda _fp: str(srt))
 
@@ -57,7 +57,7 @@ def env(tmp_path, monkeypatch):
 
 
 def _build():
-    return asyncio.run(main._build_quote_index())
+    return asyncio.run(quotes.build_quote_index())
 
 
 def test_first_build_parses_and_writes_the_cache(env):
@@ -67,7 +67,7 @@ def test_first_build_parses_and_writes_the_cache(env):
     assert [entry["media_id"] for entry in index] == [7]
     assert index[0]["lines"][0][2].startswith("The wagon")
     raw = json.loads(env["cache"].read_text(encoding="utf-8"))
-    assert raw["version"] == main.QUOTE_INDEX_VERSION
+    assert raw["version"] == quotes.QUOTE_INDEX_VERSION
     assert list(raw["entries"]) == ["7"]
 
 
@@ -97,13 +97,13 @@ def test_a_corrupt_cache_is_rebuilt_not_trusted(env):
 
     assert env["calls"]["n"] == 1
     assert len(index[0]["lines"]) == 2
-    assert json.loads(env["cache"].read_text(encoding="utf-8"))["version"] == main.QUOTE_INDEX_VERSION
+    assert json.loads(env["cache"].read_text(encoding="utf-8"))["version"] == quotes.QUOTE_INDEX_VERSION
 
 
 def test_an_older_index_version_is_rebuilt(env):
     _build()
     raw = json.loads(env["cache"].read_text(encoding="utf-8"))
-    raw["version"] = main.QUOTE_INDEX_VERSION + 1
+    raw["version"] = quotes.QUOTE_INDEX_VERSION + 1
     env["cache"].write_text(json.dumps(raw), encoding="utf-8")
 
     _build()
@@ -148,15 +148,15 @@ def test_a_new_subtitle_changes_the_signature(env, monkeypatch):
 
 
 def test_refresh_installs_an_index_when_a_subtitle_appears(env, monkeypatch):
-    for name, value in (("_quote_index", None), ("_quote_index_ts", 0.0),
-                        ("_quote_index_sig", None)):
-        monkeypatch.setattr(main, name, value)
+    for name, value in (("quote_index", None), ("quote_index_ts", 0.0),
+                        ("quote_index_sig", None)):
+        monkeypatch.setattr(quotes, name, value)
     monkeypatch.setattr(plex, "_find_subtitle_path", lambda _fp: None)
-    asyncio.run(main._refresh_quote_index(force=True))
-    assert main._quote_index == []
+    asyncio.run(quotes.refresh_quote_index(force=True))
+    assert quotes.quote_index == []
 
     monkeypatch.setattr(plex, "_find_subtitle_path", lambda _fp: str(env["srt"]))
-    asyncio.run(main._refresh_quote_index(force=True))
+    asyncio.run(quotes.refresh_quote_index(force=True))
 
-    assert [m["media_id"] for m in main._quote_index] == [7]
-    assert main._quote_index[0]["lines"][0][2].startswith("The wagon")
+    assert [m["media_id"] for m in quotes.quote_index] == [7]
+    assert quotes.quote_index[0]["lines"][0][2].startswith("The wagon")

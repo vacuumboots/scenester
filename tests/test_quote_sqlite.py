@@ -13,6 +13,7 @@ import captions
 import main
 import plex
 import pytest
+import quotes
 from fastapi.testclient import TestClient
 
 SRT_A = """1
@@ -93,7 +94,7 @@ def lib(tmp_path, monkeypatch):
     by_path = {f["file_path"]: f["_srt"] for f in films}
     items = [{k: v for k, v in f.items() if k != "_srt"} for f in films]
 
-    monkeypatch.setattr(main, "_QUOTE_DB", tmp_path / "quotes.sqlite")
+    monkeypatch.setattr(quotes, "QUOTE_DB", tmp_path / "quotes.sqlite")
     monkeypatch.setattr(plex, "_find_subtitle_path", lambda fp: by_path.get(fp))
     calls = {"n": 0}
     real_parse = captions.parse_srt
@@ -105,11 +106,11 @@ def lib(tmp_path, monkeypatch):
     monkeypatch.setattr(captions, "parse_srt", counting)
 
     def build_sqlite():
-        sig, parsed, n = main._sqlite_quote_build(items)
+        sig, parsed, n = quotes.sqlite_quote_build(items)
         return sig, parsed, n
 
     def build_json():
-        index, _entries, parsed = main._parse_subtitles(items, {})
+        index, _entries, parsed = quotes.parse_subtitles(items, {})
         return index, parsed
 
     return {"items": items, "films": films, "calls": calls,
@@ -120,8 +121,8 @@ def test_recorded_queries_return_identical_lists(lib):
     index, _ = lib["build_json"]()
     lib["build_sqlite"]()
     for q in QUERIES:
-        want = main._search_quote_index(index, q)
-        got = main._sqlite_quote_search(q)
+        want = quotes.search_quote_index(index, q)
+        got = quotes.sqlite_quote_search(q)
         assert got == want, q
 
 
@@ -130,18 +131,18 @@ def test_the_caps_and_order_match_too(lib):
     lib["build_sqlite"]()
     # One line per film: both stores must agree row for row.
     for q in ("cat", "the", "wagon"):
-        assert (main._sqlite_quote_search(q, per_movie=1)
-                == main._search_quote_index(index, q, per_movie=1)), q
+        assert (quotes.sqlite_quote_search(q, per_movie=1)
+                == quotes.search_quote_index(index, q, per_movie=1)), q
     # A tiny global cap: same prefix, in the same order.
-    assert (main._sqlite_quote_search("cat", cap=2)
-            == main._search_quote_index(index, "cat", cap=2))
+    assert (quotes.sqlite_quote_search("cat", cap=2)
+            == quotes.search_quote_index(index, "cat", cap=2))
 
 
 def test_per_movie_cap_is_three_lines_not_three_words(lib):
     lib["build_sqlite"]()
-    hits = main._sqlite_quote_search("cat")
+    hits = quotes.sqlite_quote_search("cat")
     alpha = [m for m in hits if m["media_id"] == 11]
-    assert len(alpha) == main._QUOTE_LINES_PER_MOVIE == 3
+    assert len(alpha) == quotes.QUOTE_LINES_PER_MOVIE == 3
     assert [m["start"] for m in alpha] == [1.0, 3.0, 5.0]
     # "indications of cats" is not a hit for "cat": word boundaries hold.
     assert all("indications" not in m["text"] and "cats" not in m["text"] for m in hits)
@@ -158,10 +159,10 @@ def test_second_build_reuses_rows_and_an_edit_reparses(lib):
         fh.write("\n9\n00:00:17,000 --> 00:00:18,000\nthe cat returns\n")
     _sig, parsed, n = lib["build_sqlite"]()
     assert parsed == 1 and lib["calls"]["n"] == 3          # only the edited film
-    hits = [m for m in main._sqlite_quote_search("cat") if m["media_id"] == 11]
+    hits = [m for m in quotes.sqlite_quote_search("cat") if m["media_id"] == 11]
     assert [h["start"] for h in hits] == [1.0, 3.0, 5.0]   # still the first three
     assert any(m["text"] == "the cat sat on the mat" for m in
-               main._sqlite_quote_search("mat"))
+               quotes.sqlite_quote_search("mat"))
 
 
 def test_a_renamed_film_a_dropped_film_and_a_new_one(lib, monkeypatch):
@@ -172,9 +173,9 @@ def test_a_renamed_film_a_dropped_film_and_a_new_one(lib, monkeypatch):
     dropped = lib["items"].pop()
     _sig, parsed, n = lib["build_sqlite"]()
     assert parsed == 0 and n == 1
-    assert {m["title"] for m in main._sqlite_quote_search("cat")} == {"Alpha (renamed)"}
-    assert main._sqlite_quote_search("wagon") == []
-    conn = main._quote_db_connect()
+    assert {m["title"] for m in quotes.sqlite_quote_search("cat")} == {"Alpha (renamed)"}
+    assert quotes.sqlite_quote_search("wagon") == []
+    conn = quotes.quote_db_connect()
     try:
         assert conn.execute("SELECT COUNT(*) FROM films").fetchone()[0] == 1
         assert conn.execute("SELECT COUNT(*) FROM lines WHERE media_id=12").fetchone()[0] == 0
@@ -194,19 +195,19 @@ def test_a_new_film_is_added_on_the_next_build(lib, monkeypatch):
     _sig, parsed, n = lib["build_sqlite"]()
     assert parsed == 1 and n == 3
     # Gamma points at Alpha's subtitle, so both now answer "mat"; Beta keeps "wagon".
-    assert {m["title"] for m in main._sqlite_quote_search("mat")} == {"Alpha", "Gamma"}
-    assert {m["title"] for m in main._sqlite_quote_search("wagon")} == {"Beta"}
+    assert {m["title"] for m in quotes.sqlite_quote_search("mat")} == {"Alpha", "Gamma"}
+    assert {m["title"] for m in quotes.sqlite_quote_search("wagon")} == {"Beta"}
 
 
 def test_route_answers_like_the_json_index(client, lib, monkeypatch):
     index, _ = lib["build_json"]()
     lib["build_sqlite"]()
-    monkeypatch.setattr(main, "QUOTE_STORE_SQLITE", False)
-    monkeypatch.setattr(main, "_get_quote_index", _value(index))
+    monkeypatch.setattr(quotes, "QUOTE_STORE_SQLITE", False)
+    monkeypatch.setattr(quotes, "get_quote_index", _value(index))
     json_body = client.get("/api/quotes?q=cat").json()
 
-    monkeypatch.setattr(main, "QUOTE_STORE_SQLITE", True)
-    monkeypatch.setattr(main, "_get_quote_store", _value(True))
+    monkeypatch.setattr(quotes, "QUOTE_STORE_SQLITE", True)
+    monkeypatch.setattr(quotes, "get_quote_store", _value(True))
     sql_body = client.get("/api/quotes?q=cat").json()
     assert sql_body == json_body
     assert sql_body["matches"] and sql_body["truncated"] is False
@@ -214,8 +215,8 @@ def test_route_answers_like_the_json_index(client, lib, monkeypatch):
 
 
 def test_sqlite_route_502s_when_the_store_cannot_build(client, lib, monkeypatch):
-    monkeypatch.setattr(main, "QUOTE_STORE_SQLITE", True)
-    monkeypatch.setattr(main, "_get_quote_store", _value(False))
+    monkeypatch.setattr(quotes, "QUOTE_STORE_SQLITE", True)
+    monkeypatch.setattr(quotes, "get_quote_store", _value(False))
     assert client.get("/api/quotes?q=cat").status_code == 502
 
 
@@ -225,20 +226,20 @@ def test_the_store_signature_matches_the_json_signature(lib):
     sig_json = tuple(sorted(
         (i["media_id"], i["file_path"],
          (plex._find_subtitle_path(i["file_path"]),
-          main._quote_source(plex._find_subtitle_path(i["file_path"]))["size"],
-          main._quote_source(plex._find_subtitle_path(i["file_path"]))["mtime"]))
+          quotes.quote_source(plex._find_subtitle_path(i["file_path"]))["size"],
+          quotes.quote_source(plex._find_subtitle_path(i["file_path"]))["mtime"]))
         for i in lib["items"]))
     assert sig_sql == sig_json
 
 
 def test_fts5_absence_is_detected_and_not_fatal(monkeypatch):
-    assert main._fts5_available() is True      # the CI image has FTS5
+    assert quotes.fts5_available() is True      # the CI image has FTS5
 
     def no_fts(*_a, **_k):
         raise sqlite3.OperationalError("no such module: fts5")
 
-    monkeypatch.setattr(main.sqlite3, "connect", no_fts)
-    assert main._fts5_available() is False
+    monkeypatch.setattr(sqlite3, "connect", no_fts)
+    assert quotes.fts5_available() is False
 
 
 def _value(v):
