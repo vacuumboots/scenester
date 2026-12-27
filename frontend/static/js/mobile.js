@@ -5,7 +5,7 @@
 
 import { fmtTime } from "./dom.js";
 import { watchHeadHeight } from "./editor.js";
-import { captionColor, captionHighlight, captionPosition, captionSize, captionStyle, captionWords, captionsAvailable, downloadClip } from "./export.js";
+import { captionColor, captionHighlight, captionMotion, captionPosition, captionSize, captionStyle, captionWords, captionsAvailable, downloadClip } from "./export.js";
 import { activeLineIdx, findLineAt, setActiveLine } from "./lines.js";
 import { playClip, seekVideoTo } from "./player.js";
 import { MIN_CLIP_SECONDS, S, applySelection, sel, selDuration, selEmpty, sliderEnd, sliderStart, state } from "./store.js";
@@ -747,6 +747,7 @@ export function mobRenderCaptionOpts() {
   mobMarkActive(".cap-style-btn", "data-style", captionStyle);
   mobMarkActive(".cap-words-btn", "data-words", String(captionWords));
   mobMarkActive(".cap-hl-btn", "data-hl", captionHighlight);
+  mobMarkActive(".cap-motion-btn", "data-motion", captionMotion);
 }
 
 function mobMarkActive(selector, attr, value) {

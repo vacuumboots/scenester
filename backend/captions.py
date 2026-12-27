@@ -105,7 +105,9 @@ CAPTION_CHUNK_GAP = 0.02      # air between chunks that had to be pushed
 # ASS override blocks are introduced by a backslash. Built from chr(92) because
 # a backslash typed into an editor or patch payload can arrive doubled, and a
 # doubled tag renders as literal text in libass with nothing failing.
-_ASS_KARAOKE = chr(92) + "k"
+# \kf (not \k): the highlight sweeps across the word instead of snapping on at
+# its start, which is the karaoke look people recognise.
+_ASS_KARAOKE = chr(92) + "kf"
 CAPTION_MIN_DISPLAY = 0.40    # shortest chunk worth reading
 CAPTION_MIN_VISIBLE = 0.12    # last resort so no chunk is zero-length
 
@@ -268,6 +270,40 @@ _CAPTION_HIGHLIGHTS = {
     "blue": "&H00FFC24F",     # #4FC2FF
 }
 
+# Event-level motion presets: ASS \t transforms timed in ms from the event's
+# own start. One leading override block per caption; the browser preview
+# interpolates the same curve from the playhead offset so what you see while
+# trimming is what burns. "pop" overshoots to 106% at 90ms and settles by 190ms;
+# "fade" fades in over 120ms with no fade out.
+CAPTION_MOTIONS = ("none", "pop", "fade")
+
+
+def _tags(*names: str) -> str:
+    """Join ASS override tag names, each with its leading backslash.
+
+    Built from chr(92): a backslash typed through an editor or patch payload
+    can arrive doubled, and a doubled tag renders as literal text in libass
+    while nothing fails.
+    """
+    return "".join(chr(92) + n for n in names)
+
+
+_POP_OVERSHOOT = _tags("fscx106", "fscy106")
+_POP_SETTLE = _tags("fscx100", "fscy100")
+_MOTION_TAGS = {
+    "none": "",
+    "pop": _tags("fscx88", "fscy88",
+                 "t(0,90," + _POP_OVERSHOOT + ")",
+                 "t(90,190," + _POP_SETTLE + ")"),
+    "fade": _tags("fad(120,0)"),
+}
+
+
+def caption_motion_key(caption_motion: str) -> str:
+    """The known motion a request names, falling back to no motion."""
+    return caption_motion if caption_motion in _MOTION_TAGS else "none"
+
+
 # What makes each look distinct. The typeface is the one that exists in the
 # image (`python:3.12-slim` + DejaVu only), and Bold is a real style field:
 # naming a face "Arial Bold" without it resolved to DejaVu's Book weight.
@@ -348,18 +384,27 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
 
 
-def _ass_events(chunks: list[dict], karaoke: bool) -> list[str]:
-    """One Dialogue line per chunk; ``\\k`` tags when the look highlights words."""
+def _ass_events(chunks: list[dict], karaoke: bool,
+                motion: str = "none") -> list[str]:
+    """One Dialogue line per chunk.
+
+    ``motion`` adds a leading override block that animates the whole caption
+    (\\t scale overshoot for pop, \\fad for fade); karaoke adds per-word
+    \\kf sweep tags. Both are timed from the event's own start, which is why
+    the preview measures its animations from the chunk start as well.
+    """
+    prefix = _MOTION_TAGS.get(caption_motion_key(motion), "")
+    lead = ("{" + prefix + "}") if prefix else ""
     lines: list[str] = []
     for c in chunks:
         if karaoke:
             ks = karaoke_durations(c["words"], c["end"] - c["start"])
-            text = " ".join(f"{{{_ASS_KARAOKE}{k}}}{w}" for k, w in zip(ks, c["words"], strict=True))
+            body = " ".join(f"{{{_ASS_KARAOKE}{k}}}{w}" for k, w in zip(ks, c["words"], strict=True))
         else:
-            text = " ".join(c["words"])
+            body = " ".join(c["words"])
         lines.append(
             f"Dialogue: 0,{_fmt_ass_timestamp(c['start'])},"
-            f"{_fmt_ass_timestamp(c['end'])},Default,,0,0,0,,{text}"
+            f"{_fmt_ass_timestamp(c['end'])},Default,,0,0,0,,{lead}{body}"
         )
     return lines
 
@@ -388,7 +433,8 @@ def caption_burn(entries: list[dict], start_sec: float, duration: float,
                  words_per_chunk: int, caption_color: str,
                  caption_position: str, caption_size: str,
                  caption_style: str,
-                 caption_highlight: str = "yellow") -> str | None:
+                 caption_highlight: str = "yellow",
+                 caption_motion: str = "none") -> str | None:
     """The complete .ass document for the cues that overlap this clip, or None.
 
     Returns text rather than writing a file so the caller keeps ownership of
@@ -401,5 +447,8 @@ def caption_burn(entries: list[dict], start_sec: float, duration: float,
         return None
     look = caption_look(caption_color, caption_size, caption_position,
                         caption_style, caption_highlight)
-    events = "\n".join(_ass_events(chunks, karaoke=caption_style_key(caption_style) == "karaoke"))
+    events = "\n".join(_ass_events(
+        chunks, karaoke=caption_style_key(caption_style) == "karaoke",
+        motion=caption_motion,
+    ))
     return _ASS_HEADER.format(**look) + events + "\n"

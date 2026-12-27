@@ -2,7 +2,7 @@
  * Export options, the clip download and the clips gallery.
  */
 
-import { chunkEntries, clipCaptionEntries, karaokeWordAt } from "./captions.js";
+import { chunkEntries, clipCaptionEntries, karaokeProgress } from "./captions.js";
 import { dom, escAttr, escHtml, fmtTime } from "./dom.js";
 import { renderContinue } from "./library.js";
 import { mobLast, mobRender, mobRenderCaptionOpts } from "./mobile.js";
@@ -21,6 +21,7 @@ export var captionSize = "medium";        // "small" | "medium" | "large"
 export var captionStyle = "outline";      // "outline" | "box" | "tiktok" | "karaoke"
 export var captionWords = 3;              // words per caption chunk (1-4)
 export var captionHighlight = "yellow";   // karaoke spoken-word colour
+export var captionMotion = "none";        // "none" | "pop" | "fade"
 var clipFormat = "mp4";            // "mp4" or "gif"
 
 // The option sets the backend validates. Mirrored here so a stored payload from
@@ -28,6 +29,7 @@ var clipFormat = "mp4";            // "mp4" or "gif"
 var CAP_STYLES = ["outline", "box", "tiktok", "karaoke"];
 var CAP_COLOURS = ["white", "yellow"];
 var CAP_HIGHLIGHTS = ["yellow", "green", "pink", "blue"];
+var CAP_MOTIONS = ["none", "pop", "fade"];
 var CAP_WORDS = [1, 2, 3, 4];
 
 export function updateDownloadButton() {
@@ -114,6 +116,12 @@ export function setCaptionSize(size) {
   saveExportOpts();
 }
 
+export function setCaptionMotion(motion) {
+  captionMotion = (CAP_MOTIONS.indexOf(motion) !== -1) ? motion : "none";
+  updateToggleButtons();
+  saveExportOpts();
+}
+
 export function setCaptionStyle(style) {
   captionStyle = (CAP_STYLES.indexOf(style) !== -1) ? style : "outline";
   updateToggleButtons();
@@ -172,6 +180,7 @@ function saveExportOpts() {
       style: captionStyle,
       words: captionWords,
       highlight: captionHighlight,
+      motion: captionMotion,
       format: clipFormat,
     }));
   } catch (e) { /* private mode: no memory, no failure */ }
@@ -195,6 +204,7 @@ export function restoreExportOpts() {
   if (CAP_STYLES.indexOf(o.style) !== -1) captionStyle = o.style;
   if (CAP_WORDS.indexOf(o.words) !== -1) captionWords = o.words;
   if (CAP_HIGHLIGHTS.indexOf(o.highlight) !== -1) captionHighlight = o.highlight;
+  if (CAP_MOTIONS.indexOf(o.motion) !== -1) captionMotion = o.motion;
   if (o.format === "gif" || o.format === "mp4") clipFormat = o.format;
 }
 
@@ -342,7 +352,35 @@ function captionCssState() {
   return { look: look, colour: colour, highlight: highlight, karaoke: captionStyle === "karaoke" };
 }
 
-function paintCaption(el, txt, words, spoken, frameHeight, extraClass) {
+// Motion presets mirror backend captions._MOTION_TAGS, timed in ms from the
+// chunk's own start: "pop" scales 88% -> 106% at 90ms -> 100% at 190ms, "fade"
+// ramps opacity over 120ms. Interpolated from the playhead offset so the
+// preview shows the same motion the burn draws.
+function captionMotionState(tRel) {
+  var ms = tRel * 1000;
+  if (captionMotion === "pop") {
+    var scale;
+    if (ms <= 0) scale = 0.88;
+    else if (ms < 90) scale = 0.88 + (1.06 - 0.88) * (ms / 90);
+    else if (ms < 190) scale = 1.06 + (1.0 - 1.06) * ((ms - 90) / 100);
+    else scale = 1;
+    return { scale: scale, opacity: 1 };
+  }
+  if (captionMotion === "fade") {
+    return { scale: 1, opacity: Math.max(0, Math.min(1, ms / 120)) };
+  }
+  return { scale: 1, opacity: 1 };
+}
+
+// The karaoke sweep as a text clip: the sung share of a word is the highlight
+// colour, the rest the text colour. libass \kf sweeps the same way.
+function karaokeGradient(base, hl, p) {
+  var pct = (Math.max(0, Math.min(1, p)) * 100).toFixed(1) + "%";
+  return "linear-gradient(90deg, " + hl + " 0%, " + hl + " " + pct +
+    ", " + base + " " + pct + ", " + base + " 100%)";
+}
+
+function paintCaption(el, txt, words, frameHeight, progress, extraClass) {
   var cs = captionCssState();
   var look = cs.look;
   el.className = "cap-preview cap-pos-" + captionPosition + " cap-style-" + captionStyle +
@@ -359,7 +397,9 @@ function paintCaption(el, txt, words, spoken, frameHeight, extraClass) {
     if (i) txt.appendChild(document.createTextNode(" "));
     if (cs.karaoke) {
       var w = document.createElement("span");
-      w.className = "cap-word" + (spoken >= i ? " cap-word-on" : "");
+      w.className = "cap-word";
+      var p = (progress && progress[i]) || 0;
+      w.style.backgroundImage = karaokeGradient(cs.colour, cs.highlight, p);
       w.textContent = words[i];
       txt.appendChild(w);
     } else {
@@ -424,10 +464,14 @@ export function renderCaptionPreview() {
   el.style.width = keptW + "px";
   el.style.height = rect.height + "px";
   var tRel = vid.currentTime - rangeStart - chunk.start;
-  var spoken = captionStyle === "karaoke"
-    ? karaokeWordAt(chunk.words, chunk.end - chunk.start, tRel)
-    : -1;
-  paintCaption(el, txt, chunk.words, spoken, rect.height);
+  var progress = null;
+  if (captionStyle === "karaoke") {
+    progress = karaokeProgress(chunk.words, chunk.end - chunk.start, tRel);
+  }
+  paintCaption(el, txt, chunk.words, rect.height, progress);
+  var motion = captionMotionState(tRel);
+  txt.style.transform = motion.scale === 1 ? "" : "scale(" + motion.scale.toFixed(4) + ")";
+  txt.style.opacity = motion.opacity === 1 ? "" : motion.opacity.toFixed(3);
   // "flex", not "block": the inline style would otherwise beat the
   // stylesheet's display:flex and the position presets would do nothing.
   if (el.style.display !== "flex") el.style.display = "flex";
@@ -449,8 +493,9 @@ export function renderCaptionStage() {
   el.style.top = "0px";
   el.style.width = "100%";
   el.style.height = "100%";
-  // Karaoke previews mid-sentence: the second word is the lit one.
-  paintCaption(el, txt, CAP_STAGE_WORDS, captionStyle === "karaoke" ? 1 : -1, h, "cap-stage-layer");
+  // Karaoke sample shows all three sweep states: finished, half-swept, not yet.
+  var progress = captionStyle === "karaoke" ? [1, 0.5, 0] : null;
+  paintCaption(el, txt, CAP_STAGE_WORDS, h, progress, "cap-stage-layer");
 }
 
 export function updateSocialToggles() {
@@ -576,6 +621,7 @@ export async function downloadClip() {
       caption_size: captionSize,
       caption_style: captionStyle,
       caption_highlight: captionHighlight,
+      caption_motion: captionMotion,
       words_per_chunk: captionWords,
       format: clipFormat,
     };

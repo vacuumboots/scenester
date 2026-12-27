@@ -162,8 +162,8 @@ def test_karaoke_events_carry_per_word_kar_timing():
     ass = captions.caption_burn(entries, 0.0, 3.0, 3,
                                "white", "bottom", "medium", "karaoke", "pink")
     line = _dialogue(ass)[0]
-    assert "{\\k" in line
-    tags = [int(n) for n in re.findall(r"\\k(\d+)", line)]
+    assert "{\\kf" in line, "the highlight sweeps (\\kf), it does not snap (\\k)"
+    tags = [int(n) for n in re.findall(r"\\kf?(\d+)", line)]
     assert len(tags) == 3
     assert sum(tags) == 300, "the tags cover the chunk's own 3s exactly"
     assert ",&H00C34FFF,&H00FFFFFF," in ass, "primary (sung) then secondary (unsung)"
@@ -173,7 +173,44 @@ def test_only_karaoke_writes_kar_timing_tags():
     entries = [{"start": 0.0, "end": 3.0, "text": "hello there world"}]
     ass = captions.caption_burn(entries, 0.0, 3.0, 3,
                                "white", "bottom", "medium", "tiktok")
-    assert "{\\k" not in _dialogue(ass)[0]
+    assert "\\k" not in _dialogue(ass)[0]
+
+
+def test_motion_pop_scales_each_event_with_an_overshoot():
+    entries = [{"start": 0.0, "end": 3.0, "text": "hello there"}]
+    ass = captions.caption_burn(entries, 0.0, 3.0, 3,
+                               "white", "bottom", "medium", "outline",
+                               "yellow", "pop")
+    line = _dialogue(ass)[0]
+    assert "{\\fscx88\\fscy88\\t(0,90,\\fscx106\\fscy106)\\t(90,190,\\fscx100\\fscy100)}" in line
+    assert line.endswith("HELLO THERE")
+
+
+def test_motion_fade_fades_each_event_in():
+    entries = [{"start": 0.0, "end": 3.0, "text": "hello there"}]
+    ass = captions.caption_burn(entries, 0.0, 3.0, 3,
+                               "white", "bottom", "medium", "outline",
+                               "yellow", "fade")
+    assert "{\\fad(120,0)}HELLO THERE" in _dialogue(ass)[0]
+
+
+def test_motion_none_adds_no_override_block():
+    entries = [{"start": 0.0, "end": 3.0, "text": "hello there"}]
+    ass = captions.caption_burn(entries, 0.0, 3.0, 3,
+                               "white", "bottom", "medium", "outline")
+    assert _dialogue(ass)[0].endswith(",,HELLO THERE")
+
+
+def test_motion_and_karaoke_combine_in_one_event():
+    entries = [{"start": 0.0, "end": 3.0, "text": "hello there world"}]
+    ass = captions.caption_burn(entries, 0.0, 3.0, 3,
+                               "white", "bottom", "medium", "karaoke",
+                               "yellow", "pop")
+    line = _dialogue(ass)[0]
+    assert "{\\fscx88" in line
+    assert "\\kf" in line
+    # the motion block leads the event; the sweep tags follow each word
+    assert line.index("{\\fscx88") < line.index("\\kf")
 
 
 def test_word_groups_and_karaoke_durations_are_proportional():

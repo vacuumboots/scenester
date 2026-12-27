@@ -42,7 +42,7 @@ _NODE = r"""
 const mod = await import(process.argv[1]);
 const entries = JSON.parse(process.argv[2]);
 const wordSets = JSON.parse(process.argv[3]);
-const out = { clipped: {}, chunks: {}, durations: [], wordAt: {} };
+const out = { clipped: {}, chunks: {}, durations: [], progress: {} };
 // clipCaptionEntries: the same slice caption_burn applies before chunking.
 for (const [start, end] of [[0, 99], [4.0, 8.0], [6.0, 6.5]]) {
   out.clipped[start + "-" + end] = mod.clipCaptionEntries(entries, start, end);
@@ -57,10 +57,13 @@ for (const words of wordSets) {
   }
 }
 for (const d of [1.0, 2.5]) {
-  // karaokeWordAt at every centisecond the chunk can show
+  // the sweep progress of each word at every centisecond the chunk can show
   const words = ["A", "BB", "CCC"];
-  out.wordAt[d.toFixed(1)] = Array.from({ length: Math.floor(d * 100) },
-    (_, cs) => mod.karaokeWordAt(words, d, cs / 100));
+  const rows = [];
+  for (let cs = 0; cs < Math.floor(d * 100); cs++) {
+    rows.push(mod.karaokeProgress(words, d, cs / 100).map((v) => Math.round(v * 1e6) / 1e6));
+  }
+  out.progress[d.toFixed(1)] = rows;
 }
 console.log(JSON.stringify(out));
 """
@@ -106,22 +109,32 @@ def test_karaoke_durations_round_the_same_way():
     assert out["durations"] == expected
 
 
-def test_karaoke_word_highlight_window_matches_the_k_tags():
-    """libass lights a \\k word for its own window (measured), so the preview's
-    word index at a centisecond must be the word whose cumulative window covers
-    it."""
+def test_karaoke_sweep_progress_matches_the_kf_windows():
+    """libass \kf sweeps each word over its own window, so the preview's
+    progress is 0 before it, 1 after it and linear inside it."""
     out = _node_output()
     words = ["A", "BB", "CCC"]
     for d in (1.0, 2.5):
         ds = captions.karaoke_durations(words, d)
+        windows = []
+        acc = 0
+        for k in ds:
+            windows.append((acc / 100, (acc + k) / 100))
+            acc += k
         expect = []
         for cs in range(int(round(d * 100))):
-            acc = 0
-            idx = len(ds) - 1
-            for i, k in enumerate(ds):
-                acc += k
-                if cs < acc:
-                    idx = i
-                    break
-            expect.append(idx)
-        assert out["wordAt"][f"{d:.1f}"] == expect
+            t = cs / 100
+            row = []
+            for w0, w1 in windows:
+                if t <= w0:
+                    row.append(0.0)
+                elif t >= w1:
+                    row.append(1.0)
+                else:
+                    row.append((t - w0) / max(w1 - w0, 1e-6))
+            expect.append(row)
+        got = out["progress"][f"{d:.1f}"]
+        assert len(got) == len(expect)
+        for a, b in zip(got, expect, strict=True):
+            assert len(a) == len(b)
+            assert all(abs(x - y) < 1e-5 for x, y in zip(a, b, strict=True)), (a, b)

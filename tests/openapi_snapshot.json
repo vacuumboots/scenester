@@ -57,6 +57,16 @@
       "title": "Caption Highlight",
       "type": "string"
      },
+     "caption_motion": {
+      "default": "none",
+      "enum": [
+       "none",
+       "pop",
+       "fade"
+      ],
+      "title": "Caption Motion",
+      "type": "string"
+     },
      "caption_position": {
       "default": "bottom",
       "enum": [

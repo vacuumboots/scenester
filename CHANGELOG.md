@@ -1,5 +1,26 @@
 # Scenester Changelog
 
+## 2026-12-26 · v2.10.0: motion and a karaoke sweep, still zero new dependencies
+
+Two cheap upgrades to how captions move, both pure ASS tags in the generated
+burn so the container, the encode tiers and the dependency set do not change:
+
+- **Motion presets** (`caption_motion`: none / pop / fade): each caption pops in
+  with a short overshoot (`\fscx88\fscy88` then `\t(0,90,...106%)` and
+  `\t(90,190,...100%)`) or fades over 120ms (`\fad(120,0)`). Event-level, so
+  every look gets it, and the browser preview interpolates the same curve from
+  the playhead offset (scale/opacity) instead of guessing.
+- **Karaoke now sweeps** (`\kf` instead of `\k`): the highlight fills each word
+  left to right across its own window instead of snapping on at its start.
+  The preview mirrors the sweep per word as a clipped gradient and the sample
+  stage shows all three states (finished, half-swept, unsung).
+- New Motion row in the Clip options sheet (None / Pop / Fade), persisted with
+  the other caption choices and carried into the filename as `-pop` / `-fade`
+  so the clip cache cannot serve a static render for a moving one.
+- Playwright covers the motion curve at 0 / 90 / 250ms and the fade at 0 / 60 /
+  200ms, the sheet's motion row and the sweep gradients, and the POST body
+  (32 runs). Backend: 449 tests, OpenAPI snapshot updated, ruff clean.
+
 ## 2026-12-26 · v2.9.1: preview follows the film while an edge rides the playhead
 
 Setting a Start point made the caption preview vanish. The preview clipped its

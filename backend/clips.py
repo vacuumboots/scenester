@@ -377,6 +377,7 @@ async def clip_impl(
     caption_size: str = "medium",
     caption_style: str = "outline",
     caption_highlight: str = "yellow",
+    caption_motion: str = "none",
 ):
     """Build and run the ffmpeg command for one clip, writing clip_jobs.
 
@@ -402,7 +403,7 @@ async def clip_impl(
             ass = captions.caption_burn(
                 entries, start_sec, duration, words_per_chunk,
                 caption_color, caption_position, caption_size, caption_style,
-                caption_highlight,
+                caption_highlight, caption_motion,
             )
             if ass:
                 tmp_sub = config.CLIPS_DIR / f".caption_{filename}.ass"
@@ -588,6 +589,7 @@ async def run_ffmpeg_clip(
     caption_size: str = "medium",
     caption_style: str = "outline",
     caption_highlight: str = "yellow",
+    caption_motion: str = "none",
 ):
     """Run a clip and mark clip_jobs done on completion OR unexpected error.
 
@@ -631,6 +633,7 @@ async def run_ffmpeg_clip(
             filename, file_path, start_sec, duration, meta, subtitle_path,
             vertical, words_per_chunk, caption_color, caption_position, fmt,
             audio_track, caption_size, caption_style, caption_highlight,
+            caption_motion,
         )
     except asyncio.CancelledError:
         # A cancel is a decision, not a fault: record the reason for the client
@@ -748,6 +751,7 @@ async def run_ffmpeg_multi(
     caption_size: str = "medium",
     caption_style: str = "outline",
     caption_highlight: str = "yellow",
+    caption_motion: str = "none",
 ):
     """Render an ordered list of ranges into one stitched clip.
 
@@ -791,7 +795,7 @@ async def run_ffmpeg_multi(
                 seg_name, file_path, s, e - s, meta, subtitle_path,
                 vertical, words_per_chunk, caption_color, caption_position,
                 "mp4", audio_track, caption_size, caption_style,
-                caption_highlight,
+                caption_highlight, caption_motion,
             )
             job = clip_jobs.pop(seg_name, None)
             if job and job.get("error"):

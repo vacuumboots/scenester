@@ -130,18 +130,21 @@ export function karaokeDurations(words, duration) {
 }
 
 /**
- * The index of the word that is lit at `t` seconds into a karaoke chunk, or -1
- * before/after the chunk. Word i's window starts at the sum of the earlier
- * durations (libass lights a \k word for its own window, the first included).
+ * Per-word sweep progress for the karaoke look at `t` seconds into a chunk.
+ * libass \kf fills each word left-to-right across its own window: 0 before the
+ * window, 1 after it, linear inside it. The preview paints the same gradient.
  */
-export function karaokeWordAt(words, duration, t) {
-  if (t < 0 || t >= duration) return -1;
-  var cs = Math.floor(t * 100 + 1e-6);
+export function karaokeProgress(words, duration, t) {
   var ds = karaokeDurations(words, duration);
+  var out = [];
   var acc = 0;
   for (var i = 0; i < ds.length; i++) {
+    var w0 = acc / 100;
+    var w1 = (acc + ds[i]) / 100;
     acc += ds[i];
-    if (cs < acc) return i;
+    if (t <= w0) out.push(0);
+    else if (t >= w1) out.push(1);
+    else out.push((t - w0) / Math.max(w1 - w0, 1e-6));
   }
-  return ds.length - 1;
+  return out;
 }

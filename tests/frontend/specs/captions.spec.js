@@ -30,24 +30,30 @@ test("options sheet: all caption controls visible, 44px, and take their own tap"
   await expect(page.locator("#cap-row-highlight")).toBeVisible();
   await page.locator(".cap-hl-btn[data-hl='pink']").click();
 
-  // The sample stage draws the karaoke split: sung words lit in the highlight.
+  // The sample stage draws the karaoke sweep: finished (100%), half-swept
+  // (50%) and unsung (0%) words, the sung share in the highlight colour.
   const stage = await page.evaluate(() => {
     const txt = document.getElementById("cap-stage-text");
     const el = document.getElementById("cap-stage-preview");
-    const lit = txt.querySelectorAll(".cap-word-on");
+    const words = [...txt.querySelectorAll(".cap-word")];
     return {
       stageH: document.getElementById("cap-stage").clientHeight,
-      words: txt.querySelectorAll(".cap-word").length,
-      lit: lit.length,
-      litColour: lit.length ? getComputedStyle(lit[0]).color : null,
+      words: words.length,
+      gradients: words.map((w) => getComputedStyle(w).backgroundImage),
       overflow: el.scrollWidth - el.clientWidth,
     };
   });
   expect(stage.stageH).toBeGreaterThan(60);
   expect(stage.words).toBeGreaterThan(1);
-  expect(stage.lit).toBeGreaterThan(0);
-  expect(stage.litColour).toBe("rgb(255, 79, 195)");
+  expect(stage.gradients[0]).toContain("rgb(255, 79, 195) 100%");
+  expect(stage.gradients[1]).toContain("50");
+  expect(stage.gradients[1]).toContain("rgb(255, 79, 195)");
+  expect(stage.gradients[2]).not.toContain("rgb(255, 79, 195) 1");
   expect(stage.overflow).toBeLessThanOrEqual(0);
+  // Motion row: three presets, and choosing one marks it.
+  await expect(page.locator(".cap-motion-btn")).toHaveCount(3);
+  await page.locator('.cap-motion-btn[data-motion="pop"]').click();
+  await expect(page.locator('.cap-motion-btn[data-motion="pop"]')).toHaveClass(/active/);
 
   // Every visible control in the open sheet reaches 44x44 and wins its centre.
   expect(await page.evaluate(MEASURE)).toEqual([]);
@@ -174,6 +180,51 @@ test("preview keeps drawing captions while an edge rides the playhead", async ({
   expect(await textAt(60.0)).toBe("TO BUY ANYTHING,");
 });
 
+test("motion presets animate the caption from its own start", async ({ page }) => {
+  await page.goto("/index.html");
+  await page.waitForSelector("#library-grid .card");
+  await openEditor(page);
+  await page.evaluate(() => {
+    const vid = document.getElementById("preview-video");
+    Object.defineProperty(vid, "videoWidth", { configurable: true, get: () => 1920 });
+    Object.defineProperty(vid, "videoHeight", { configurable: true, get: () => 800 });
+    vid.style.aspectRatio = "1920 / 800";
+    vid.style.height = "auto";
+    let t = 0;
+    window.__setT = (v) => { t = v; };
+    Object.defineProperty(vid, "currentTime", { configurable: true, get: () => t, set: (v) => { t = v; } });
+  });
+  await armCaptions(page);
+  const start = await page.evaluate(async () => {
+    const store = await import("/static/js/store.js");
+    const cap = await import("/static/js/captions.js");
+    const chunks = cap.chunkEntries(store.S.captionLines, 3);
+    return chunks.find((c) => c.words.join(" ") === "FOR RICE").start;
+  });
+  const at = async (t) => {
+    await page.evaluate(async (tt) => {
+      window.__setT(tt);
+      const exp = await import("/static/js/export.js");
+      exp.renderCaptionPreview();
+    }, t);
+    return page.evaluate(() => {
+      const st = getComputedStyle(document.getElementById("cap-preview-text"));
+      const m = st.transform && st.transform !== "none" ? st.transform : "none";
+      return { transform: m, opacity: st.opacity };
+    });
+  };
+  const scaleOf = (transform) => transform === "none" ? 1 : parseFloat(transform.slice(7));
+  await page.evaluate(() => window.setCaptionMotion("pop"));
+  expect(scaleOf((await at(start)).transform)).toBeCloseTo(0.88, 2);
+  expect(scaleOf((await at(start + 0.09)).transform)).toBeCloseTo(1.06, 2);
+  expect(scaleOf((await at(start + 0.25)).transform)).toBeCloseTo(1, 2);
+
+  await page.evaluate(() => window.setCaptionMotion("fade"));
+  expect(parseFloat((await at(start)).opacity)).toBeCloseTo(0, 2);
+  expect(parseFloat((await at(start + 0.06)).opacity)).toBeCloseTo(0.5, 2);
+  expect(parseFloat((await at(start + 0.2)).opacity)).toBeCloseTo(1, 2);
+});
+
 test("export posts the caption options it shows", async ({ page }) => {
   let posted = null;
   await page.route("**/api/clip", (route) => {
@@ -202,6 +253,7 @@ test("export posts the caption options it shows", async ({ page }) => {
     window.setCaptionStyle("karaoke");
     window.setCaptionHighlight("green");
     window.setCaptionWords(2);
+    window.setCaptionMotion("pop");
     window.setCaptionPosition("top");
   });
   await page.locator("#mob-btn-download").click();
@@ -211,5 +263,6 @@ test("export posts the caption options it shows", async ({ page }) => {
   expect(posted.words_per_chunk).toBe(2);
   expect(posted.caption_style).toBe("karaoke");
   expect(posted.caption_highlight).toBe("green");
+  expect(posted.caption_motion).toBe("pop");
   expect(posted.caption_position).toBe("top");
 });

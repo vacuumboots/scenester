@@ -51,6 +51,7 @@ class ClipRequest(BaseModel):
     # Only the karaoke look draws this (the spoken word's colour); the enum
     # stays narrow because it reaches the filename through clip_variant().
     caption_highlight: Literal["yellow", "green", "pink", "blue"] = "yellow"
+    caption_motion: Literal["none", "pop", "fade"] = "none"
     format: Literal["mp4", "gif"] = "mp4"
     # Which audio stream to encode, as an ordinal (`0` is `-map 0:a:0`).
     # None means "use the item's default track", which comes from Plex's
@@ -179,6 +180,7 @@ async def create_clip(req: ClipRequest):
         req.captions, req.vertical, req.words_per_chunk,
         req.caption_color, req.caption_position, audio_track,
         req.caption_size, req.caption_style, req.caption_highlight,
+        req.caption_motion,
     )
     ext = "gif" if req.format == "gif" else "mp4"
     if len(ranges) == 1:
@@ -222,6 +224,7 @@ async def create_clip(req: ClipRequest):
             caption_size=req.caption_size,
             caption_style=req.caption_style,
             caption_highlight=req.caption_highlight,
+            caption_motion=req.caption_motion,
         ))
     else:
         task = asyncio.create_task(clips.run_ffmpeg_clip(
@@ -236,6 +239,7 @@ async def create_clip(req: ClipRequest):
             caption_size=req.caption_size,
             caption_style=req.caption_style,
             caption_highlight=req.caption_highlight,
+            caption_motion=req.caption_motion,
         ))
     # Recorded before the task can run, so an immediate status poll can tell
     # "starting" from "this process never accepted it".

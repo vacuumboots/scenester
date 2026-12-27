@@ -10,7 +10,7 @@ import { initAuth } from "./auth.js";
 import { buildBeats, restoreBeatFilter, setBeatFilter } from "./beats.js";
 import { dom, getDom, qs, setDom } from "./dom.js";
 import { goBack, goHome, selectItem, setEditorTab, showDetailView } from "./editor.js";
-import { clipInFlight, closeOptionsSheet, cycleFormat, downloadClip, openOptionsSheet, restoreExportOpts, setCaptionColour, setCaptionHighlight, setCaptionPosition, setCaptionSize, setCaptionStyle, setCaptionWords, toggleCaptions, toggleClipsView, toggleVertical, updateToggleButtons } from "./export.js";
+import { clipInFlight, closeOptionsSheet, cycleFormat, downloadClip, openOptionsSheet, restoreExportOpts, setCaptionColour, setCaptionHighlight, setCaptionMotion, setCaptionPosition, setCaptionSize, setCaptionStyle, setCaptionWords, toggleCaptions, toggleClipsView, toggleVertical, updateToggleButtons } from "./export.js";
 import { clearSearch, closeLibrarySheet, hideQuoteResults, loadLibrary, openLibrarySheet, openQuoteMatch, paintSortChips, renderLibrary, runQuoteSearch, searchMode, setSort, toggleSearchMode } from "./library.js";
 import { addSelectionToCut, clearBasket, mobFilterLines, openBasketAsCut, pickQuoteLine } from "./lines.js";
 import { mobDownload, mobJumpToSnap, mobLoop, mobMarkEnd, mobMarkStart, mobNudgeEnd, mobNudgeStart, mobPreset, mobSkip, mobSyncSnaps, mobUnsetEnd, mobUnsetStart, toggleFineTune } from "./mobile.js";
@@ -247,6 +247,7 @@ Object.assign(window, {
   setBeatFilter,
   setCaptionColour,
   setCaptionHighlight,
+  setCaptionMotion,
   setCaptionPosition,
   setCaptionSize,
   setCaptionStyle,

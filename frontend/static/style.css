@@ -2675,7 +2675,13 @@ main {
   max-width: 100%;
   box-sizing: border-box;
   paint-order: stroke fill;
+  /* Motion (backend captions._MOTION_TAGS) scales around the same alignment
+     anchor the ASS line uses. */
+  transform-origin: center bottom;
 }
+
+.cap-preview.cap-pos-top .cap-preview-text { transform-origin: center top; }
+.cap-preview.cap-pos-middle .cap-preview-text { transform-origin: center center; }
 
 .cap-preview.cap-stroke .cap-preview-text {
   -webkit-text-stroke: var(--cap-outline, 2px) #000;
@@ -2702,9 +2708,15 @@ main {
 .cap-preview.cap-pos-middle { justify-content: center; }
 .cap-preview.cap-pos-top { justify-content: flex-start; padding-top: var(--cap-pos-px); }
 
-/* Karaoke: the sung word is the highlight colour, the rest the text colour. */
-.cap-preview.cap-style-karaoke .cap-word { color: var(--cap-colour, #fff); }
-.cap-preview.cap-style-karaoke .cap-word-on { color: var(--cap-hl, #ffff00); }
+/* Karaoke sweep: each word is painted as a clipped gradient (sung share in the
+   highlight colour, the rest in the text colour), mirroring libass \kf. The
+   gradient itself is written per word by export.js. */
+.cap-preview.cap-style-karaoke .cap-word {
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+}
 
 /* 9:16 crop preview: what the export drops is dimmed and the kept band is
    ruled, and the caption overlay is laid out inside that band. */

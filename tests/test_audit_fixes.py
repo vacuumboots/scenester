@@ -99,18 +99,21 @@ def test_every_caption_option_value_is_accepted():
             for style in captions.CAPTION_STYLES:
                 for colour in captions.CAPTION_COLOURS:
                     for highlight in captions.CAPTION_HIGHLIGHTS:
-                        routes_clips.ClipRequest(
-                            media_id=1, start_sec=0, end_sec=5, captions=True,
-                            caption_position=pos, caption_size=size,
-                            caption_style=style, caption_color=colour,
-                            caption_highlight=highlight,
-                        )
+                        for motion in captions.CAPTION_MOTIONS:
+                            routes_clips.ClipRequest(
+                                media_id=1, start_sec=0, end_sec=5, captions=True,
+                                caption_position=pos, caption_size=size,
+                                caption_style=style, caption_color=colour,
+                                caption_highlight=highlight, caption_motion=motion,
+                            )
     with pytest.raises(ValidationError):
         routes_clips.ClipRequest(media_id=1, start_sec=0, end_sec=5, caption_size="huge")
     with pytest.raises(ValidationError):
         routes_clips.ClipRequest(media_id=1, start_sec=0, end_sec=5, caption_style="glow")
     with pytest.raises(ValidationError):
         routes_clips.ClipRequest(media_id=1, start_sec=0, end_sec=5, caption_highlight="ultraviolet")
+    with pytest.raises(ValidationError):
+        routes_clips.ClipRequest(media_id=1, start_sec=0, end_sec=5, caption_motion="spin")
 
 
 def test_the_caption_enums_in_the_route_match_the_look_table():
@@ -120,6 +123,7 @@ def test_the_caption_enums_in_the_route_match_the_look_table():
     assert set(typing.get_args(fields["caption_style"].annotation)) == set(captions.CAPTION_STYLES)
     assert set(typing.get_args(fields["caption_color"].annotation)) == set(captions.CAPTION_COLOURS)
     assert set(typing.get_args(fields["caption_highlight"].annotation)) == set(captions.CAPTION_HIGHLIGHTS)
+    assert set(typing.get_args(fields["caption_motion"].annotation)) == set(captions.CAPTION_MOTIONS)
 
 
 def test_words_per_chunk_is_bounded():

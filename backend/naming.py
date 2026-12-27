@@ -31,6 +31,7 @@ def clip_variant(
     audio_track: int | None = 0,
     caption_size: str = "medium", caption_style: str = "outline",
     caption_highlight: str = "yellow",
+    caption_motion: str = "none",
 ) -> str:
     """Filename suffix describing the render options, or "" for the plain clip.
 
@@ -63,6 +64,9 @@ def clip_variant(
         # change the pixels (and therefore the name).
         if caption_style == "karaoke" and caption_highlight != "yellow":
             parts.append(f"hl{caption_highlight}")
+        # Motion changes every frame, so it always joins the name when set.
+        if caption_motion != "none":
+            parts.append(caption_motion)
     if audio_track is not None and audio_track != 0:
         parts.append(f"a{audio_track}")
     return "-" + "-".join(parts) if parts else ""
