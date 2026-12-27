@@ -70,10 +70,10 @@ def stats(path):
             if v > 16:
                 total += v
                 if v > 128:
-                    if x < minx: minx = x
-                    if x > maxx: maxx = x
-                    if y < miny: miny = y
-                    if y > maxy: maxy = y
+                    minx = min(minx, x)
+                    maxx = max(maxx, x)
+                    miny = min(miny, y)
+                    maxy = max(maxy, y)
     box = (maxx - minx + 1 if maxx >= 0 else 0,
            maxy - miny + 1 if maxy >= 0 else 0)
     return box, total / 1000.0
