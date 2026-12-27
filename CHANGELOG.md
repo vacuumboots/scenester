@@ -1,5 +1,12 @@
 # Scenester Changelog
 
+## 2026-12-26 · v2.11.1: the unscanned line is one sentence
+
+The Moments tab told you "Not scanned yet. Scan this film under ⋯ in the footer
+and its scene changes become places you can tap." The ⋯ sheet already carries
+the scan button and its own hint, so the tab now says the short thing the sheet
+said: "This film hasn't been scanned yet." No other copy changes.
+
 ## 2026-12-26 · v2.11.0: exports at half the size, no upscaling
 
 A 58 s clip of *100 Yen Love* came out at 29.4 MB. It was not the captions

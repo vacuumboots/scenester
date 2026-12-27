@@ -149,8 +149,7 @@ function fetchBeats(mediaId) {
         stopBeatPolling();
         beatsTimer = setTimeout(function() { fetchBeats(mediaId); }, 3000);
       } else {
-        beatState("Not scanned yet. Scan this film under ⋯ in the footer and its scene changes become places you can tap.",
-                   "This film hasn't been scanned yet.");
+        beatState("This film hasn't been scanned yet.");
         var buildBtn = document.getElementById("mob-beats-build");
         if (buildBtn) {
           // mediaDuration is set only once the video metadata arrives; the
