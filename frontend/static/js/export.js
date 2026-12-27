@@ -263,6 +263,9 @@ var CAP_LOOKS = {
   tiktok: { outline: 5, shadow: 2, panel: false, stroke: true },
   karaoke: { outline: 4, shadow: 1, panel: false, stroke: true },
 };
+// MarginV out of the 288-line PlayRes: the distance of the caption box from
+// the frame edge it is aligned to (0 for dead centre, which ignores MarginV).
+var CAP_POS_RATIO = { top: 40 / 288, middle: 0, lower: 110 / 288, bottom: 60 / 288 };
 // The ASS &HAABBGGRR colours from captions.py, as CSS hex.
 var CAP_COLOUR_CSS = { white: "#FFFFFF", yellow: "#FFFF00" };
 var CAP_HL_CSS = { yellow: "#FFFF00", green: "#00FF00", pink: "#FF4FC3", blue: "#4FC2FF" };
@@ -324,6 +327,7 @@ function paintCaption(el, txt, words, spoken, frameHeight, extraClass) {
   el.style.setProperty("--cap-hl", cs.highlight);
   el.style.setProperty("--cap-outline", Math.max(1, frameHeight * look.outline / 288).toFixed(1) + "px");
   el.style.setProperty("--cap-shadow", (frameHeight * look.shadow / 288).toFixed(1) + "px");
+  el.style.setProperty("--cap-pos-px", Math.round(frameHeight * (CAP_POS_RATIO[captionPosition] || CAP_POS_RATIO.bottom)) + "px");
   txt.textContent = "";
   for (var i = 0; i < words.length; i++) {
     if (i) txt.appendChild(document.createTextNode(" "));
@@ -401,7 +405,9 @@ export function renderCaptionPreview() {
     ? karaokeWordAt(chunk.words, chunk.end - chunk.start, tRel)
     : -1;
   paintCaption(el, txt, chunk.words, spoken, rect.height);
-  if (el.style.display !== "block") el.style.display = "block";
+  // "flex", not "block": the inline style would otherwise beat the
+  // stylesheet's display:flex and the position presets would do nothing.
+  if (el.style.display !== "flex") el.style.display = "flex";
 }
 
 // The sample in the Clip options sheet. The overlay on the video sits behind

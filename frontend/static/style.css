@@ -45,6 +45,7 @@
   --cap-dim-w: 0px;
   --cap-band-x: 0px;
   --cap-band-w: 0px;
+  --cap-pos-px: 0px;
   /* ── Surfaces, measured against each other ─────────────────────────
      Contrast is in the comment because it is the reason the value is what it
      is. --line is the only border that exists, and it sits at 3.3:1 on ground
@@ -2650,7 +2651,13 @@ main {
 .cap-preview {
   position: absolute;
   z-index: 3;
-  display: block;
+  /* The box always covers the kept frame; where the line sits inside it is the
+     MarginV distance (--cap-pos-px, measured from the same PlayRes as the
+     burn), so a flex alignment is the only thing that can move it. */
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
   box-sizing: border-box;
   padding: 0 4%;
   text-align: center;
@@ -2690,10 +2697,10 @@ main {
   background: rgba(0, 0, 0, 0.44);
 }
 
-.cap-preview.cap-pos-bottom { bottom: 20.83%; }
-.cap-preview.cap-pos-lower { bottom: 38.19%; }
-.cap-preview.cap-pos-middle { top: 50%; transform: translateY(-50%); }
-.cap-preview.cap-pos-top { top: 13.89%; }
+.cap-preview.cap-pos-bottom { justify-content: flex-end; padding-bottom: var(--cap-pos-px); }
+.cap-preview.cap-pos-lower { justify-content: flex-end; padding-bottom: var(--cap-pos-px); }
+.cap-preview.cap-pos-middle { justify-content: center; }
+.cap-preview.cap-pos-top { justify-content: flex-start; padding-top: var(--cap-pos-px); }
 
 /* Karaoke: the sung word is the highlight colour, the rest the text colour. */
 .cap-preview.cap-style-karaoke .cap-word { color: var(--cap-colour, #fff); }

@@ -1,0 +1,169 @@
+// The caption look controls and the preview overlay: every option on screen
+// and reachable, the preview the same picture the burn draws, and the request
+// carrying the chosen options.
+const { test, expect } = require("@playwright/test");
+const { stubApi, MEASURE, openEditor } = require("./fixtures");
+
+test.beforeEach(async ({ page }) => {
+  await stubApi(page);
+});
+
+async function armCaptions(page) {
+  // The CC pill exists only when the film has a subtitle file.
+  await page.locator("#pill-captions").click();
+  await expect(page.locator("#pill-captions")).toHaveClass(/on/);
+}
+
+test("options sheet: all caption controls visible, 44px, and take their own tap", async ({ page }) => {
+  await page.goto("/index.html");
+  await page.waitForSelector("#library-grid .card");
+  await openEditor(page);
+  await armCaptions(page);
+  await page.locator("#pill-more").click();
+  await expect(page.locator("#options-sheet")).toBeVisible();
+  await expect(page.locator("#mob-opt-captions")).toBeVisible();
+
+  // Four style tiles; the highlight colour belongs to karaoke only.
+  await expect(page.locator(".cap-style-btn")).toHaveCount(4);
+  await expect(page.locator("#cap-row-highlight")).toBeHidden();
+  await page.locator('.cap-style-btn[data-style="karaoke"]').click();
+  await expect(page.locator("#cap-row-highlight")).toBeVisible();
+  await page.locator(".cap-hl-btn[data-hl='pink']").click();
+
+  // The sample stage draws the karaoke split: sung words lit in the highlight.
+  const stage = await page.evaluate(() => {
+    const txt = document.getElementById("cap-stage-text");
+    const el = document.getElementById("cap-stage-preview");
+    const lit = txt.querySelectorAll(".cap-word-on");
+    return {
+      stageH: document.getElementById("cap-stage").clientHeight,
+      words: txt.querySelectorAll(".cap-word").length,
+      lit: lit.length,
+      litColour: lit.length ? getComputedStyle(lit[0]).color : null,
+      overflow: el.scrollWidth - el.clientWidth,
+    };
+  });
+  expect(stage.stageH).toBeGreaterThan(60);
+  expect(stage.words).toBeGreaterThan(1);
+  expect(stage.lit).toBeGreaterThan(0);
+  expect(stage.litColour).toBe("rgb(255, 79, 195)");
+  expect(stage.overflow).toBeLessThanOrEqual(0);
+
+  // Every visible control in the open sheet reaches 44x44 and wins its centre.
+  expect(await page.evaluate(MEASURE)).toEqual([]);
+});
+
+test("preview overlay: chunked like the burn, sized and placed on the painted video", async ({ page }) => {
+  await page.goto("/index.html");
+  await page.waitForSelector("#library-grid .card");
+  await openEditor(page);
+  // No stream behind the stub: give the video an intrinsic size and a clock.
+  await page.evaluate(() => {
+    const vid = document.getElementById("preview-video");
+    Object.defineProperty(vid, "videoWidth", { configurable: true, get: () => 1920 });
+    Object.defineProperty(vid, "videoHeight", { configurable: true, get: () => 800 });
+    vid.style.aspectRatio = "1920 / 800";
+    vid.style.height = "auto";
+    let t = 55.5;   // inside the first fixture line (55.043-58.297)
+    Object.defineProperty(vid, "currentTime", { configurable: true, get: () => t, set: (v) => { t = v; } });
+  });
+  await armCaptions(page);
+  await page.evaluate(async () => {
+    const exp = await import("/static/js/export.js");
+    exp.renderCaptionPreview();
+  });
+
+  const geo = await page.evaluate(() => {
+    const v = document.getElementById("preview-video");
+    const el = document.getElementById("cap-preview");
+    const vr = v.getBoundingClientRect();
+    const er = el.getBoundingClientRect();
+    const cw = v.clientWidth, ch = v.clientHeight, vw = v.videoWidth, vh = v.videoHeight;
+    let pw = cw, ph = ch;
+    if (vw / vh > cw / ch) ph = cw * vh / vw; else pw = ch * vw / vh;
+    return {
+      text: document.getElementById("cap-preview-text").textContent,
+      display: el.style.display,
+      dx: Math.round(er.x - vr.x - (cw - pw) / 2),
+      dy: Math.round(er.y - vr.y - (ch - ph) / 2),
+      dw: Math.round(er.width - pw),
+      dh: Math.round(er.height - ph),
+      fontPx: parseFloat(getComputedStyle(el).fontSize),
+      h: ch,
+      classes: el.className,
+    };
+  });
+  expect(geo.display).toBe("flex");
+  // First 3-word chunk of "Mi-sung-Li is a rural village famous...", uppercased.
+  expect(geo.text).toBe("MI-SUNG-LI IS A");
+  expect(Math.abs(geo.dx)).toBeLessThanOrEqual(1);
+  expect(Math.abs(geo.dy)).toBeLessThanOrEqual(1);
+  expect(Math.abs(geo.dw)).toBeLessThanOrEqual(1);
+  expect(Math.abs(geo.dh)).toBeLessThanOrEqual(1);
+  // Font is the medium preset: 28/288 of the painted height (rounded to a px).
+  expect(Math.abs(geo.fontPx - geo.h * 28 / 288)).toBeLessThanOrEqual(1);
+  expect(geo.classes).toContain("cap-pos-bottom");
+
+  // Position presets move the line the way libass draws them: middle is dead
+  // centre, top sits 40/288 from the top edge.
+  for (const [pos, check] of [["middle", "middle"], ["top", "top"]]) {
+    await page.evaluate((p) => window.setCaptionPosition(p), pos);
+    await page.evaluate(async () => {
+      const exp = await import("/static/js/export.js");
+      exp.renderCaptionPreview();
+    });
+    const placed = await page.evaluate(() => {
+      const el = document.getElementById("cap-preview");
+      const txt = document.getElementById("cap-preview-text");
+      const er = el.getBoundingClientRect();
+      const tr = txt.getBoundingClientRect();
+      return { offset: tr.top - er.top, centreDelta: (tr.top + tr.bottom) / 2 - (er.top + er.bottom) / 2, h: er.height,
+               cls: el.className, justify: getComputedStyle(el).justifyContent, padB: getComputedStyle(el).paddingBottom };
+    });
+    if (check === "middle") {
+      expect(Math.abs(placed.centreDelta)).toBeLessThanOrEqual(2);
+    } else {
+      expect(Math.abs(placed.offset - placed.h * 40 / 288)).toBeLessThanOrEqual(6);
+    }
+  }
+});
+
+test("export posts the caption options it shows", async ({ page }) => {
+  let posted = null;
+  await page.route("**/api/clip", (route) => {
+    posted = JSON.parse(route.request().postData() || "{}");
+    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ filename: "x.mp4" }) });
+  });
+  await page.route("**/api/clip/status/**", (route) =>
+    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ done: true, progress: 1 }) })
+  );
+  await page.route("**/api/download/**", (route) =>
+    route.fulfill({ status: 200, contentType: "video/mp4", body: "not-a-real-clip" })
+  );
+  await page.route("**/api/clips", (route) =>
+    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ clips: [] }) })
+  );
+
+  await page.goto("/index.html");
+  await page.waitForSelector("#library-grid .card");
+  await openEditor(page);
+  await armCaptions(page);
+  await page.evaluate(async () => {
+    const store = await import("/static/js/store.js");
+    store.applySelection({ start: 12.5, end: 27.5, startPinned: true, endPinned: true, source: "marks" });
+  });
+  await page.evaluate(() => {
+    window.setCaptionStyle("karaoke");
+    window.setCaptionHighlight("green");
+    window.setCaptionWords(2);
+    window.setCaptionPosition("top");
+  });
+  await page.locator("#mob-btn-download").click();
+  await expect(page.locator("#mob-clip-status")).toContainText("Downloaded", { timeout: 8000 });
+
+  expect(posted.captions).toBe(true);
+  expect(posted.words_per_chunk).toBe(2);
+  expect(posted.caption_style).toBe("karaoke");
+  expect(posted.caption_highlight).toBe("green");
+  expect(posted.caption_position).toBe("top");
+});
