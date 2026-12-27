@@ -128,6 +128,52 @@ test("preview overlay: chunked like the burn, sized and placed on the painted vi
   }
 });
 
+test("preview keeps drawing captions while an edge rides the playhead", async ({ page }) => {
+  await page.goto("/index.html");
+  await page.waitForSelector("#library-grid .card");
+  await openEditor(page);
+  await page.evaluate(() => {
+    const vid = document.getElementById("preview-video");
+    Object.defineProperty(vid, "videoWidth", { configurable: true, get: () => 1920 });
+    Object.defineProperty(vid, "videoHeight", { configurable: true, get: () => 800 });
+    vid.style.aspectRatio = "1920 / 800";
+    vid.style.height = "auto";
+    let t = 0;
+    window.__setT = (v) => { t = v; };
+    Object.defineProperty(vid, "currentTime", { configurable: true, get: () => t, set: (v) => { t = v; } });
+  });
+  await armCaptions(page);
+  const textAt = async (t) => {
+    await page.evaluate(async (tt) => {
+      window.__setT(tt);
+      const exp = await import("/static/js/export.js");
+      exp.renderCaptionPreview();
+    }, t);
+    return page.evaluate(() => {
+      const el = document.getElementById("cap-preview");
+      return el.style.display === "none" ? null : document.getElementById("cap-preview-text").textContent;
+    });
+  };
+
+  // Mark Start only: the end rides the playhead, so there is no fixed range to
+  // clip to — the caption at the playhead must still be drawn.
+  await page.evaluate(async () => {
+    const store = await import("/static/js/store.js");
+    store.applySelection({ start: 56.0, end: 56.5, startPinned: true, endPinned: false, source: "marks" });
+  });
+  expect(await textAt(57.0)).toBe("FOR RICE");
+
+  // Both edges fixed: inside the selection the preview is the export's own
+  // timing (cue straddling 55.0 is clipped and re-paced), and seeking outside
+  // it still shows the film's captions rather than hiding them.
+  await page.evaluate(async () => {
+    const store = await import("/static/js/store.js");
+    store.applySelection({ start: 55.0, end: 58.0, startPinned: true, endPinned: true, source: "marks" });
+  });
+  expect(await textAt(55.9)).toBe("MI-SUNG-LI IS A");
+  expect(await textAt(60.0)).toBe("TO BUY ANYTHING,");
+});
+
 test("export posts the caption options it shows", async ({ page }) => {
   let posted = null;
   await page.route("**/api/clip", (route) => {

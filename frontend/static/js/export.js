@@ -272,28 +272,54 @@ var CAP_HL_CSS = { yellow: "#FFFF00", green: "#00FF00", pink: "#FF4FC3", blue: "
 
 // Chunking is pure but not free on a 1,500-line subtitle file, and the follow
 // tick calls this several times a second: cache on the inputs that change it.
-var capCache = { lines: null, key: "", chunks: [], rangeStart: 0 };
+// Two slots because the preview draws from two time bases — the film's own
+// when an edge is still moving, and the selection's clipped/offset timing once
+// both edges are fixed (the same slice and offset the burn applies).
+var capCache = { film: { lines: null, key: "", chunks: [] },
+                 range: { lines: null, key: "", chunks: [] } };
 
-function previewChunks() {
-  var lines = S.captionLines || [];
-  var vid = dom.previewVideo;
-  // A cut is stitched from several ranges, so its captions are re-timed per
-  // segment; the preview shows the film's own timing for that case rather than
-  // promising a range it cannot map. A normal selection IS mapped: outside the
-  // range nothing burns, so nothing is shown.
-  var useCut = S.cutRanges && S.cutRanges.length > 0;
-  var hasRange = !useCut && sliderEnd > sliderStart;
-  var start = hasRange ? sliderStart : 0;
-  var end = hasRange ? sliderEnd : Math.max(state.mediaDuration || 0, (vid && vid.duration) || 0);
-  if (!(end > start)) end = start + 1e6;
-  var key = [lines.length, start, end, captionWords].join("|");
-  if (capCache.lines !== lines || capCache.key !== key) {
-    capCache.lines = lines;
-    capCache.key = key;
-    capCache.rangeStart = start;
-    capCache.chunks = chunkEntries(clipCaptionEntries(lines, start, end), captionWords);
+function cachedChunks(slot, lines, key, build) {
+  var c = capCache[slot];
+  if (c.lines !== lines || c.key !== key) {
+    c.lines = lines;
+    c.key = key;
+    c.chunks = build();
   }
-  return capCache;
+  return c.chunks;
+}
+
+function findChunk(chunks, t) {
+  for (var i = 0; i < chunks.length; i++) {
+    if (t >= chunks[i].start && t < chunks[i].end) return chunks[i];
+  }
+  return null;
+}
+
+// Which rows are on screen at `tFilm`, and the time base they are measured in.
+// A cut is stitched from several ranges, so its captions are re-timed per
+// segment and cannot be mapped here: film timing is shown. A fixed selection
+// (both edges pinned) IS the edit the export will make while the playhead is
+// inside it, so its cues are clipped and offset exactly as the burn does. With
+// an edge still riding the playhead — mark Start, then watch the range grow —
+// the range is not an edit yet; clipping to it hid every caption at the very
+// moment the playhead hit its end, so film timing is shown there too.
+function previewChunkAt(tFilm) {
+  var lines = S.captionLines || [];
+  var useCut = S.cutRanges && S.cutRanges.length > 0;
+  var fixed = !useCut && S.mobStartSet && S.mobEndSet && sliderEnd > sliderStart;
+  if (fixed && tFilm >= sliderStart && tFilm < sliderEnd) {
+    var start = sliderStart, end = sliderEnd;
+    var rkey = [lines.length, start, end, captionWords].join("|");
+    var rc = cachedChunks("range", lines, rkey, function() {
+      return chunkEntries(clipCaptionEntries(lines, start, end), captionWords);
+    });
+    return { chunk: findChunk(rc, tFilm - start), rangeStart: start };
+  }
+  var fkey = lines.length + "|" + captionWords;
+  var fc = cachedChunks("film", lines, fkey, function() {
+    return chunkEntries(lines, captionWords);
+  });
+  return { chunk: findChunk(fc, tFilm), rangeStart: 0 };
 }
 
 // The painted area of the <video> box. object-fit: contain letterboxes a film
@@ -384,12 +410,9 @@ export function renderCaptionPreview() {
 
   var chunk = null, rangeStart = 0;
   if (S.captionsEnabled && S.captionLines && S.captionLines.length) {
-    var cache = previewChunks();
-    rangeStart = cache.rangeStart;
-    var t = vid.currentTime - rangeStart;
-    for (var i = 0; i < cache.chunks.length; i++) {
-      if (t >= cache.chunks[i].start && t < cache.chunks[i].end) { chunk = cache.chunks[i]; break; }
-    }
+    var hit = previewChunkAt(vid.currentTime);
+    chunk = hit.chunk;
+    rangeStart = hit.rangeStart;
   }
   if (!chunk) {
     if (el.style.display !== "none") el.style.display = "none";

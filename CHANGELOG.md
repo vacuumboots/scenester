@@ -1,5 +1,17 @@
 # Scenester Changelog
 
+## 2026-12-26 · v2.9.1: preview follows the film while an edge rides the playhead
+
+Setting a Start point made the caption preview vanish. The preview clipped its
+cues to the selection, and with only Start pinned the End rides the playhead —
+so the selection ended exactly at the playhead and the active chunk was always
+one tick past the clip boundary. It also churned the chunk cache every follow
+tick. Now the preview draws film-time captions unless both edges are pinned and
+the playhead is inside the selection; then — and only then — it maps the
+selection's own clipped, offset timing, which is what the burn will render.
+Seeking outside a fixed selection still shows captions instead of hiding them.
+Playwright covers start-only, fixed-range and outside-range cases (30 runs).
+
 ## 2026-12-26 · v2.9.0: caption looks you can see, and a preview that tells the truth
 
 The caption burn was an `.srt` with `ffmpeg ... subtitles=:force_style=...`, and
