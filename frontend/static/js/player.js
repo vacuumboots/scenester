@@ -5,7 +5,7 @@
 
 import { loadBeats } from "./beats.js";
 import { dom, fmtTime } from "./dom.js";
-import { renderCaptionPreview } from "./export.js";
+import { renderCaptionPreview, syncNativeSubtitleTrack } from "./export.js";
 import { loadCaptionLines } from "./lines.js";
 import { mobRender } from "./mobile.js";
 import { updateStripPosition } from "./ribbon.js";
@@ -170,6 +170,9 @@ export function loadVideoPreview(mediaId) {
         // subtitles silently stay off on subsequent loads of the same movie.
         var tt = vid.textTracks;
         if (tt && tt.length) tt[tt.length - 1].mode = "showing";
+        // A burn preview replaces this track with the styled overlay; settle
+        // the mode now that the track exists.
+        syncNativeSubtitleTrack();
         // Enable native subtitle toggle in controls
         if (!vid.hasAttribute("controls")) vid.setAttribute("controls", "controls");
       } catch(e) {

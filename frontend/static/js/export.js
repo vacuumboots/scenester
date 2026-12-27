@@ -221,9 +221,25 @@ export function updateToggleButtons() {
   }
   // Sync caption look rows (logic lives in mobile.js)
   if (typeof mobRenderCaptionOpts === "function") mobRenderCaptionOpts();
+  syncNativeSubtitleTrack();
   renderCaptionPreview();
   renderCaptionStage();
   updateDownloadButton();
+}
+
+// The <video> carries the sidecar SRT as a native subtitle track (for browsing
+// dialogue). While captions are armed the overlay below IS the preview of the
+// burn, and two captions on screen at once read as a bug: park the native track
+// and restore it when captions are disarmed.
+export function syncNativeSubtitleTrack() {
+  var vid = dom.previewVideo;
+  if (!vid || !vid.textTracks) return;
+  var mode = S.captionsEnabled ? "disabled" : "showing";
+  for (var i = 0; i < vid.textTracks.length; i++) {
+    if (vid.textTracks[i].kind === "subtitles" && vid.textTracks[i].mode !== mode) {
+      vid.textTracks[i].mode = mode;
+    }
+  }
 }
 
 // ── Caption preview: the burn, drawn in the browser ─────────────────────
@@ -335,8 +351,12 @@ export function renderCaptionPreview() {
     return;
   }
   // Position within the player card (the positioning context for both layers).
+  // Measured against the parent element, never the overlay's offsetParent: the
+  // overlay is display:none until the first chunk shows, and a hidden element
+  // has offsetParent === null, which put the caption at its viewport offset
+  // (189px down the page, over the tabs) instead of its position in the card.
   var vr = vid.getBoundingClientRect();
-  var parent = el.offsetParent;
+  var parent = el.parentElement;
   var pr = parent ? parent.getBoundingClientRect() : { left: 0, top: 0 };
   var boxLeft = vr.left - pr.left - (parent ? parent.clientLeft : 0);
   var boxTop = vr.top - pr.top - (parent ? parent.clientTop : 0);
