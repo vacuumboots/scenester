@@ -35,6 +35,16 @@
   /* Set at runtime by syncHeadHeight(): the pinned player's measured height,
      which the sticky mark pair rides under. Declared so no var() is undefined. */
   --head-h: 0px;
+  /* Set at runtime by renderCaptionPreview()/renderCaptionStage(): the
+     caption preview's colours, stroke, shadow and crop-band geometry. Declared
+     so no var() is undefined on first paint or in check_tokens.py. */
+  --cap-colour: #ffffff;
+  --cap-hl: #ffff00;
+  --cap-outline: 2px;
+  --cap-shadow: 1px;
+  --cap-dim-w: 0px;
+  --cap-band-x: 0px;
+  --cap-band-w: 0px;
   /* ── Surfaces, measured against each other ─────────────────────────
      Contrast is in the comment because it is the reason the value is what it
      is. --line is the only border that exists, and it sits at 3.3:1 on ground
@@ -2500,18 +2510,30 @@ main {
   font-size: 13px;
 }
 
-/* ── Caption presets (position / size / colour / style) ─────────────────
+/* ── Caption look controls ────────────────────────────────────────────────
    One row per setting, each a segmented control of 44px targets: the burn is
-   cosmetic, so it must be adjustable without aiming. */
+   cosmetic, so it must be adjustable without aiming. Every option sits in the
+   open — the old "Customize" disclosure hid five controls behind a tap, and a
+   look you cannot see is a look you do not change. */
+.cap-stage {
+  position: relative;
+  height: 128px;
+  margin: 2px 0 10px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line-soft);
+  overflow: hidden;
+  /* A mid-dark, slightly varied ground: white, yellow and the highlight
+     colours all read against it the way they will over a film. */
+  background: linear-gradient(135deg, #2d3440 0%, #15181e 58%, #26303a 100%);
+}
+
 .cap-opts {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 4px 14px 10px;
+  padding: 4px 0 0;
 }
 
-/* Two presets, then everything else behind one disclosure. Eleven buttons at
-   once made the common case (the same look as last time) the slowest one. */
 .cap-presets {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -2535,7 +2557,7 @@ main {
   -webkit-tap-highlight-color: transparent;
 }
 
-/* The two samples already differ, so the selection indicator has to be louder
+/* The samples already differ, so the selection indicator has to be louder
    than the sample or the eye reads "they look different" rather than "one is
    chosen". Accent is used as a 2px edge here: a mark, not a fill. */
 .cap-preset.active {
@@ -2545,7 +2567,7 @@ main {
   box-shadow: inset 0 0 0 1px var(--accent);
 }
 
-/* The two treatments the encoder can produce, drawn the way the live preview
+/* The four treatments the encoder can produce, drawn the way the live preview
    draws them, so the tile is a sample rather than an icon. */
 .cap-preset-sample {
   font-weight: 800;
@@ -2555,6 +2577,7 @@ main {
   color: #fff;
   padding: 3px 8px;
   border-radius: 2px;
+  font-family: "DejaVu Sans", Arial, "Helvetica Neue", sans-serif;
 }
 
 .cap-sample-outline {
@@ -2563,54 +2586,33 @@ main {
 }
 
 .cap-sample-box {
-  background: rgba(0, 0, 0, 0.62);
+  background: rgba(0, 0, 0, 0.44);
 }
+
+.cap-sample-tiktok {
+  -webkit-text-stroke: 2px #000;
+  paint-order: stroke fill;
+  text-shadow: 2px 2px 0 rgba(0, 0, 0, 0.5), 0 3px 5px rgba(0, 0, 0, 0.6);
+}
+
+.cap-sample-karaoke b,
+.cap-sample-karaoke i {
+  font-style: normal;
+  font-weight: 800;
+}
+
+.cap-sample-karaoke b { color: #fff; }
+.cap-sample-karaoke i { color: #ffff00; text-shadow: 0 0 2px #000, 2px 2px 0 #000, -2px 2px 0 #000; }
 
 .cap-preset-name {
   font-size: 12px;
   font-weight: 500;
 }
 
-.cap-customize {
-  border-top: 1px solid var(--line-soft);
-  margin-top: 10px;
-  padding-top: 4px;
-}
-
-.cap-customize > summary {
-  min-height: 44px;
-  display: flex;
-  align-items: center;
-  font-family: var(--font-sans);
-  font-size: 13px;
-  font-weight: 500;
+.cap-off-hint {
+  font-size: 12px;
+  line-height: 1.4;
   color: var(--text-dim);
-  cursor: pointer;
-  list-style: none;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.cap-customize > summary::-webkit-details-marker {
-  display: none;
-}
-
-.cap-customize > summary::after {
-  content: "";
-  margin-left: auto;
-  width: 7px;
-  height: 7px;
-  border-right: 1.5px solid currentColor;
-  border-bottom: 1.5px solid currentColor;
-  transform: rotate(45deg) translateY(-2px);
-  transition: transform 0.15s;
-}
-
-.cap-customize[open] > summary::after {
-  transform: rotate(225deg) translateY(-2px);
-}
-
-.cap-customize[open] > summary {
-  color: var(--text);
 }
 
 .cap-row {
@@ -2628,6 +2630,7 @@ main {
 
 .cap-seg {
   flex: 1;
+  min-width: 0;
 }
 
 .cap-seg .seg-btn {
@@ -2637,44 +2640,93 @@ main {
   font-size: 13px;
 }
 
-/* ── Caption preview overlay ────────────────────────────────────────────
-   Sits over the video while captions are armed. Percent offsets are the same
-   fractions of frame height the encode uses (MarginV 60 / 110 out of PlayRes
-   288), so what you see is what burns in. */
+/* ── Caption preview: the burn drawn over the video ──────────────────────
+   Geometry is set in px by export.js (the video's painted area, or the kept
+   band of a 9:16 crop); the offsets below are the ASS style's MarginV as
+   fractions of the 288-line PlayRes (60/288, 110/288, 40/288). Font size,
+   outline, shadow and colours are custom properties written per frame by the
+   same code that mirrors backend/captions.py, so the preview cannot drift from
+   the burn by a hard-coded pixel. */
 .cap-preview {
   position: absolute;
-  left: 0;
-  right: 0;
   z-index: 3;
-  display: flex;
-  justify-content: center;
-  padding: 0 5%;
+  display: block;
+  box-sizing: border-box;
+  padding: 0 4%;
   text-align: center;
-  line-height: 1.15;
-  font-family: Arial, "Helvetica Neue", sans-serif;
-  font-weight: 800;
+  line-height: 1.16;
+  font-family: "DejaVu Sans", Arial, "Helvetica Neue", sans-serif;
+  font-weight: 700;
   letter-spacing: 0.01em;
-  pointer-events: none;
   text-transform: uppercase;
-  paint-order: stroke fill;
-  -webkit-text-stroke: 2px #000;
-  text-shadow: 0 0 2px #000, 2px 2px 0 #000, -2px 2px 0 #000,
-               2px -2px 0 #000, -2px -2px 0 #000, 0 4px 8px rgba(0, 0, 0, 0.85);
+  color: var(--cap-colour, #fff);
+  pointer-events: none;
 }
 
-.cap-preview.cap-pos-bottom { bottom: 20.8%; }
-.cap-preview.cap-pos-lower { bottom: 38%; }
-.cap-preview.cap-pos-middle { top: 50%; transform: translateY(-50%); }
-.cap-preview.cap-pos-top { top: 14%; }
+.cap-preview .cap-preview-text {
+  display: inline-block;
+  max-width: 100%;
+  box-sizing: border-box;
+  paint-order: stroke fill;
+}
 
-/* Box style: an opaque panel behind the text (ASS BorderStyle=3) instead of an
-   outline. */
-.cap-preview.cap-box .cap-preview-text {
-  padding: 0.16em 0.42em;
-  border-radius: 4px;
+.cap-preview.cap-stroke .cap-preview-text {
+  -webkit-text-stroke: var(--cap-outline, 2px) #000;
+  text-shadow:
+    var(--cap-shadow, 1px) var(--cap-shadow, 1px) 0 rgba(0, 0, 0, 0.85),
+    calc(var(--cap-shadow, 1px) * -0.6) calc(var(--cap-shadow, 1px) * 0.4)
+      calc(var(--cap-shadow, 1px) * 2) rgba(0, 0, 0, 0.55);
+}
+
+.cap-preview.cap-style-tiktok .cap-preview-text {
+  font-weight: 900;
+  letter-spacing: 0.005em;
+}
+
+/* Box: a filled panel behind the text (ASS BorderStyle=3, 44% black). */
+.cap-preview.cap-panel .cap-preview-text {
+  padding: 0.12em 0.34em;
+  border-radius: 3px;
+  background: rgba(0, 0, 0, 0.44);
+}
+
+.cap-preview.cap-pos-bottom { bottom: 20.83%; }
+.cap-preview.cap-pos-lower { bottom: 38.19%; }
+.cap-preview.cap-pos-middle { top: 50%; transform: translateY(-50%); }
+.cap-preview.cap-pos-top { top: 13.89%; }
+
+/* Karaoke: the sung word is the highlight colour, the rest the text colour. */
+.cap-preview.cap-style-karaoke .cap-word { color: var(--cap-colour, #fff); }
+.cap-preview.cap-style-karaoke .cap-word-on { color: var(--cap-hl, #ffff00); }
+
+/* 9:16 crop preview: what the export drops is dimmed and the kept band is
+   ruled, and the caption overlay is laid out inside that band. */
+.cap-crop {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.cap-crop-dim {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: var(--cap-dim-w, 0px);
   background: rgba(0, 0, 0, 0.62);
-  -webkit-text-stroke: 0;
-  text-shadow: none;
+}
+
+.cap-crop-l { left: 0; }
+.cap-crop-r { right: 0; }
+
+.cap-crop-band {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--cap-band-x, 0px);
+  width: var(--cap-band-w, 0px);
+  box-sizing: border-box;
+  border-left: 1px dashed rgba(255, 255, 255, 0.45);
+  border-right: 1px dashed rgba(255, 255, 255, 0.45);
 }
 
 /* ── Progress + status ──────────────────────────────────────────────── */

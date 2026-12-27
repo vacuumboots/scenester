@@ -8,6 +8,8 @@ still needs a child process (spawn, progress pump, finalize) is covered by the
 live verification in the release notes, not pretended about here.
 """
 
+import re
+
 import captions
 import clips
 import config
@@ -25,44 +27,68 @@ def test_vertical_crops_the_centre_then_fills_9x16():
 
 # ── caption style ──────────────────────────────────────────────────────────
 
-def test_the_default_look_is_a_white_outline():
-    style = captions.force_style("white", "medium", "bottom", "outline")
-    assert "FontName=Arial Bold" in style
-    assert "FontSize=28" in style
-    assert "PrimaryColour=&H00FFFFFF" in style
-    assert "BorderStyle=1" in style
+def test_the_default_look_is_bold_white_bottom():
+    look = captions.caption_look("white", "medium", "bottom", "outline")
+    assert look["font_name"] == "DejaVu Sans"
+    assert look["font_size"] == "28"
+    assert look["primary"] == "&H00FFFFFF"
+    assert look["bold"] == "-1"
+    assert look["border_style"] == "1"
+    assert look["alignment"] == "2" and look["margin_v"] == "60"
 
 
 def test_yellow_is_the_other_colour():
-    style = captions.force_style("yellow", "medium", "bottom", "outline")
-    assert "PrimaryColour=&H0000FFFF" in style
+    look = captions.caption_look("yellow", "medium", "bottom", "outline")
+    assert look["primary"] == "&H0000FFFF"
 
 
 def test_box_switches_to_a_filled_panel():
     """BorderStyle=3 is a panel, and Outline is its padding, not a border."""
-    style = captions.force_style("white", "medium", "bottom", "box")
-    assert "BorderStyle=3" in style
-    assert "Outline=6" in style
-    assert "&H8F000000" in style
+    look = captions.caption_look("white", "medium", "bottom", "box")
+    assert look["border_style"] == "3"
+    assert look["outline"] == "6"
+    assert look["outline_colour"] == "&H8F000000"
+
+
+def test_tiktok_is_a_heavier_outline_and_shadow():
+    default = captions.caption_look("white", "medium", "bottom", "outline")
+    tiktok = captions.caption_look("white", "medium", "bottom", "tiktok")
+    assert int(tiktok["outline"]) > int(default["outline"])
+    assert int(tiktok["shadow"]) > int(default["shadow"])
+
+
+def test_karaoke_lights_the_sung_word_in_the_highlight_colour():
+    look = captions.caption_look("white", "medium", "bottom", "karaoke", "green")
+    assert look["primary"] == "&H0000FF00"      # sung
+    assert look["secondary"] == "&H00FFFFFF"    # unsung
+
+
+def test_karaoke_highlight_can_never_match_the_text():
+    look = captions.caption_look("yellow", "medium", "bottom", "karaoke", "yellow")
+    assert look["primary"] != look["secondary"]
 
 
 def test_size_presets_map_to_font_sizes():
-    assert "FontSize=20" in captions.force_style("white", "small", "bottom", "outline")
-    assert "FontSize=28" in captions.force_style("white", "medium", "bottom", "outline")
-    assert "FontSize=38" in captions.force_style("white", "large", "bottom", "outline")
+    assert captions.caption_look("white", "small", "bottom", "outline")["font_size"] == "20"
+    assert captions.caption_look("white", "medium", "bottom", "outline")["font_size"] == "28"
+    assert captions.caption_look("white", "large", "bottom", "outline")["font_size"] == "38"
 
 
-def test_position_presets_set_alignment_and_margin():
-    bottom = captions.force_style("white", "medium", "bottom", "outline")
-    top = captions.force_style("white", "medium", "top", "outline")
-    assert bottom != top
-    assert "Alignment=" in bottom and "MarginV=" in bottom
+def test_position_presets_are_v4_plus_numpad_alignment():
+    """These are only correct inside a style line: ffmpeg's force_style reads
+    Alignment in legacy SSA numbering, which is why the burn is generated ASS."""
+    assert captions.caption_look("white", "medium", "bottom", "outline")["alignment"] == "2"
+    assert captions.caption_look("white", "medium", "lower", "outline")["margin_v"] == "110"
+    top = captions.caption_look("white", "medium", "top", "outline")
+    assert top["alignment"] == "8" and top["margin_v"] == "40"
+    assert captions.caption_look("white", "medium", "middle", "outline")["alignment"] == "5"
 
 
 def test_an_unknown_preset_falls_back_a_default():
-    style = captions.force_style("white", "colossal", "somewhere", "outline")
-    assert "FontSize=28" in style
-    assert "Alignment=2" in style, "bottom-centre is the default"
+    look = captions.caption_look("white", "colossal", "somewhere", "glow")
+    assert look["font_size"] == "28"
+    assert look["alignment"] == "2", "bottom-centre is the default"
+    assert look["border_style"] == "1", "the default look is the outline"
 
 
 # ── cue clipping and chunking ──────────────────────────────────────────────
@@ -76,55 +102,83 @@ def _entries():
     ]
 
 
+def _dialogue(ass):
+    return [line for line in ass.splitlines() if line.startswith("Dialogue:")]
+
+
 def test_only_cues_inside_the_range_are_burned_and_they_are_offset():
-    text, style = captions.caption_burn(_entries(), 10.0, 10.0, 3,
-                                     "white", "bottom", "medium", "outline")
-    assert "before the clip" not in text.lower()
-    assert "after the clip" not in text.lower()
-    assert "inside one" in text.lower() and "inside two" in text.lower()
-    assert style.startswith("FontName=Arial Bold")
+    ass = captions.caption_burn(_entries(), 10.0, 10.0, 3,
+                               "white", "bottom", "medium", "outline")
+    assert "BEFORE THE CLIP" not in ass
+    assert "AFTER THE CLIP" not in ass
+    assert "INSIDE ONE" in ass and "INSIDE TWO" in ass
+    assert "Style: Default,DejaVu Sans,28," in ass
 
 
 def test_cues_are_uppercased_for_social():
-    text, _ = captions.caption_burn(_entries(), 10.0, 10.0, 3,
-                                 "white", "bottom", "medium", "outline")
-    assert "INSIDE ONE" in text
-    assert "inside one" not in text
+    ass = captions.caption_burn(_entries(), 10.0, 10.0, 3,
+                               "white", "bottom", "medium", "outline")
+    assert "INSIDE ONE" in ass
+    assert "inside one" not in ass
 
 
 def test_the_first_cue_is_offset_to_clip_time():
     """A cue at 11s in a clip starting at 10s must appear at 1s."""
-    text, _ = captions.caption_burn(_entries(), 10.0, 10.0, 3,
-                                 "white", "bottom", "medium", "outline")
-    assert "00:00:01" in text or "00:00:1" in text
-    assert "00:00:11" not in text
+    ass = captions.caption_burn(_entries(), 10.0, 10.0, 3,
+                               "white", "bottom", "medium", "outline")
+    assert "0:00:01.00" in ass
+    assert "0:00:11" not in ass
 
 
 def test_a_cue_straddling_the_start_is_trimmed_not_dropped():
     entries = [{"start": 8.0, "end": 12.0, "text": "straddles"}]
-    text, _ = captions.caption_burn(entries, 10.0, 5.0, 3,
-                                 "white", "bottom", "medium", "outline")
-    assert "STRADDLES" in text
-    assert text.splitlines()[1].startswith("00:00:00"), "starts at the clip head"
+    ass = captions.caption_burn(entries, 10.0, 5.0, 3,
+                               "white", "bottom", "medium", "outline")
+    line = _dialogue(ass)[0]
+    assert "STRADDLES" in line
+    assert line.startswith("Dialogue: 0,0:00:00.00,"), "starts at the clip head"
 
 
 def test_a_sliver_of_a_cue_is_dropped():
     """Under 0.1s of dialogue is not worth a frame; it also cannot be read."""
     entries = [{"start": 10.0, "end": 10.05, "text": "blink"}]
-    text, style = captions.caption_burn(entries, 10.0, 5.0, 3,
-                                     "white", "bottom", "medium", "outline")
-    assert text is None and style is None
+    assert captions.caption_burn(entries, 10.0, 5.0, 3,
+                                "white", "bottom", "medium", "outline") is None
 
 
 def test_no_overlapping_cues_means_no_caption_filter():
     entries = [{"start": 0.0, "end": 1.0, "text": "elsewhere"}]
     assert captions.caption_burn(entries, 30.0, 5.0, 3,
-                              "white", "bottom", "medium", "outline") == (None, None)
+                                "white", "bottom", "medium", "outline") is None
 
 
 def test_an_empty_subtitle_file_means_no_caption_filter():
     assert captions.caption_burn([], 0.0, 5.0, 3,
-                              "white", "bottom", "medium", "outline") == (None, None)
+                                "white", "bottom", "medium", "outline") is None
+
+
+def test_karaoke_events_carry_per_word_kar_timing():
+    entries = [{"start": 0.0, "end": 3.0, "text": "hello there world"}]
+    ass = captions.caption_burn(entries, 0.0, 3.0, 3,
+                               "white", "bottom", "medium", "karaoke", "pink")
+    line = _dialogue(ass)[0]
+    assert "{\\k" in line
+    tags = [int(n) for n in re.findall(r"\\k(\d+)", line)]
+    assert len(tags) == 3
+    assert sum(tags) == 300, "the tags cover the chunk's own 3s exactly"
+    assert ",&H00C34FFF,&H00FFFFFF," in ass, "primary (sung) then secondary (unsung)"
+
+
+def test_only_karaoke_writes_kar_timing_tags():
+    entries = [{"start": 0.0, "end": 3.0, "text": "hello there world"}]
+    ass = captions.caption_burn(entries, 0.0, 3.0, 3,
+                               "white", "bottom", "medium", "tiktok")
+    assert "{\\k" not in _dialogue(ass)[0]
+
+
+def test_word_groups_and_karaoke_durations_are_proportional():
+    assert captions.karaoke_durations(["HI", "BROTHER"], 1.0) == [22, 78]
+    assert sum(captions.karaoke_durations(["A", "BB", "CCC"], 2.0)) == 200
 
 
 # ── metadata ───────────────────────────────────────────────────────────────

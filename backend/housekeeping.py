@@ -60,14 +60,16 @@ def prune_partials(max_age: float = 3600) -> int:
     """Delete abandoned working files (a killed clip or cut leaves them behind).
 
     Covers encodes (`.part`), the multi-range working files (`.seg*` pieces and
-    `.concat_*` lists), and the temp `.caption_*.srt` a captioned encode writes:
-    a restart mid-caption otherwise leaves that SRT in the clips dir forever,
+    `.concat_*` lists), and the temp `.caption_*.ass` a captioned encode writes:
+    a restart mid-caption otherwise leaves that file in the clips dir forever,
     because `_prune_clips` only runs when CLIP_MAX_AGE is set and it is off by
     default. Found by spotting one from a 240s clip in a directory of 8s ones.
+    The pattern stays extension-agnostic so an older `.caption_*.srt` is swept
+    too.
     """
     cutoff = time.time() - max_age
     removed = 0
-    patterns = ("*.part", ".seg*", ".concat_*", ".caption_*.srt")
+    patterns = ("*.part", ".seg*", ".concat_*", ".caption_*")
     try:
         for pattern in patterns:
             for f in config.CLIPS_DIR.glob(pattern):

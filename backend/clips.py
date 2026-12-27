@@ -376,35 +376,38 @@ async def clip_impl(
     audio_track: int | None = 0,
     caption_size: str = "medium",
     caption_style: str = "outline",
+    caption_highlight: str = "yellow",
 ):
     """Build and run the ffmpeg command for one clip, writing clip_jobs.
 
-    Optionally embeds metadata, burns in word-chunked captions from an SRT
-    file, and crops to vertical 9:16 for social media. Exceptions are NOT
-    caged here — _run_ffmpeg_clip wraps this call.
+    Optionally embeds metadata, burns in word-chunked captions from the
+    media's subtitle file, and crops to vertical 9:16 for social media.
+    Exceptions are NOT caged here — _run_ffmpeg_clip wraps this call.
     """
     output_path = config.CLIPS_DIR / filename
     # Encode to <name>.part and rename only after verification.
     part_path = config.CLIPS_DIR / (filename + ".part")
 
-    tmp_srt: Path | None = None
+    tmp_sub: Path | None = None
     vf_chain: list[str] = [scale_filter(vertical)]
 
-    # ── Caption burning from SRT ────────────────────────────────────
-    # The cue clipping and the style string live in captions.caption_burn() so
-    # they can be asserted without an encode; this keeps only the file and the
-    # ordering.
+    # ── Caption burning from the sidecar subtitle file ──────────────
+    # The cue clipping, timing and the whole ASS document (style line included)
+    # live in captions.caption_burn() so they can be asserted without an
+    # encode; this keeps only the file and the ordering. The burn file is ASS
+    # because ffmpeg's force_style reads Alignment in legacy SSA numbering.
     if subtitle_path and os.path.isfile(subtitle_path):
         entries = captions.parse_srt(subtitle_path)
         if entries:
-            chunked, style = captions.caption_burn(
+            ass = captions.caption_burn(
                 entries, start_sec, duration, words_per_chunk,
                 caption_color, caption_position, caption_size, caption_style,
+                caption_highlight,
             )
-            if chunked:
-                tmp_srt = config.CLIPS_DIR / f".caption_{filename}.srt"
-                tmp_srt.write_text(chunked, encoding="utf-8")
-                vf_chain.append(f"subtitles={tmp_srt}:force_style='{style}'")
+            if ass:
+                tmp_sub = config.CLIPS_DIR / f".caption_{filename}.ass"
+                tmp_sub.write_text(ass, encoding="utf-8")
+                vf_chain.append(f"subtitles={tmp_sub}")
 
     vf = ",".join(vf_chain) if vf_chain else "scale=1920:-2"
     simple_scale = (vf == "scale=1920:-2")
@@ -513,10 +516,10 @@ async def clip_impl(
         ]
         rc, err_tail = await _run_async(gif_cmd)
 
-        # Clean up temp SRT
-        if tmp_srt and tmp_srt.exists():
+        # Clean up the temp subtitle file
+        if tmp_sub and tmp_sub.exists():
             try:
-                tmp_srt.unlink()
+                tmp_sub.unlink()
             except OSError:
                 pass
 
@@ -544,10 +547,10 @@ async def clip_impl(
         if filename in clip_jobs:
             clip_jobs[filename]["tier"] = tier
 
-    # Clean up temp SRT
-    if tmp_srt and tmp_srt.exists():
+    # Clean up the temp subtitle file
+    if tmp_sub and tmp_sub.exists():
         try:
-            tmp_srt.unlink()
+            tmp_sub.unlink()
         except OSError:
             pass
 
@@ -584,6 +587,7 @@ async def run_ffmpeg_clip(
     audio_track: int | None = 0,
     caption_size: str = "medium",
     caption_style: str = "outline",
+    caption_highlight: str = "yellow",
 ):
     """Run a clip and mark clip_jobs done on completion OR unexpected error.
 
@@ -626,7 +630,7 @@ async def run_ffmpeg_clip(
         await clip_impl(
             filename, file_path, start_sec, duration, meta, subtitle_path,
             vertical, words_per_chunk, caption_color, caption_position, fmt,
-            audio_track, caption_size, caption_style,
+            audio_track, caption_size, caption_style, caption_highlight,
         )
     except asyncio.CancelledError:
         # A cancel is a decision, not a fault: record the reason for the client
@@ -743,6 +747,7 @@ async def run_ffmpeg_multi(
     audio_track: int | None = 0,
     caption_size: str = "medium",
     caption_style: str = "outline",
+    caption_highlight: str = "yellow",
 ):
     """Render an ordered list of ranges into one stitched clip.
 
@@ -786,6 +791,7 @@ async def run_ffmpeg_multi(
                 seg_name, file_path, s, e - s, meta, subtitle_path,
                 vertical, words_per_chunk, caption_color, caption_position,
                 "mp4", audio_track, caption_size, caption_style,
+                caption_highlight,
             )
             job = clip_jobs.pop(seg_name, None)
             if job and job.get("error"):

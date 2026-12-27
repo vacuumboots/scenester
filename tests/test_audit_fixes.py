@@ -7,6 +7,7 @@ production bugs rather than crashes.
 import asyncio
 import json
 
+import captions
 import clips
 import config
 import main
@@ -95,17 +96,30 @@ def test_every_caption_option_value_is_accepted():
     button the API refuses."""
     for pos in ("bottom", "lower", "middle", "top"):
         for size in ("small", "medium", "large"):
-            for style in ("outline", "box"):
-                for colour in ("white", "yellow"):
-                    routes_clips.ClipRequest(
-                        media_id=1, start_sec=0, end_sec=5, captions=True,
-                        caption_position=pos, caption_size=size,
-                        caption_style=style, caption_color=colour,
-                    )
+            for style in captions.CAPTION_STYLES:
+                for colour in captions.CAPTION_COLOURS:
+                    for highlight in captions.CAPTION_HIGHLIGHTS:
+                        routes_clips.ClipRequest(
+                            media_id=1, start_sec=0, end_sec=5, captions=True,
+                            caption_position=pos, caption_size=size,
+                            caption_style=style, caption_color=colour,
+                            caption_highlight=highlight,
+                        )
     with pytest.raises(ValidationError):
         routes_clips.ClipRequest(media_id=1, start_sec=0, end_sec=5, caption_size="huge")
     with pytest.raises(ValidationError):
         routes_clips.ClipRequest(media_id=1, start_sec=0, end_sec=5, caption_style="glow")
+    with pytest.raises(ValidationError):
+        routes_clips.ClipRequest(media_id=1, start_sec=0, end_sec=5, caption_highlight="ultraviolet")
+
+
+def test_the_caption_enums_in_the_route_match_the_look_table():
+    """The route's Literal and captions' tables must offer the same values."""
+    import typing
+    fields = routes_clips.ClipRequest.model_fields
+    assert set(typing.get_args(fields["caption_style"].annotation)) == set(captions.CAPTION_STYLES)
+    assert set(typing.get_args(fields["caption_color"].annotation)) == set(captions.CAPTION_COLOURS)
+    assert set(typing.get_args(fields["caption_highlight"].annotation)) == set(captions.CAPTION_HIGHLIGHTS)
 
 
 def test_words_per_chunk_is_bounded():

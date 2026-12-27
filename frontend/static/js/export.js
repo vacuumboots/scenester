@@ -2,6 +2,7 @@
  * Export options, the clip download and the clips gallery.
  */
 
+import { chunkEntries, clipCaptionEntries, karaokeWordAt } from "./captions.js";
 import { dom, escAttr, escHtml, fmtTime } from "./dom.js";
 import { renderContinue } from "./library.js";
 import { mobLast, mobRender, mobRenderCaptionOpts } from "./mobile.js";
@@ -12,13 +13,22 @@ import { clearCut, cutTotalSeconds, stopCutPreview } from "./tray.js";
 export var captionsManual = false;   // true once the user pressed the toggle themselves
 var verticalEnabled = false;
 export var captionColor = "white";        // "white" or "yellow"
-// Placement and size are presets, not free numbers: the encode maps them to an
-// ASS alignment/MarginV and a FontSize, so the UI can only offer what libass
-// will draw predictably (see _CAPTION_* in the backend).
+// Placement, size, word grouping and look are presets, not free numbers: the
+// encode maps them to ASS style fields (backend/captions.py), so the UI can
+// only offer what libass will draw predictably.
 export var captionPosition = "bottom";    // "top" | "middle" | "lower" | "bottom"
 export var captionSize = "medium";        // "small" | "medium" | "large"
-export var captionStyle = "outline";      // "outline" | "box"
+export var captionStyle = "outline";      // "outline" | "box" | "tiktok" | "karaoke"
+export var captionWords = 3;              // words per caption chunk (1-4)
+export var captionHighlight = "yellow";   // karaoke spoken-word colour
 var clipFormat = "mp4";            // "mp4" or "gif"
+
+// The option sets the backend validates. Mirrored here so a stored payload from
+// an older build cannot become a value the API refuses.
+var CAP_STYLES = ["outline", "box", "tiktok", "karaoke"];
+var CAP_COLOURS = ["white", "yellow"];
+var CAP_HIGHLIGHTS = ["yellow", "green", "pink", "blue"];
+var CAP_WORDS = [1, 2, 3, 4];
 
 export function updateDownloadButton() {
   if (!dom.btnDownload) return;
@@ -72,7 +82,20 @@ export function toggleVertical() {
 }
 
 export function setCaptionColour(c) {
-  captionColor = (c === "yellow") ? "yellow" : "white";
+  captionColor = (CAP_COLOURS.indexOf(c) !== -1) ? c : "white";
+  updateToggleButtons();
+  saveExportOpts();
+}
+
+export function setCaptionWords(n) {
+  n = parseInt(n, 10);
+  captionWords = (CAP_WORDS.indexOf(n) !== -1) ? n : 3;
+  updateToggleButtons();
+  saveExportOpts();
+}
+
+export function setCaptionHighlight(c) {
+  captionHighlight = (CAP_HIGHLIGHTS.indexOf(c) !== -1) ? c : "yellow";
   updateToggleButtons();
   saveExportOpts();
 }
@@ -92,7 +115,7 @@ export function setCaptionSize(size) {
 }
 
 export function setCaptionStyle(style) {
-  captionStyle = (style === "box") ? "box" : "outline";
+  captionStyle = (CAP_STYLES.indexOf(style) !== -1) ? style : "outline";
   updateToggleButtons();
   saveExportOpts();
 }
@@ -118,6 +141,7 @@ export function openOptionsSheet() {
   if (!sheet) return;
   sheet.hidden = false;
   document.body.classList.add("sheet-open");
+  renderCaptionStage();
 }
 
 export function closeOptionsSheet(ev) {
@@ -146,6 +170,8 @@ function saveExportOpts() {
       position: captionPosition,
       size: captionSize,
       style: captionStyle,
+      words: captionWords,
+      highlight: captionHighlight,
       format: clipFormat,
     }));
   } catch (e) { /* private mode: no memory, no failure */ }
@@ -163,10 +189,12 @@ export function restoreExportOpts() {
   }
   if (!o || typeof o !== "object") return;
   if (typeof o.vertical === "boolean") verticalEnabled = o.vertical;
-  if (o.color === "yellow" || o.color === "white") captionColor = o.color;
+  if (CAP_COLOURS.indexOf(o.color) !== -1) captionColor = o.color;
   if (["top", "middle", "lower", "bottom"].indexOf(o.position) !== -1) captionPosition = o.position;
   if (["small", "medium", "large"].indexOf(o.size) !== -1) captionSize = o.size;
-  if (o.style === "box" || o.style === "outline") captionStyle = o.style;
+  if (CAP_STYLES.indexOf(o.style) !== -1) captionStyle = o.style;
+  if (CAP_WORDS.indexOf(o.words) !== -1) captionWords = o.words;
+  if (CAP_HIGHLIGHTS.indexOf(o.highlight) !== -1) captionHighlight = o.highlight;
   if (o.format === "gif" || o.format === "mp4") clipFormat = o.format;
 }
 
@@ -194,43 +222,186 @@ export function updateToggleButtons() {
   // Sync caption look rows (logic lives in mobile.js)
   if (typeof mobRenderCaptionOpts === "function") mobRenderCaptionOpts();
   renderCaptionPreview();
+  renderCaptionStage();
   updateDownloadButton();
 }
 
-// ── Caption preview overlay ────────────────────────────────────────────
-// Burned captions are drawn by libass against the ASS script's PlayRes
-// (384x288), so a FontSize of N occupies N/288 of the frame height. The overlay
-// uses the same ratio and the same margins as the encode, which is why picking
-// "Large" or "Lower" here is an honest preview and not a decoration. Vertical
-// (9:16) crops happen at encode time, so the overlay sits on the uncropped
-// frame — the text size in the output is unchanged, only the crop differs.
+// ── Caption preview: the burn, drawn in the browser ─────────────────────
+// Every number below mirrors backend/captions.py, because the preview's whole
+// job is to be the same picture the encoder produces:
+//   * size, outline and shadow are ASS PlayRes units out of the 288 lines the
+//     script is laid out on, scaled to the video's real painted height;
+//   * the word groups, their timing, the no-overlap sequencing and the karaoke
+//     centisecond split come from captions.js, which is the burn's own rule set
+//     (compared against the Python in tests/test_caption_parity.py);
+//   * position offsets are the same fractions of frame height (`bottom 60/288`,
+//     `lower 110/288`, `top 40/288`), which is what the ASS style line draws.
+// A 9:16 export crops the centre of the frame: the preview dims what the crop
+// drops and lays the caption out inside the kept band at the same size.
 var CAP_FONT_RATIO = { small: 20 / 288, medium: 28 / 288, large: 38 / 288 };
+// outline/shadow are the Outline/ Shadow style fields (PlayRes units). Outline
+// is also the panel padding for the box look (BorderStyle=3).
+var CAP_LOOKS = {
+  outline: { outline: 3, shadow: 1, panel: false, stroke: true },
+  box: { outline: 6, shadow: 0, panel: true, stroke: false },
+  tiktok: { outline: 5, shadow: 2, panel: false, stroke: true },
+  karaoke: { outline: 4, shadow: 1, panel: false, stroke: true },
+};
+// The ASS &HAABBGGRR colours from captions.py, as CSS hex.
+var CAP_COLOUR_CSS = { white: "#FFFFFF", yellow: "#FFFF00" };
+var CAP_HL_CSS = { yellow: "#FFFF00", green: "#00FF00", pink: "#FF4FC3", blue: "#4FC2FF" };
 
-function activeCaptionLine(t) {
-  for (var i = 0; i < S.captionLines.length; i++) {
-    var l = S.captionLines[i];
-    if (t >= l.start && t < l.end) return l;
+// Chunking is pure but not free on a 1,500-line subtitle file, and the follow
+// tick calls this several times a second: cache on the inputs that change it.
+var capCache = { lines: null, key: "", chunks: [], rangeStart: 0 };
+
+function previewChunks() {
+  var lines = S.captionLines || [];
+  var vid = dom.previewVideo;
+  // A cut is stitched from several ranges, so its captions are re-timed per
+  // segment; the preview shows the film's own timing for that case rather than
+  // promising a range it cannot map. A normal selection IS mapped: outside the
+  // range nothing burns, so nothing is shown.
+  var useCut = S.cutRanges && S.cutRanges.length > 0;
+  var hasRange = !useCut && sliderEnd > sliderStart;
+  var start = hasRange ? sliderStart : 0;
+  var end = hasRange ? sliderEnd : Math.max(state.mediaDuration || 0, (vid && vid.duration) || 0);
+  if (!(end > start)) end = start + 1e6;
+  var key = [lines.length, start, end, captionWords].join("|");
+  if (capCache.lines !== lines || capCache.key !== key) {
+    capCache.lines = lines;
+    capCache.key = key;
+    capCache.rangeStart = start;
+    capCache.chunks = chunkEntries(clipCaptionEntries(lines, start, end), captionWords);
   }
-  return null;
+  return capCache;
+}
+
+// The painted area of the <video> box. object-fit: contain letterboxes a film
+// whose aspect differs from the CSS box, and the caption must sit on the
+// picture, not on the letterbox bars.
+function videoContentRect(vid) {
+  var w = vid.clientWidth, h = vid.clientHeight;
+  var vw = vid.videoWidth, vh = vid.videoHeight;
+  if (!w || !h || !vw || !vh) return null;
+  var cw = w, ch = h;
+  if (vw / vh > w / h) ch = w * vh / vw; else cw = h * vw / vh;
+  return { left: (w - cw) / 2, top: (h - ch) / 2, width: cw, height: ch };
+}
+
+function captionCssState() {
+  var look = CAP_LOOKS[captionStyle] || CAP_LOOKS.outline;
+  var colour = CAP_COLOUR_CSS[captionColor] || "#FFFFFF";
+  var highlight = CAP_HL_CSS[captionHighlight] || CAP_HL_CSS.yellow;
+  if (highlight === colour) highlight = "#FFFFFF";   // the backend does the same
+  return { look: look, colour: colour, highlight: highlight, karaoke: captionStyle === "karaoke" };
+}
+
+function paintCaption(el, txt, words, spoken, frameHeight, extraClass) {
+  var cs = captionCssState();
+  var look = cs.look;
+  el.className = "cap-preview cap-pos-" + captionPosition + " cap-style-" + captionStyle +
+    (look.panel ? " cap-panel" : "") + (look.stroke ? " cap-stroke" : "") +
+    (extraClass ? " " + extraClass : "");
+  el.style.fontSize = Math.max(8, Math.round(frameHeight * (CAP_FONT_RATIO[captionSize] || CAP_FONT_RATIO.medium))) + "px";
+  el.style.setProperty("--cap-colour", cs.colour);
+  el.style.setProperty("--cap-hl", cs.highlight);
+  el.style.setProperty("--cap-outline", Math.max(1, frameHeight * look.outline / 288).toFixed(1) + "px");
+  el.style.setProperty("--cap-shadow", (frameHeight * look.shadow / 288).toFixed(1) + "px");
+  txt.textContent = "";
+  for (var i = 0; i < words.length; i++) {
+    if (i) txt.appendChild(document.createTextNode(" "));
+    if (cs.karaoke) {
+      var w = document.createElement("span");
+      w.className = "cap-word" + (spoken >= i ? " cap-word-on" : "");
+      w.textContent = words[i];
+      txt.appendChild(w);
+    } else {
+      txt.appendChild(document.createTextNode(words[i]));
+    }
+  }
 }
 
 export function renderCaptionPreview() {
   var el = document.getElementById("cap-preview");
   var txt = document.getElementById("cap-preview-text");
+  var crop = document.getElementById("cap-crop");
   var vid = dom.previewVideo;
   if (!el || !txt || !vid) return;
-  var line = S.captionsEnabled ? activeCaptionLine(vid.currentTime) : null;
-  var h = vid.clientHeight || 0;
-  if (!line || !h) {
+  var rect = videoContentRect(vid);
+  if (!rect) {
+    if (el.style.display !== "none") el.style.display = "none";
+    if (crop && crop.style.display !== "none") crop.style.display = "none";
+    return;
+  }
+  // Position within the player card (the positioning context for both layers).
+  var vr = vid.getBoundingClientRect();
+  var parent = el.offsetParent;
+  var pr = parent ? parent.getBoundingClientRect() : { left: 0, top: 0 };
+  var boxLeft = vr.left - pr.left - (parent ? parent.clientLeft : 0);
+  var boxTop = vr.top - pr.top - (parent ? parent.clientTop : 0);
+  var bandW = Math.min(rect.width, rect.height * 9 / 16);
+
+  if (crop) {
+    if (verticalEnabled) {
+      var side = (rect.width - bandW) / 2;
+      crop.style.display = "block";
+      crop.style.left = (boxLeft + rect.left) + "px";
+      crop.style.top = (boxTop + rect.top) + "px";
+      crop.style.width = rect.width + "px";
+      crop.style.height = rect.height + "px";
+      crop.style.setProperty("--cap-dim-w", side.toFixed(1) + "px");
+      crop.style.setProperty("--cap-band-x", side.toFixed(1) + "px");
+      crop.style.setProperty("--cap-band-w", bandW.toFixed(1) + "px");
+    } else if (crop.style.display !== "none") {
+      crop.style.display = "none";
+    }
+  }
+
+  var chunk = null, rangeStart = 0;
+  if (S.captionsEnabled && S.captionLines && S.captionLines.length) {
+    var cache = previewChunks();
+    rangeStart = cache.rangeStart;
+    var t = vid.currentTime - rangeStart;
+    for (var i = 0; i < cache.chunks.length; i++) {
+      if (t >= cache.chunks[i].start && t < cache.chunks[i].end) { chunk = cache.chunks[i]; break; }
+    }
+  }
+  if (!chunk) {
     if (el.style.display !== "none") el.style.display = "none";
     return;
   }
-  txt.textContent = String(line.text || "").toUpperCase();
-  el.style.fontSize = Math.round(h * (CAP_FONT_RATIO[captionSize] || CAP_FONT_RATIO.medium)) + "px";
-  el.style.color = captionColor === "yellow" ? "#FFE800" : "#FFFFFF";
-  el.className = "cap-preview cap-pos-" + captionPosition +
-    (captionStyle === "box" ? " cap-box" : "");
-  el.style.display = "block";
+  var keptW = verticalEnabled ? bandW : rect.width;
+  el.style.left = (boxLeft + rect.left + (rect.width - keptW) / 2) + "px";
+  el.style.top = (boxTop + rect.top) + "px";
+  el.style.width = keptW + "px";
+  el.style.height = rect.height + "px";
+  var tRel = vid.currentTime - rangeStart - chunk.start;
+  var spoken = captionStyle === "karaoke"
+    ? karaokeWordAt(chunk.words, chunk.end - chunk.start, tRel)
+    : -1;
+  paintCaption(el, txt, chunk.words, spoken, rect.height);
+  if (el.style.display !== "block") el.style.display = "block";
+}
+
+// The sample in the Clip options sheet. The overlay on the video sits behind
+// the sheet's scrim, so this is how a look is judged while changing it: same
+// renderer, same proportions, a frame-height stage in place of the video.
+var CAP_STAGE_WORDS = ["SAMPLE", "CAPTION", "TEXT"];
+
+export function renderCaptionStage() {
+  var stage = document.getElementById("cap-stage");
+  var el = document.getElementById("cap-stage-preview");
+  var txt = document.getElementById("cap-stage-text");
+  if (!stage || !el || !txt || !captionsAvailable) return;
+  var h = stage.clientHeight || 0;
+  if (!h) return;   // the group is hidden (no subtitles for this film)
+  el.style.left = "0px";
+  el.style.top = "0px";
+  el.style.width = "100%";
+  el.style.height = "100%";
+  // Karaoke previews mid-sentence: the second word is the lit one.
+  paintCaption(el, txt, CAP_STAGE_WORDS, captionStyle === "karaoke" ? 1 : -1, h, "cap-stage-layer");
 }
 
 export function updateSocialToggles() {
@@ -355,6 +526,8 @@ export async function downloadClip() {
       caption_position: captionPosition,
       caption_size: captionSize,
       caption_style: captionStyle,
+      caption_highlight: captionHighlight,
+      words_per_chunk: captionWords,
       format: clipFormat,
     };
     // Only when the open item has audio: omitted means "the item's default",

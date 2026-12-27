@@ -1,9 +1,22 @@
 """Subtitle lines and caption looks: the one home for caption text and timing.
 
 Two questions live here. What does a subtitle file say (``parse_srt``), and what
-does a burned-in caption look like and when is it on screen (``chunk_srt_for_social``,
-``force_style``, ``caption_burn``). They are pure functions over text and
-numbers so the rules can be read, and tested, without an encode.
+does a burned-in caption look like and when is it on screen (``chunk_entries``,
+``caption_look``, ``caption_burn``). The burn is an ASS document generated per
+clip — not a sidecar and not an SRT with `force_style` — for two measured
+reasons:
+
+* ffmpeg's `force_style` hands `Alignment` to libass in legacy SSA numbering, so
+  `Alignment=8` drew the "Top" preset in the middle of the left edge and
+  `Alignment=5` drew "Middle" in the top-left corner. A style line inside an ASS
+  file is read as real v4+ numpad alignment, which puts every preset where the
+  preview says it is.
+* Only ASS can express per-word karaoke highlighting (``\\k``), a real bold
+  face (the container has only DejaVu, and `FontName=Arial Bold` resolved to
+  its Book weight), and the TikTok look in one place.
+
+Every function here is pure over text and numbers so the rules can be read, and
+tested, without an encode.
 """
 
 import re
@@ -34,6 +47,25 @@ def _fmt_srt_timestamp(total_sec: float) -> str:
     s = int(total_sec % 60)
     ms = int((total_sec % 1) * 1000)
     return f"{h:02d}:{m:02d}:{s:02d},{ms:03d}"
+
+
+def _round_half_up(x: float) -> int:
+    """Round to the nearest integer, halves up.
+
+    `round()` is banker's rounding (12.5 -> 12), which is not what the browser
+    preview or an ASS centisecond boundary does; the two implementations are
+    compared in tests/test_caption_parity.py, so both round halves up.
+    """
+    return int(x + 0.5)
+
+
+def _fmt_ass_timestamp(total_sec: float) -> str:
+    """Format seconds as an ASS timestamp: H:MM:SS.cc (centiseconds)."""
+    cs_total = max(0, _round_half_up(max(0.0, total_sec) * 100))
+    h, rem = divmod(cs_total, 360000)
+    m, rem = divmod(rem, 6000)
+    s, cs = divmod(rem, 100)
+    return f"{h}:{m:02d}:{s:02d}.{cs:02d}"
 
 
 def parse_srt(srt_path: str) -> list[dict]:
@@ -70,19 +102,28 @@ def parse_srt(srt_path: str) -> list[dict]:
 # short entries and two-speaker dialogue (genuinely overlapping source entries)
 # all produced overlaps here.
 CAPTION_CHUNK_GAP = 0.02      # air between chunks that had to be pushed
+# ASS override blocks are introduced by a backslash. Built from chr(92) because
+# a backslash typed into an editor or patch payload can arrive doubled, and a
+# doubled tag renders as literal text in libass with nothing failing.
+_ASS_KARAOKE = chr(92) + "k"
 CAPTION_MIN_DISPLAY = 0.40    # shortest chunk worth reading
 CAPTION_MIN_VISIBLE = 0.12    # last resort so no chunk is zero-length
 
 
-def chunk_srt_for_social(srt_entries: list[dict], words_per_chunk: int = 3) -> str:
-    """Convert parsed SRT entries into a new SRT with word-chunked timing.
+def chunk_entries(srt_entries: list[dict], words_per_chunk: int = 3) -> list[dict]:
+    """Split entries into word-group chunks: ``{start, end, words}``.
 
     Each subtitle entry is split into groups of about `words_per_chunk` words,
-    with the entry's time span distributed across the groups, so the on-screen
-    line advances with the speech. Groups are re-balanced within the entry when
-    the naive split would flash each one for less than CAPTION_MIN_DISPLAY: a
-    short line shows two or three words with room to read them, rather than
-    four chunks nobody can see.
+    with the entry's own airtime divided between the groups in proportion to
+    their word count, so the on-screen line advances with the speech. Groups are
+    re-balanced within the entry when the naive split would flash each one for
+    less than CAPTION_MIN_DISPLAY: a short line shows two or three words with
+    room to read them, rather than four chunks nobody can see.
+
+    ``words`` is the group's words upper-cased (the burn uppercases for
+    impact). This is the function the browser preview mirrors in
+    ``frontend/static/js/captions.js`` — the two are compared by
+    ``tests/test_caption_parity.py``, so change both together.
     """
     chunks: list[dict] = []
     for entry in srt_entries:
@@ -110,21 +151,27 @@ def chunk_srt_for_social(srt_entries: list[dict], words_per_chunk: int = 3) -> s
             chunks.append({
                 "start": entry["start"] + frac_start * duration,
                 "end": entry["start"] + frac_end * duration,
-                "text": " ".join(group).upper(),  # uppercase for impact
+                "words": [w.upper() for w in group],
             })
 
     _sequence_caption_chunks(chunks)
+    return chunks
 
-    # Build new SRT
+
+def chunk_srt_for_social(srt_entries: list[dict], words_per_chunk: int = 3) -> str:
+    """The chunked cues as SRT text (retained for tests and external readers)."""
+    return _srt_text(chunk_entries(srt_entries, words_per_chunk))
+
+
+def _srt_text(chunks: list[dict]) -> str:
     lines: list[str] = []
     for idx, c in enumerate(chunks, 1):
         lines.append(str(idx))
         lines.append(
             f"{_fmt_srt_timestamp(c['start'])} --> {_fmt_srt_timestamp(c['end'])}"
         )
-        lines.append(c["text"])
+        lines.append(" ".join(c["words"]))
         lines.append("")  # blank line separator
-
     return "\n".join(lines)
 
 
@@ -167,13 +214,41 @@ def _sequence_caption_chunks(chunks: list[dict]) -> None:
         prev_end = end
 
 
+def karaoke_durations(words: list[str], duration: float) -> list[int]:
+    """Centisecond ``\\k`` durations for one chunk's words.
+
+    Proportional to word length (a longer word holds its highlight longer),
+    rounded on cumulative boundaries so the parts sum to the chunk's own
+    centisecond length exactly. The browser preview mirrors this function.
+    """
+    total_cs = max(0, _round_half_up(duration * 100))
+    weights = [max(1, len(w)) for w in words]
+    total_w = sum(weights) or 1
+    out: list[int] = []
+    done = 0
+    running = 0
+    for i, w in enumerate(weights):
+        running += w
+        end = (total_cs if i == len(weights) - 1
+               else _round_half_up(total_cs * running / total_w))
+        out.append(max(0, end - done))
+        done = end
+    return out
+
+
 # ── The caption look ──────────────────────────────────────────────────────
 
 # Presets, not free numbers. Values are in the ASS script's PlayRes (384x288),
 # which libass scales to the real frame, so "large" is large on a 1080p clip
-# and on a 1080x1920 vertical one alike. 28/60 are the shipped defaults — keep
-# them so an unedited export looks exactly as it did before these options.
+# and on a 1080x1920 vertical one alike. 28 and MarginV 60 are the shipped
+# defaults so an unedited export looks as it always did.
+CAPTION_STYLES = ("outline", "box", "tiktok", "karaoke")
+CAPTION_COLOURS = ("white", "yellow")
+CAPTION_HIGHLIGHTS = ("yellow", "green", "pink", "blue")
+
 _CAPTION_FONT_SIZES = {"small": 20, "medium": 28, "large": 38}
+# v4+ numpad alignment (2 bottom, 8 top, 5 middle) — valid only in a style
+# line, never through ffmpeg's force_style (see the module docstring).
 _CAPTION_POSITIONS = {
     "top": ("8", 40),        # top-centre
     "middle": ("5", 0),      # dead centre (MarginV is ignored for 5)
@@ -181,56 +256,150 @@ _CAPTION_POSITIONS = {
     "bottom": ("2", 60),     # bottom-centre (default)
 }
 
+# ASS colours are &HAABBGGRR: alpha first, then blue, green, red.
+_CAPTION_COLOURS = {
+    "white": "&H00FFFFFF",
+    "yellow": "&H0000FFFF",   # #FFFF00
+}
+_CAPTION_HIGHLIGHTS = {
+    "yellow": "&H0000FFFF",   # #FFFF00
+    "green": "&H0000FF00",    # #00FF00
+    "pink": "&H00C34FFF",     # #FF4FC3
+    "blue": "&H00FFC24F",     # #4FC2FF
+}
 
-def force_style(caption_color: str, caption_size: str,
-                caption_position: str, caption_style: str) -> str:
-    """The libass `force_style` string for a caption look.
+# What makes each look distinct. The typeface is the one that exists in the
+# image (`python:3.12-slim` + DejaVu only), and Bold is a real style field:
+# naming a face "Arial Bold" without it resolved to DejaVu's Book weight.
+# BorderStyle=3 is a filled panel where Outline is the padding and the panel
+# colour comes from OutlineColour (not BackColour).
+_STYLE_TAILS = {
+    "outline": {"border_style": 1, "outline": 3, "shadow": 1,
+                "outline_colour": "&H00000000", "back_colour": "&H00000000"},
+    "box":     {"border_style": 3, "outline": 6, "shadow": 0,
+                "outline_colour": "&H8F000000", "back_colour": "&H8F000000"},
+    "tiktok":  {"border_style": 1, "outline": 5, "shadow": 2,
+                "outline_colour": "&H00000000", "back_colour": "&H80000000"},
+    "karaoke": {"border_style": 1, "outline": 4, "shadow": 1,
+                "outline_colour": "&H00000000", "back_colour": "&H00000000"},
+}
+
+
+def caption_style_key(caption_style: str) -> str:
+    """The known style a request names, falling back to the default look."""
+    return caption_style if caption_style in _STYLE_TAILS else "outline"
+
+
+def caption_look(caption_color: str, caption_size: str,
+                 caption_position: str, caption_style: str,
+                 caption_highlight: str = "yellow") -> dict[str, str]:
+    """The ASS style fields for one caption look.
 
     Presets rather than free numbers: the owner clips from a phone with limited
-    fine motor control, so nothing here is a slider. `box` switches BorderStyle
-    to 3, where libass fills the panel from OutlineColour (it is the box colour,
-    not a border) and Outline is the padding in px at the script resolution.
+    fine motor control, so nothing here is a slider. `karaoke` swaps the
+    colours: the unsung text is SecondaryColour and a spoken word flips to
+    PrimaryColour (measured with libass: a ``\\k`` word is Primary for its own
+    window, including the first frame of that window).
     """
-    primary = "&H00FFFFFF" if caption_color == "white" else "&H0000FFFF"
-    font_size = _CAPTION_FONT_SIZES.get(caption_size, 28)
-    alignment, margin_v = _CAPTION_POSITIONS.get(caption_position, ("2", 60))
-    if caption_style == "box":
-        style_tail = ("BorderStyle=3,Outline=6,Shadow=0,"
-                      "OutlineColour=&H8F000000,BackColour=&H8F000000,")
-    else:
-        style_tail = ("BorderStyle=1,Outline=3,Shadow=1,"
-                      "BackColour=&H00000000,OutlineColour=&H00000000,")
-    return ("FontName=Arial Bold,"
-            f"FontSize={font_size},"
-            f"PrimaryColour={primary},"
-            f"{style_tail}"
-            f"MarginV={margin_v},"
-            f"Alignment={alignment}")
+    style = caption_style_key(caption_style)
+    tail = _STYLE_TAILS[style]
+    primary = _CAPTION_COLOURS.get(caption_color, _CAPTION_COLOURS["white"])
+    secondary = primary
+    if style == "karaoke":
+        highlight = _CAPTION_HIGHLIGHTS.get(caption_highlight,
+                                            _CAPTION_HIGHLIGHTS["yellow"])
+        if highlight == primary:
+            # A highlight the same colour as the text is no highlight at all.
+            highlight = _CAPTION_COLOURS["white"]
+        primary, secondary = highlight, primary
+    alignment, margin_v = _CAPTION_POSITIONS.get(caption_position,
+                                                 _CAPTION_POSITIONS["bottom"])
+    return {
+        "font_name": "DejaVu Sans",
+        "font_size": str(_CAPTION_FONT_SIZES.get(caption_size, 28)),
+        "primary": primary,
+        "secondary": secondary,
+        "outline_colour": tail["outline_colour"],
+        "back_colour": tail["back_colour"],
+        "bold": "-1",
+        "border_style": str(tail["border_style"]),
+        "outline": str(tail["outline"]),
+        "shadow": str(tail["shadow"]),
+        "alignment": alignment,
+        "margin_l": "20",
+        "margin_r": "20",
+        "margin_v": str(margin_v),
+    }
 
 
-def caption_burn(entries: list[dict], start_sec: float, duration: float,
-                 words_per_chunk: int, caption_color: str,
-                 caption_position: str, caption_size: str,
-                 caption_style: str) -> tuple[str | None, str | None]:
-    """(subtitle text, force_style) for the cues that overlap this clip.
+_ASS_HEADER = """[Script Info]
+ScriptType: v4.00+
+PlayResX: 384
+PlayResY: 288
+WrapStyle: 0
+ScaledBorderAndShadow: yes
 
-    Returns text rather than writing a file so the caller keeps ownership of
-    CLIPS_DIR and the temp name — which is also what makes the cue clipping
-    testable without an encode.
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,{font_name},{font_size},{primary},{secondary},{outline_colour},{back_colour},{bold},0,0,0,100,100,0,0,{border_style},{outline},{shadow},{alignment},{margin_l},{margin_r},{margin_v},1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+"""
+
+
+def _ass_events(chunks: list[dict], karaoke: bool) -> list[str]:
+    """One Dialogue line per chunk; ``\\k`` tags when the look highlights words."""
+    lines: list[str] = []
+    for c in chunks:
+        if karaoke:
+            ks = karaoke_durations(c["words"], c["end"] - c["start"])
+            text = " ".join(f"{{{_ASS_KARAOKE}{k}}}{w}" for k, w in zip(ks, c["words"], strict=True))
+        else:
+            text = " ".join(c["words"])
+        lines.append(
+            f"Dialogue: 0,{_fmt_ass_timestamp(c['start'])},"
+            f"{_fmt_ass_timestamp(c['end'])},Default,,0,0,0,,{text}"
+        )
+    return lines
+
+
+def clip_entries(entries: list[dict], start_sec: float,
+                 duration: float) -> list[dict]:
+    """The cues overlapping the clip, clipped to it and offset to clip time.
+
+    A cue under 0.1s after clipping is dropped: it is not worth a frame and it
+    cannot be read. The browser preview mirrors this as clipCaptionEntries().
     """
     clip_start = start_sec
     clip_end = start_sec + duration
-    relevant: list[dict] = []
+    out: list[dict] = []
     for e in entries:
         if e["end"] <= clip_start or e["start"] >= clip_end:
             continue
         s = max(e["start"], clip_start) - clip_start
         e_end = min(e["end"], clip_end) - clip_start
         if e_end - s >= 0.1:
-            relevant.append({"start": s, "end": e_end, "text": e["text"]})
-    if not relevant:
-        return None, None
-    chunked = chunk_srt_for_social(relevant, words_per_chunk=words_per_chunk)
-    style = force_style(caption_color, caption_size, caption_position,
-                        caption_style)
-    return chunked, style
+            out.append({"start": s, "end": e_end, "text": e["text"]})
+    return out
+
+
+def caption_burn(entries: list[dict], start_sec: float, duration: float,
+                 words_per_chunk: int, caption_color: str,
+                 caption_position: str, caption_size: str,
+                 caption_style: str,
+                 caption_highlight: str = "yellow") -> str | None:
+    """The complete .ass document for the cues that overlap this clip, or None.
+
+    Returns text rather than writing a file so the caller keeps ownership of
+    CLIPS_DIR and the temp name — which is also what makes the cue clipping
+    testable without an encode.
+    """
+    relevant = clip_entries(entries, start_sec, duration)
+    chunks = chunk_entries(relevant, words_per_chunk)
+    if not chunks:
+        return None
+    look = caption_look(caption_color, caption_size, caption_position,
+                        caption_style, caption_highlight)
+    events = "\n".join(_ass_events(chunks, karaoke=caption_style_key(caption_style) == "karaoke"))
+    return _ASS_HEADER.format(**look) + events + "\n"

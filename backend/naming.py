@@ -30,6 +30,7 @@ def clip_variant(
     caption_color: str, caption_position: str,
     audio_track: int | None = 0,
     caption_size: str = "medium", caption_style: str = "outline",
+    caption_highlight: str = "yellow",
 ) -> str:
     """Filename suffix describing the render options, or "" for the plain clip.
 
@@ -58,6 +59,10 @@ def clip_variant(
             parts.append(f"sz{caption_size}")
         if caption_style != "outline":
             parts.append(caption_style)
+        # Only the karaoke look draws the highlight colour, so only then does it
+        # change the pixels (and therefore the name).
+        if caption_style == "karaoke" and caption_highlight != "yellow":
+            parts.append(f"hl{caption_highlight}")
     if audio_track is not None and audio_track != 0:
         parts.append(f"a{audio_track}")
     return "-" + "-".join(parts) if parts else ""

@@ -5,7 +5,7 @@
 
 import { fmtTime } from "./dom.js";
 import { watchHeadHeight } from "./editor.js";
-import { captionColor, captionPosition, captionSize, captionStyle, captionsAvailable, downloadClip } from "./export.js";
+import { captionColor, captionHighlight, captionPosition, captionSize, captionStyle, captionWords, captionsAvailable, downloadClip } from "./export.js";
 import { activeLineIdx, findLineAt, setActiveLine } from "./lines.js";
 import { playClip, seekVideoTo } from "./player.js";
 import { MIN_CLIP_SECONDS, S, applySelection, sel, selDuration, selEmpty, sliderEnd, sliderStart, state } from "./store.js";
@@ -729,25 +729,24 @@ export function mobRender() {
   mobRenderCaptionOpts();
 }
 
-// Mirror the caption presets into the Options rows; the whole block is shown
-// only while captions are enabled. Reads the shared state only, so the state has
-// exactly one owner (_captionPosition / _captionSize / _captionColor /
-// _captionStyle) and this function only paints it.
+// Mirror the caption presets into the Options rows. The group is shown
+// whenever the film has a subtitle file — not only while captions are armed —
+// so the look can be set before burning, and the hint says why nothing burns
+// yet. Reads the shared state only: export.js owns every caption value.
 export function mobRenderCaptionOpts() {
-  var block = document.getElementById("mob-caption-opts");
-  if (block) block.style.display = S.captionsEnabled ? "" : "none";
-  // The sheet's group heading goes with the block: "CAPTION STYLE" above
-  // nothing is worse than no heading. It also hides when the film has no
-  // subtitle file at all (captionsAvailable is set on item load).
   var group = document.getElementById("mob-opt-captions");
-  if (group) {
-    var avail = (typeof captionsAvailable === "boolean") ? captionsAvailable : true;
-    group.style.display = (S.captionsEnabled && avail) ? "" : "none";
-  }
+  if (group) group.style.display = captionsAvailable ? "" : "none";
+  var hint = document.getElementById("cap-off-hint");
+  if (hint) hint.style.display = S.captionsEnabled ? "none" : "";
+  // Only the karaoke look has a highlight colour to choose.
+  var hlRow = document.getElementById("cap-row-highlight");
+  if (hlRow) hlRow.hidden = captionStyle !== "karaoke";
   mobMarkActive(".cap-pos-btn", "data-pos", captionPosition);
   mobMarkActive(".cap-size-btn", "data-size", captionSize);
   mobMarkActive(".cap-colour-btn", "data-colour", captionColor);
   mobMarkActive(".cap-style-btn", "data-style", captionStyle);
+  mobMarkActive(".cap-words-btn", "data-words", String(captionWords));
+  mobMarkActive(".cap-hl-btn", "data-hl", captionHighlight);
 }
 
 function mobMarkActive(selector, attr, value) {

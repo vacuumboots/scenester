@@ -46,6 +46,17 @@
       "title": "Caption Color",
       "type": "string"
      },
+     "caption_highlight": {
+      "default": "yellow",
+      "enum": [
+       "yellow",
+       "green",
+       "pink",
+       "blue"
+      ],
+      "title": "Caption Highlight",
+      "type": "string"
+     },
      "caption_position": {
       "default": "bottom",
       "enum": [
@@ -71,7 +82,9 @@
       "default": "outline",
       "enum": [
        "outline",
-       "box"
+       "box",
+       "tiktok",
+       "karaoke"
       ],
       "title": "Caption Style",
       "type": "string"

@@ -13,7 +13,7 @@
   <link rel="apple-touch-icon" href="static/trans.png">
   <link rel="manifest" href="manifest.json">
   <title>Scenester</title>
-  <link rel="stylesheet" href="static/style.css?v=2.8.2">
+  <link rel="stylesheet" href="static/style.css?v=2.9.0">
 </head>
 <body>
 
@@ -185,6 +185,11 @@
       <!-- Caption preview: what the burn will look like, live over the video.
            Size is a ratio of the player height, matching libass scaling of the
            ASS PlayRes, so the preview is honest rather than decorative. -->
+      <div class="cap-crop" id="cap-crop" aria-hidden="true" style="display:none">
+        <div class="cap-crop-dim cap-crop-l" id="cap-crop-l"></div>
+        <div class="cap-crop-band" id="cap-crop-band"></div>
+        <div class="cap-crop-dim cap-crop-r" id="cap-crop-r"></div>
+      </div>
       <div class="cap-preview" id="cap-preview" aria-hidden="true" style="display:none">
         <span class="cap-preview-text" id="cap-preview-text"></span>
       </div>
@@ -426,48 +431,84 @@
       <button type="button" class="btn-done" onclick="closeOptionsSheet()">Done</button>
     </div>
 
-    <div class="set-group" id="mob-opt-captions">
-      <div class="set-label">Caption style</div>
-          <div class="cap-opts" id="mob-caption-opts" style="display:none">
-            <div class="cap-presets" role="group" aria-label="Caption style">
-              <button type="button" class="cap-preset cap-style-btn" data-style="outline" onclick="setCaptionStyle('outline')">
-                <span class="cap-preset-sample cap-sample-outline" aria-hidden="true">Aa</span>
-                <span class="cap-preset-name">Bold outline</span>
-              </button>
-              <button type="button" class="cap-preset cap-style-btn" data-style="box" onclick="setCaptionStyle('box')">
-                <span class="cap-preset-sample cap-sample-box" aria-hidden="true">Aa</span>
-                <span class="cap-preset-name">Box</span>
-              </button>
-            </div>
+    <div class="set-group" id="mob-opt-captions" style="display:none">
+      <div class="set-label">Captions</div>
+      <!-- A sample of the selected look, drawn with the same renderer, type
+           proportions and colours as the overlay on the video: the overlay is
+           behind this sheet's scrim, so without this the style can only be
+           judged by exporting. -->
+      <div class="cap-stage" id="cap-stage" aria-hidden="true">
+        <span class="cap-preview cap-stage-layer" id="cap-stage-preview">
+          <span class="cap-preview-text" id="cap-stage-text"></span>
+        </span>
+      </div>
+      <div class="cap-presets cap-presets-4" role="group" aria-label="Caption style">
+        <button type="button" class="cap-preset cap-style-btn" data-style="outline" onclick="setCaptionStyle('outline')">
+          <span class="cap-preset-sample cap-sample-outline" aria-hidden="true">Aa</span>
+          <span class="cap-preset-name">Bold outline</span>
+        </button>
+        <button type="button" class="cap-preset cap-style-btn" data-style="box" onclick="setCaptionStyle('box')">
+          <span class="cap-preset-sample cap-sample-box" aria-hidden="true">Aa</span>
+          <span class="cap-preset-name">Box</span>
+        </button>
+        <button type="button" class="cap-preset cap-style-btn" data-style="tiktok" onclick="setCaptionStyle('tiktok')">
+          <span class="cap-preset-sample cap-sample-tiktok" aria-hidden="true">Aa</span>
+          <span class="cap-preset-name">TikTok</span>
+        </button>
+        <button type="button" class="cap-preset cap-style-btn" data-style="karaoke" onclick="setCaptionStyle('karaoke')">
+          <span class="cap-preset-sample cap-sample-karaoke" aria-hidden="true"><b>A</b><i>a</i></span>
+          <span class="cap-preset-name">Karaoke</span>
+        </button>
+      </div>
 
-            <details class="cap-customize" id="cap-customize">
-              <summary>Customize</summary>
-              <div class="cap-row">
-                <span class="cap-row-label">Position</span>
-                <div class="seg cap-seg" role="group" aria-label="Caption position">
-                  <button type="button" class="seg-btn cap-pos-btn" data-pos="top" onclick="setCaptionPosition('top')">Top</button>
-                  <button type="button" class="seg-btn cap-pos-btn" data-pos="middle" onclick="setCaptionPosition('middle')">Middle</button>
-                  <button type="button" class="seg-btn cap-pos-btn" data-pos="lower" onclick="setCaptionPosition('lower')">Lower</button>
-                  <button type="button" class="seg-btn cap-pos-btn" data-pos="bottom" onclick="setCaptionPosition('bottom')">Bottom</button>
-                </div>
-              </div>
-              <div class="cap-row">
-                <span class="cap-row-label">Size</span>
-                <div class="seg cap-seg" role="group" aria-label="Caption size">
-                  <button type="button" class="seg-btn cap-size-btn" data-size="small" onclick="setCaptionSize('small')">Small</button>
-                  <button type="button" class="seg-btn cap-size-btn" data-size="medium" onclick="setCaptionSize('medium')">Medium</button>
-                  <button type="button" class="seg-btn cap-size-btn" data-size="large" onclick="setCaptionSize('large')">Large</button>
-                </div>
-              </div>
-              <div class="cap-row">
-                <span class="cap-row-label">Colour</span>
-                <div class="seg cap-seg" role="group" aria-label="Caption colour">
-                  <button type="button" class="seg-btn cap-colour-btn" data-colour="white" onclick="setCaptionColour('white')">White</button>
-                  <button type="button" class="seg-btn cap-colour-btn" data-colour="yellow" onclick="setCaptionColour('yellow')">Yellow</button>
-                </div>
-              </div>
-            </details>
+      <!-- Every option is visible at once: the six-row "Customize" disclosure
+           hid the controls behind a tap, and a look you cannot see is a look
+           you do not change. -->
+      <div class="cap-opts" id="mob-caption-opts">
+        <div class="cap-off-hint" id="cap-off-hint">Captions are off. Tap CC in the footer to burn them in.</div>
+        <div class="cap-row">
+          <span class="cap-row-label">Position</span>
+          <div class="seg cap-seg" role="group" aria-label="Caption position">
+            <button type="button" class="seg-btn cap-pos-btn" data-pos="top" onclick="setCaptionPosition('top')">Top</button>
+            <button type="button" class="seg-btn cap-pos-btn" data-pos="middle" onclick="setCaptionPosition('middle')">Middle</button>
+            <button type="button" class="seg-btn cap-pos-btn" data-pos="lower" onclick="setCaptionPosition('lower')">Lower</button>
+            <button type="button" class="seg-btn cap-pos-btn" data-pos="bottom" onclick="setCaptionPosition('bottom')">Bottom</button>
           </div>
+        </div>
+        <div class="cap-row">
+          <span class="cap-row-label">Size</span>
+          <div class="seg cap-seg" role="group" aria-label="Caption size">
+            <button type="button" class="seg-btn cap-size-btn" data-size="small" onclick="setCaptionSize('small')">Small</button>
+            <button type="button" class="seg-btn cap-size-btn" data-size="medium" onclick="setCaptionSize('medium')">Medium</button>
+            <button type="button" class="seg-btn cap-size-btn" data-size="large" onclick="setCaptionSize('large')">Large</button>
+          </div>
+        </div>
+        <div class="cap-row">
+          <span class="cap-row-label">Words</span>
+          <div class="seg cap-seg" role="group" aria-label="Words per caption">
+            <button type="button" class="seg-btn cap-words-btn" data-words="1" onclick="setCaptionWords(1)">1</button>
+            <button type="button" class="seg-btn cap-words-btn" data-words="2" onclick="setCaptionWords(2)">2</button>
+            <button type="button" class="seg-btn cap-words-btn" data-words="3" onclick="setCaptionWords(3)">3</button>
+            <button type="button" class="seg-btn cap-words-btn" data-words="4" onclick="setCaptionWords(4)">4</button>
+          </div>
+        </div>
+        <div class="cap-row">
+          <span class="cap-row-label">Colour</span>
+          <div class="seg cap-seg" role="group" aria-label="Caption colour">
+            <button type="button" class="seg-btn cap-colour-btn" data-colour="white" onclick="setCaptionColour('white')">White</button>
+            <button type="button" class="seg-btn cap-colour-btn" data-colour="yellow" onclick="setCaptionColour('yellow')">Yellow</button>
+          </div>
+        </div>
+        <div class="cap-row" id="cap-row-highlight" hidden>
+          <span class="cap-row-label">Highlight</span>
+          <div class="seg cap-seg" role="group" aria-label="Karaoke highlight colour">
+            <button type="button" class="seg-btn cap-hl-btn" data-hl="yellow" onclick="setCaptionHighlight('yellow')">Yellow</button>
+            <button type="button" class="seg-btn cap-hl-btn" data-hl="green" onclick="setCaptionHighlight('green')">Green</button>
+            <button type="button" class="seg-btn cap-hl-btn" data-hl="pink" onclick="setCaptionHighlight('pink')">Pink</button>
+            <button type="button" class="seg-btn cap-hl-btn" data-hl="blue" onclick="setCaptionHighlight('blue')">Blue</button>
+          </div>
+        </div>
+      </div>
     </div>
 
     <div class="set-group">
@@ -524,7 +565,7 @@
   </div>
 </div>
 
-<script type="module" src="static/js/main.js?v=2.8.2"></script>
+<script type="module" src="static/js/main.js?v=2.9.0"></script>
 <script>
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("sw.js");
