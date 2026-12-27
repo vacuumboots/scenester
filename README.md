@@ -106,10 +106,11 @@ timeline.
   exist.
 - **Captions that look like captions.** Burn in word-chunked lines with a live
   preview over the player that mirrors the encoder: **Bold outline**, **Box**,
-  **TikTok** (heavier stroke and shadow) and **Karaoke** (the spoken word lights
-  up in your chosen highlight colour), across four positions, three sizes, one
-  to four words per caption and two text colours. Presets, not sliders, and
-  chunks are timed so one line never lands on top of the last.
+  **TikTok** (heavier stroke and shadow) and **Karaoke** (a sweep that fills the
+  spoken word in your chosen highlight colour), across four positions, three
+  sizes, one to four words per caption, two text colours and a pop or fade
+  entrance. Presets, not sliders, and chunks are timed so one line never lands
+  on top of the last.
 - **Extras.** 9:16 vertical crop, MP4 or GIF output.
 - **Full editing on a phone**, portrait and landscape, with a two-up library
   grid and 44px-plus touch targets throughout.

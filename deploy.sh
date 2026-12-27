@@ -85,8 +85,11 @@ fi
 # Keep the image that is serving RIGHT NOW addressable for rollback. Tagging
 # :latest before the build (the old behaviour) meant a failed deploy left
 # :latest on the broken image, so the next run saved that as :prev.
-if docker inspect "$NAME" >/dev/null 2>&1; then
-  docker tag "$(docker inspect -f '{{.Image}}' "$NAME")" "$IMAGE:prev"
+# container inspect, not bare inspect: when the container is gone but an image
+# with the same name exists (a torn-down preview lane), docker inspect resolves
+# the image, whose JSON has no .Image and the run dies under set -e.
+if docker container inspect "$NAME" >/dev/null 2>&1; then
+  docker tag "$(docker container inspect -f '{{.Image}}' "$NAME")" "$IMAGE:prev"
 elif docker image inspect "$IMAGE:latest" >/dev/null 2>&1; then
   docker tag "$IMAGE:latest" "$IMAGE:prev"
 fi
@@ -150,7 +153,7 @@ if run_container "$IMAGE" && wait_ready; then
   fi
   # What users experience is reachability THROUGH the proxy: a healthy container
   # behind a stale route is indistinguishable from an outage from the outside.
-  if docker inspect caddy >/dev/null 2>&1 &&
+  if docker container inspect caddy >/dev/null 2>&1 &&
      ! docker exec caddy wget -qO- --timeout=3 "http://$NAME:8096/healthz" >/dev/null 2>&1; then
     echo "==> WARNING: caddy cannot reach http://$NAME:8096 — check the /scenester route" >&2
   fi

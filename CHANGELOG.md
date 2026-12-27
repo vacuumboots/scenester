@@ -20,6 +20,17 @@ burn so the container, the encode tiers and the dependency set do not change:
 - Playwright covers the motion curve at 0 / 90 / 250ms and the fade at 0 / 60 /
   200ms, the sheet's motion row and the sweep gradients, and the POST body
   (32 runs). Backend: 449 tests, OpenAPI snapshot updated, ruff clean.
+- Verified on real frames from the live build: on a clean source the pop's text
+  width is 236px at the event start (0.874 of settled), 280px at 120ms (1.037,
+  past the 106% peak) and 270px at 300ms; fade shows 0 -> 453 -> 827 -> 905
+  lit pixels at 0 / 30 / 60 / 120ms; on a 1080p title the karaoke sweep's
+  yellow run grows x 608-716 at 0.96s to x 608-892 at 1.25s inside the same
+  chunk. Headless Chrome at 390x844 shows the preview's LADY span at 17.3%
+  sweep and the stage at finished / half / unsung.
+- `deploy.sh` asked `docker inspect <name>` before tagging `:prev`; a torn-down
+  preview lane leaves its `scenester-next` image behind, so the name resolved
+  to the image (no `.Image` field) and the next deploy died under `set -e`.
+  It now asks `docker container inspect`.
 
 ## 2026-12-26 · v2.9.1: preview follows the film while an edge rides the playhead
 
