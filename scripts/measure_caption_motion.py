@@ -32,6 +32,10 @@ CASES = [
       {"start": 0.8, "end": 1.6, "text": "LIKE THAT."}], 1.1),
     ("fade_large", "fade", "large",
      [{"start": 0.0, "end": 1.0, "text": "SAMPLE CAPTION TEXT"}], 1.1),
+    ("reveal_large", "reveal", "large",
+     [{"start": 0.0, "end": 1.5, "text": "SAMPLE CAPTION TEXT"}], 1.6),
+    ("rise_large", "rise", "large",
+     [{"start": 0.0, "end": 0.5, "text": "SAMPLE CAPTION TEXT"}], 0.5),
     ("none_large", "none", "large",
      [{"start": 0.0, "end": 3.0, "text": "SAMPLE CAPTION TEXT"}], 0.5),
 ]

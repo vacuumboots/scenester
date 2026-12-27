@@ -62,7 +62,9 @@
       "enum": [
        "none",
        "pop",
-       "fade"
+       "fade",
+       "reveal",
+       "rise"
       ],
       "title": "Caption Motion",
       "type": "string"

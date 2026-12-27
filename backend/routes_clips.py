@@ -51,7 +51,7 @@ class ClipRequest(BaseModel):
     # Only the karaoke look draws this (the spoken word's colour); the enum
     # stays narrow because it reaches the filename through clip_variant().
     caption_highlight: Literal["yellow", "green", "pink", "blue"] = "yellow"
-    caption_motion: Literal["none", "pop", "fade"] = "none"
+    caption_motion: Literal["none", "pop", "fade", "reveal", "rise"] = "none"
     format: Literal["mp4", "gif"] = "mp4"
     # Which audio stream to encode, as an ordinal (`0` is `-map 0:a:0`).
     # None means "use the item's default track", which comes from Plex's

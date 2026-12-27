@@ -1,5 +1,29 @@
 # Scenester Changelog
 
+## 2026-12-26 · v2.12.0: two more motions, Type and Rise
+
+The Motion row in the Clip options sheet goes from three presets to five:
+
+- **Type** (`reveal` in the API): the caption's words appear one at a time.
+  The whole line is laid out once and only each word's opacity changes, so
+  nothing re-wraps or shifts. Word 0 is there at once and each later word fades
+  in over 100 ms from its own start, with the starts taken from the karaoke
+  split compressed into the first 65% of the chunk (so the last word always has
+  most of the last third on screen: measured starts 0 / 267 / 533 ms in a 1.5 s
+  cue, and the box goes 509 -> 1127 -> 1503 px wide at the resting position).
+- **Rise**: the line slides up from 4 script px below its resting spot over
+  180 ms (`\move` at the style's own anchor, computed from its alignment and
+  MarginV), so it lands exactly where `none` sits: measured y0 712 -> 698 at the
+  bottom position, 172 -> 158 at the top, same box as `none` at rest.
+
+None, Pop and Fade are unchanged, and so are chunking, karaoke, styles and
+positions. New filename tokens `-reveal` / `-rise` (per-preset revisions live
+in `naming._MOTION_TOKENS`). The preview mirrors both presets (per-word spans
+for Type, `translateY` for Rise, and the sample stage loops each of them) and
+the OpenAPI snapshot was regenerated for the widened enum. 456 backend tests,
+34 Playwright runs.
+
+
 ## 2026-12-26 · v2.11.2: caption motion without the defects
 
 The measurements in `docs/CAPTION-MOTION.md` turned up three faults in the

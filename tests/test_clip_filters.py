@@ -239,6 +239,44 @@ def test_motion_pop_is_a_soft_settle_on_a_chunk_that_continues_the_last():
     assert "{\\fscx74\\fscy74" in lines[2]          # 0.5s of air -> a full pop
 
 
+def test_motion_reveal_fades_words_in_one_at_a_time():
+    """Per-word: the whole line is laid out once and each word after the first
+    is transparent until its own start, so nothing about the line reflows."""
+    entries = [{"start": 0.0, "end": 1.5, "text": "one two three"}]
+    ass = captions.caption_burn(entries, 0.0, 1.5, 3,
+                               "white", "bottom", "medium", "outline",
+                               "yellow", "reveal")
+    line = _dialogue(ass)[0]
+    # word 0 (ONE) carries no tags: it is on screen at once.
+    assert line.endswith(
+        ",,ONE"
+        " {\\alpha&HFF&\\t(267,367,\\alpha&H00&)}TWO"
+        " {\\alpha&HFF&\\t(533,633,\\alpha&H00&)}THREE"
+    )
+    assert "\\fscx" not in line and "\\move(" not in line
+
+
+def test_motion_reveal_keeps_its_own_word_in_a_karaoke_look():
+    entries = [{"start": 0.0, "end": 1.5, "text": "one two three"}]
+    ass = captions.caption_burn(entries, 0.0, 1.5, 3,
+                               "white", "bottom", "medium", "karaoke",
+                               "yellow", "reveal")
+    line = _dialogue(ass)[0]
+    assert "{\\kf41\\alpha&HFF&\\t(267,367,\\alpha&H00&)}TWO" in line
+    assert line.endswith("{\\kf68\\alpha&HFF&\\t(533,633,\\alpha&H00&)}THREE")
+
+
+def test_motion_rise_moves_the_line_up_from_its_own_anchor():
+    entries = [{"start": 0.0, "end": 1.0, "text": "hello there"}]
+    for pos, anchor in (("bottom", 228), ("lower", 178),
+                        ("middle", 144), ("top", 40)):
+        ass = captions.caption_burn(entries, 0.0, 1.0, 3,
+                                   "white", pos, "medium", "outline",
+                                   "yellow", "rise")
+        line = _dialogue(ass)[0]
+        assert f"{{\\move(192,{anchor + 4},192,{anchor},0,180)}}HELLO THERE" in line
+
+
 def test_motion_fade_fades_each_event_in_and_out():
     entries = [{"start": 0.0, "end": 3.0, "text": "hello there"}]
     ass = captions.caption_burn(entries, 0.0, 3.0, 3,

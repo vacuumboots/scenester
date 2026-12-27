@@ -2,7 +2,7 @@
  * Export options, the clip download and the clips gallery.
  */
 
-import { chunkEntries, clipCaptionEntries, karaokeProgress } from "./captions.js";
+import { chunkEntries, clipCaptionEntries, karaokeProgress, wordStartTimes } from "./captions.js";
 import { dom, escAttr, escHtml, fmtTime } from "./dom.js";
 import { renderContinue } from "./library.js";
 import { mobLast, mobRender, mobRenderCaptionOpts } from "./mobile.js";
@@ -29,7 +29,7 @@ var clipFormat = "mp4";            // "mp4" or "gif"
 var CAP_STYLES = ["outline", "box", "tiktok", "karaoke"];
 var CAP_COLOURS = ["white", "yellow"];
 var CAP_HIGHLIGHTS = ["yellow", "green", "pink", "blue"];
-var CAP_MOTIONS = ["none", "pop", "fade"];
+var CAP_MOTIONS = ["none", "pop", "fade", "reveal", "rise"];
 var CAP_WORDS = [1, 2, 3, 4];
 
 export function updateDownloadButton() {
@@ -364,13 +364,25 @@ function captionCssState() {
 // _POP_OVERSHOOT) and the preview has to draw what burns. "popCont" is the
 // same preset on a chunk that starts where the last one ended: a 92% -> 100%
 // settle, not a second full pop. "fade" ramps opacity in over 280ms and out
-// over the last 180ms of the chunk, so both ends of a chunk match.
+// over the last 180ms of the chunk, so both ends of a chunk match. "reveal" is
+// per WORD (see _reveal_body in the backend): word 0 is there at once, each
+// later word fades in over `word` ms from its own start time, so nothing about
+// the line's size changes. "rise" slides the line up `RISE_PX` script px into
+// its resting spot (`dy` is how much of that is left).
 var CAP_MOTION_MOVES = {
-  none:    { ms: [0], sx: [1], sy: [1], opacity: [1] },
-  pop:     { ms: [0, 130, 320], sx: [0.74, 1.0, 1.0], sy: [0.74, 1.16, 1.0], opacity: [1, 1, 1] },
-  popCont: { ms: [0, 140], sx: [0.92, 1.0], sy: [0.92, 1.0], opacity: [1, 1] },
-  fade:    { ms: [0, 280], sx: [1, 1], sy: [1, 1], opacity: [0, 1], out: 180 },
+  none:    { ms: [0], sx: [1], sy: [1], opacity: [1], dy: [0] },
+  pop:     { ms: [0, 130, 320], sx: [0.74, 1.0, 1.0], sy: [0.74, 1.16, 1.0], opacity: [1, 1, 1], dy: [0, 0, 0] },
+  popCont: { ms: [0, 140], sx: [0.92, 1.0], sy: [0.92, 1.0], opacity: [1, 1], dy: [0, 0] },
+  fade:    { ms: [0, 280], sx: [1, 1], sy: [1, 1], opacity: [0, 1], out: 180, dy: [0, 0] },
+  reveal:  { ms: [0], sx: [1], sy: [1], opacity: [1], dy: [0], word: 100 },
+  rise:    { ms: [0, 180], sx: [1, 1], sy: [1, 1], opacity: [1, 1], dy: [1, 0] },
 };
+// How far "rise" travels, in ASS script px (captions._RISE_PX). The preview
+// scales it by frame height / 288, as libass does.
+var CAP_RISE_PX = 4;
+// The sample stage's loop length per preset, when the curve alone does not
+// give one (reveal's length is the word split, not a single ramp).
+var CAP_STAGE_LOOP = { reveal: 1.6 };
 
 // A chunk that starts within this many seconds of the previous one is a
 // continuation (the burn uses the same 0.12s in captions._POP_CONTINUATION_GAP).
@@ -388,12 +400,25 @@ function motionPiecewise(ms, xs, vs) {
 }
 
 // tRel: seconds since this chunk started. dur: the chunk's length in seconds
-// (optional; the fade-out needs it). soft: this chunk continues the last one,
-// so pop is the settle rather than the full pop.
-function captionMotionAt(tRel, motion, dur, soft) {
+// (optional; the fade-out and the reveal's word split need it). soft: this
+// chunk continues the last one, so pop is the settle rather than the full pop.
+// words: the chunk's words (optional; only reveal looks at them).
+function captionMotionAt(tRel, motion, dur, soft, words) {
   var key = (motion === "pop" && soft) ? "popCont" : motion;
   var m = CAP_MOTION_MOVES[key] || CAP_MOTION_MOVES.none;
   var ms = tRel * 1000;
+  if (m.word) {
+    // Per-word reveal: word 0 is instantly there (the burn gives it no tags),
+    // every later word is hidden until its own start then fades in.
+    var starts = (dur && words && words.length) ? wordStartTimes(words, dur) : [];
+    var wop = [];
+    for (var i = 0; i < (words ? words.length : 0); i++) {
+      if (i === 0) { wop.push(1); continue; }
+      var s = (starts[i] || 0) * 1000;
+      wop.push(Math.max(0, Math.min(1, (ms - s) / Math.max(1, m.word))));
+    }
+    return { sx: 1, sy: 1, opacity: 1, dy: 0, words: wop, duration: 0 };
+  }
   var opacity = motionPiecewise(ms, m.ms, m.opacity);
   if (m.out && dur) {
     var left = (dur - tRel) * 1000;            // ms of chunk remaining
@@ -403,14 +428,26 @@ function captionMotionAt(tRel, motion, dur, soft) {
     sx: motionPiecewise(ms, m.ms, m.sx),
     sy: motionPiecewise(ms, m.ms, m.sy),
     opacity: opacity,
+    dy: motionPiecewise(ms, m.ms, m.dy),
+    words: null,
     duration: m.ms[m.ms.length - 1] / 1000,
   };
 }
 
-function applyMotion(txt, st) {
-  txt.style.transform = (st.sx === 1 && st.sy === 1)
-    ? "" : "scale(" + st.sx.toFixed(4) + "," + st.sy.toFixed(4) + ")";
+// pxPerScript: frame height / 288, so script-space values (the rise distance)
+// come out in the same pixels libass would draw them at.
+function applyMotion(txt, st, pxPerScript) {
+  var tf = [];
+  if (st.dy) tf.push("translateY(" + (st.dy * CAP_RISE_PX * (pxPerScript || 3.5)).toFixed(2) + "px)");
+  if (st.sx !== 1 || st.sy !== 1) tf.push("scale(" + st.sx.toFixed(4) + "," + st.sy.toFixed(4) + ")");
+  txt.style.transform = tf.join(" ");
   txt.style.opacity = st.opacity === 1 ? "" : st.opacity.toFixed(3);
+  if (st.words) {
+    var spans = txt.querySelectorAll(".cap-mword");
+    for (var i = 0; i < spans.length && i < st.words.length; i++) {
+      spans[i].style.opacity = st.words[i] === 1 ? "" : st.words[i].toFixed(3);
+    }
+  }
 }
 
 function paintCaption(el, txt, words, frameHeight, progress, extraClass) {
@@ -436,6 +473,12 @@ function paintCaption(el, txt, words, frameHeight, progress, extraClass) {
       w.style.setProperty("--cap-sweep", (p * 100).toFixed(1) + "%");
       w.textContent = words[i];
       txt.appendChild(w);
+    } else if (captionMotion === "reveal") {
+      // One span per word so the reveal can fade them in one at a time.
+      var mw = document.createElement("span");
+      mw.className = "cap-mword";
+      mw.textContent = words[i];
+      txt.appendChild(mw);
     } else {
       txt.appendChild(document.createTextNode(words[i]));
     }
@@ -526,7 +569,9 @@ export function renderCaptionPreview() {
   }
   paintCaption(el, txt, chunk.words, rect.height, progress);
   var soft = prevEnd != null && (chunk.start - prevEnd) < CAP_MOTION_CONTINUATION_GAP;
-  applyMotion(txt, captionMotionAt(tRel, captionMotion, chunk.end - chunk.start, soft));
+  applyMotion(txt,
+    captionMotionAt(tRel, captionMotion, chunk.end - chunk.start, soft, chunk.words),
+    rect.height / 288);
   // "flex", not "block": the inline style would otherwise beat the
   // stylesheet's display:flex and the position presets would do nothing.
   if (el.style.display !== "flex") el.style.display = "flex";
@@ -556,14 +601,21 @@ export function renderCaptionStage() {
   // choosing Pop or Fade shows its effect right here. A paused film would
   // never reach the first 320ms of a caption otherwise.
   if (stageMotionRaf) { cancelAnimationFrame(stageMotionRaf); stageMotionRaf = 0; }
-  if (captionMotion === "none") { applyMotion(txt, { sx: 1, sy: 1, opacity: 1 }); return; }
-  var period = (CAP_MOTION_MOVES[captionMotion].ms.slice(-1)[0] / 1000) + 0.9;
+  if (captionMotion === "none") {
+    applyMotion(txt, { sx: 1, sy: 1, opacity: 1, dy: 0, words: null });
+    return;
+  }
+  var period = CAP_STAGE_LOOP[captionMotion] ||
+    (CAP_MOTION_MOVES[captionMotion].ms.slice(-1)[0] / 1000) + 0.9;
   var startedAt = performance.now();
   var step = function(now) {
     if (!el.offsetParent) { stageMotionRaf = 0; return; }   // sheet closed
     var t = ((now - startedAt) / 1000) % period;
-    // The loop is a chunk of `period` seconds, so the fade-out plays too.
-    applyMotion(txt, captionMotionAt(t, captionMotion, period, false));
+    // The loop is a chunk of `period` seconds, so the fade-out and the reveal's
+    // word split play against a real length.
+    applyMotion(txt,
+      captionMotionAt(t, captionMotion, period, false, CAP_STAGE_WORDS),
+      h / 288);
     stageMotionRaf = requestAnimationFrame(step);
   };
   stageMotionRaf = requestAnimationFrame(step);

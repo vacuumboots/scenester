@@ -279,7 +279,7 @@ _CAPTION_HIGHLIGHTS = {
 # out over 180ms. (The first pass was 88->106->100 over 190ms and 120ms:
 # measured present in frames, but invisible at phone size and missed by the 4Hz
 # preview tick.)
-CAPTION_MOTIONS = ("none", "pop", "fade")
+CAPTION_MOTIONS = ("none", "pop", "fade", "reveal", "rise")
 
 
 def _tags(*names: str) -> str:
@@ -305,6 +305,23 @@ _POP_SETTLE = _tags("fscx100", "fscy100")
 # breathing rather than lines popping in.
 _POP_CONTINUE = _tags("fscx92", "fscy92", "t(0,140," + _POP_SETTLE + ")")
 _POP_CONTINUATION_GAP = 0.12
+# "reveal" is per WORD, not per line: the whole chunk is laid out once (so
+# libass has nothing to re-wrap) and each word after the first is drawn
+# transparent, turning opaque at its own time. The times are the karaoke split
+# (proportional to word length, summing to the chunk), so the last word lands
+# where the sweep would have reached it. A 100 ms per-word fade is 2.4 frames at
+# 24 fps: a word reads as appearing without a slide.
+_REVEAL_FADE_MS = 100
+# The reveal runs in the first _REVEAL_SPAN of a chunk, not across all of it:
+# the karaoke split is proportional to word length, so a one-letter last word
+# ("A", "IS") would otherwise start about 30 ms before the cue ends and flash
+# for a frame. Compressing the sequence leaves every chunk at least the last
+# third with the whole line readable.
+_REVEAL_SPAN = 0.65
+# "rise" moves the whole line up from below its resting spot. \move is absolute,
+# so the anchor is computed from the style's own alignment and MarginV.
+_RISE_PX = 4              # script px, about 14 px on a 1024-high frame
+_RISE_MS = 180
 _MOTION_TAGS = {
     "none": "",
     "pop": _tags("fscx74", "fscy74",
@@ -313,6 +330,8 @@ _MOTION_TAGS = {
     # \fad(280,180): the out half matches the in, so a chunk ends as softly as
     # it arrives (it used to cut to black in one frame).
     "fade": _tags("fad(280,180)"),
+    "reveal": "",     # built per word in _reveal_body
+    "rise": "",       # built per event in _ass_events (needs the position)
 }
 
 
@@ -401,19 +420,65 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
 
 
+def _reveal_start_times(words: list[str], duration: float) -> list[int]:
+    """Milliseconds at which each word of a chunk starts.
+
+    The karaoke split (proportional to word length) compressed into the first
+    ``_REVEAL_SPAN`` of the chunk, so the last word always has the rest of the
+    cue on screen after it. Word 0 starts at 0.
+    """
+    ks = karaoke_durations(words, duration)
+    out: list[int] = []
+    acc = 0
+    for k in ks:
+        out.append(int(acc * 10 * _REVEAL_SPAN + 0.5))
+        acc += k
+    return out
+
+
+def _reveal_tags(start_ms: int) -> str:
+    """Hide a word, then fade it in over _REVEAL_FADE_MS starting at start_ms."""
+    return _tags("alpha&HFF&",
+                 f"t({start_ms},{start_ms + _REVEAL_FADE_MS}," + _tags("alpha&H00&") + ")")
+
+
+def _rise_anchor(look: dict) -> tuple[int, int]:
+    """The style's own anchor in script px, so \\move lands where auto-layout sat.
+
+    PlayRes is 384x288 and MarginL == MarginR == 20, so the horizontal centre is
+    192; the vertical anchor follows the style's alignment (2 bottom, 5 middle,
+    8 top) and MarginV.
+    """
+    play_res_y = 288
+    x = 384 // 2
+    align = look.get("alignment", "2")
+    margin_v = int(look.get("margin_v", "60"))
+    if align == "8":
+        y = margin_v
+    elif align == "5":
+        y = play_res_y // 2
+    else:
+        y = play_res_y - margin_v
+    return x, y
+
+
 def _ass_events(chunks: list[dict], karaoke: bool,
-                motion: str = "none") -> list[str]:
+                motion: str = "none", look: dict | None = None) -> list[str]:
     """One Dialogue line per chunk.
 
-    ``motion`` adds a leading override block that animates the whole caption
-    (\\t scale overshoot for pop, \\fad for fade); karaoke adds per-word
-    \\kf sweep tags. Both are timed from the event's own start, which is why
-    the preview measures its animations from the chunk start as well.
+    ``motion`` animates the caption: pop (\\t height overshoot), fade (\\fad in
+    and out), reveal (per-word \\alpha with \\t) or rise (\\move up from below).
+    karaoke adds per-word \\kf sweep tags. All of it is timed from the event's
+    own start, which is why the preview measures its animations from the chunk
+    start as well.
 
     A pop on a chunk that starts where the last one ended (a gap under
     ``_POP_CONTINUATION_GAP``) is the soft settle instead of the full pop, so a
     run of lines does not snap back to 74% at every boundary. The browser
     preview applies the same rule from the chunk list it is showing.
+
+    ``look`` is the style dict caption_look() builds; rise needs it for the
+    anchor, nothing else does.
     """
     key = caption_motion_key(motion)
     prefix = _MOTION_TAGS.get(key, "")
@@ -424,9 +489,23 @@ def _ass_events(chunks: list[dict], karaoke: bool,
         if (key == "pop" and prev_end is not None
                 and c["start"] - prev_end < _POP_CONTINUATION_GAP):
             lead_tags = _POP_CONTINUE
+        if key == "rise" and look is not None:
+            x, y = _rise_anchor(look)
+            lead_tags = _tags(f"move({x},{y + _RISE_PX},{x},{y},0,{_RISE_MS})")
         lead = ("{" + lead_tags + "}") if lead_tags else ""
-        if karaoke:
-            ks = karaoke_durations(c["words"], c["end"] - c["start"])
+        duration = c["end"] - c["start"]
+        if key == "reveal":
+            starts = _reveal_start_times(c["words"], duration)
+            ks = karaoke_durations(c["words"], duration) if karaoke else None
+            runs: list[str] = []
+            for i, w in enumerate(c["words"]):
+                tags = "" if i == 0 else _reveal_tags(starts[i])
+                if karaoke:
+                    tags = f"{_ASS_KARAOKE}{ks[i]}" + tags
+                runs.append(("{" + tags + "}" if tags else "") + w)
+            body = " ".join(runs)
+        elif karaoke:
+            ks = karaoke_durations(c["words"], duration)
             body = " ".join(f"{{{_ASS_KARAOKE}{k}}}{w}" for k, w in zip(ks, c["words"], strict=True))
         else:
             body = " ".join(c["words"])
@@ -478,6 +557,6 @@ def caption_burn(entries: list[dict], start_sec: float, duration: float,
                         caption_style, caption_highlight)
     events = "\n".join(_ass_events(
         chunks, karaoke=caption_style_key(caption_style) == "karaoke",
-        motion=caption_motion,
+        motion=caption_motion, look=look,
     ))
     return _ASS_HEADER.format(**look) + events + "\n"

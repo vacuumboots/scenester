@@ -18,6 +18,16 @@ import re
 # tag and the constant agree, so bump them in one edit.
 ENCODE_TAG = "q30"
 
+# Filename token per caption motion preset. Same rule as ENCODE_TAG: the name
+# is the clip cache, so a preset whose animation was redrawn needs a new token
+# (pop2 / fade2 = the v2.11.2 pop and fade; reveal and rise arrived in v2.12.0).
+_MOTION_TOKENS = {
+    "pop": "pop2",
+    "fade": "fade2",
+    "reveal": "reveal",
+    "rise": "rise",
+}
+
 
 def encode_tag(is_gif: bool) -> str:
     """Filename token for the current encoder settings, or "" for GIF.
@@ -83,12 +93,12 @@ def clip_variant(
         if caption_style == "karaoke" and caption_highlight != "yellow":
             parts.append(f"hl{caption_highlight}")
         # Motion changes every frame, so it always joins the name when set. The
-        # "2" is the motion revision: v2.11.2 made the pop overshoot vertical
-        # only, softened a chunk that starts where the last one ended, and gave
-        # the fade an out half, so a pre-change `-pop` render on disk must not
-        # answer a request that would now draw a different animation.
+        # name is the clip cache, so each preset carries the revision of the
+        # animation it draws: v2.11.2 rewrote pop and fade (pop2 / fade2) and
+        # v2.12.0 added reveal and rise. A new preset or a redrawn curve bumps
+        # its own token here, or an old render answers a new request.
         if caption_motion != "none":
-            parts.append(caption_motion + "2")
+            parts.append(_MOTION_TOKENS.get(caption_motion, caption_motion))
     if audio_track is not None and audio_track != 0:
         parts.append(f"a{audio_track}")
     return "-" + "-".join(parts) if parts else ""

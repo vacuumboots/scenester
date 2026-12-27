@@ -130,6 +130,25 @@ export function karaokeDurations(words, duration) {
 }
 
 /**
+ * Seconds at which each word of a reveal chunk starts.
+ * Mirrors captions._reveal_start_times: the karaoke split (proportional to
+ * word length) compressed into the first REVEAL_SPAN of the chunk, so the last
+ * word is never left flashing for a frame at the end.
+ */
+export var REVEAL_SPAN = 0.65;
+
+export function wordStartTimes(words, duration) {
+  var ds = karaokeDurations(words, duration);
+  var out = [];
+  var acc = 0;
+  for (var i = 0; i < ds.length; i++) {
+    out.push(Math.floor(acc * REVEAL_SPAN + 0.5) / 100);
+    acc += ds[i];
+  }
+  return out;
+}
+
+/**
  * Per-word sweep progress for the karaoke look at `t` seconds into a chunk.
  * libass \kf fills each word left-to-right across its own window: 0 before the
  * window, 1 after it, linear inside it. The preview paints the same gradient.

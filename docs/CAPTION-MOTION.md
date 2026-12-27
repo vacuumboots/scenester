@@ -14,8 +14,8 @@ the browser preview interpolates the same curve so the sheet and the burn agree.
 
 | Layer | What it does | Where |
 |---|---|---|
-| UI | `Motion` row in the Clip options sheet (⋯), three segmented buttons: None / Pop / Fade. Only rendered when captions are on and the film has a sidecar `.srt` | `frontend/index.html:496-500`, `onclick="setCaptionMotion('pop')"` etc. |
-| Frontend state | `captionMotion` ("none" by default, restored from the remembered export options), validated against `CAP_MOTIONS = ["none","pop","fade"]` | `frontend/static/js/export.js:24,32,119-121,207` |
+| UI | `Motion` row in the Clip options sheet (⋯), five segmented buttons: None / Pop / Fade / Type / Rise (Type is the preset the code calls `reveal`). Only rendered when captions are on and the film has a sidecar `.srt` | `frontend/index.html:496-502`, `onclick="setCaptionMotion('pop')"` etc. |
+| Frontend state | `captionMotion` ("none" by default, restored from the remembered export options), validated against `CAP_MOTIONS = ["none","pop","fade","reveal","rise"]` | `frontend/static/js/export.js:24,32,119-121,207` |
 | Request | `caption_motion` in the `POST /api/clip` body | `export.js:668`, `routes_clips.py:54` (Literal enum) |
 | Filename | `-pop` / `-fade` suffix, omitted for `none`; part of the clip cache key | `naming.py:52,86-87` |
 | Burn | One leading override block per `Dialogue:` event, timed in ms from that event's own start | `captions.py:280-301` (`_MOTION_TAGS`), `captions.py:398-399` (`_ass_events`) |
@@ -27,17 +27,22 @@ The motion is applied **per chunk** — a chunk is up to `words_per_chunk` words
 (1-4 in the UI, 3 default) that share one `Dialogue:` line. Every new chunk
 starts its own animation.
 
-## 2. The two presets, exactly
+## 2. The motion presets, exactly
 
 `captions.py:293-313`, with `\` written as `chr(92)` in the source. These are
 the strings as of v2.11.2; the v2.11.1 strings and their measurements are in
 section 3, which is kept as the before picture.
 
 ```
-pop  : {\fscx74\fscy74\t(0,130,\fscx100\fscy116)\t(130,320,\fscx100\fscy100)}
+pop    : {\fscx74\fscy74\t(0,130,\fscx100\fscy116)\t(130,320,\fscx100\fscy100)}
 pop, on a chunk that starts where the last one ended (< 0.12s):
-       {\fscx92\fscy92\t(0,140,\fscx100\fscy100)}
-fade : {\fad(280,180)}
+         {\fscx92\fscy92\t(0,140,\fscx100\fscy100)}
+fade   : {\fad(280,180)}
+reveal : per word, word 0 bare, later words
+         {\alpha&HFF&\t(T,T+100,\alpha&H00&)} - T from the karaoke split
+         scaled into the first 0.65 of the chunk
+rise   : {\move(192,y+4,192,y,0,180)} - y = 288 - MarginV (2 bottom/lower),
+         MarginV (8 top), 144 (5 middle)
 ```
 
 The overshoot is **height only** on purpose: `\fscx116` made libass re-wrap a
@@ -48,6 +53,8 @@ long line to two lines for the peak frame and back (section 3, large size).
 | pop | x 0.74 -> 1.00 by 130 ms; y 0.74 -> 1.16 at 130 ms -> 1.00 at 320 ms | 320 ms | the caption line, height overshoot only |
 | pop, continuation | x and y 0.92 -> 1.00 | 140 ms | the caption line |
 | fade | opacity 0 -> 1, and 1 -> 0 over the last 180 ms | 280 ms in, 180 ms out | the whole line |
+| reveal (UI: "Type") | word 0 at once; each later word 0 -> 100% opacity from its start | 100 ms per word, all starts inside the first 65% of the chunk | per-word opacity only (no scale, no layout change) |
+| rise | y +4 script px -> 0, and nothing else | 180 ms | the whole line, via `\move` at the style's own anchor |
 
 There is no position, colour or rotation motion.
 
@@ -205,3 +212,40 @@ Because the pixels changed, the filename token is `-pop2` / `-fade2`
 (`naming.clip_variant`), so a pre-v2.11.2 render on disk cannot answer a
 request that would now draw a different animation. `none` is untouched, and so
 are chunking, karaoke, styles and positions.
+
+## 7. v2.12.0: reveal and rise, measured
+
+Two presets added: `reveal` (UI label "Type") and `rise`. Filename tokens
+`-reveal` / `-rise` (new presets, no prior render to collide with). Neither
+touches the existing presets or `none`.
+
+**Reveal, 3-word line at large size, 1.5 s cue** - ink box per frame (the rest
+position never moves: x0 212, y0 698 throughout, height 87 throughout):
+
+| time | visible width | what is on screen |
+|---|---|---|
+| 0 ms | 509 | word 1 only ("SAMPLE") |
+| 417 ms | 1127 | words 1-2 ("CAPTION" has faded in) |
+| 792 ms | 1503 | all three; equals the `none` line exactly |
+
+Word starts: 0 / 267 / 533 ms (the karaoke split 0 / 410 / 820 ms compressed
+into the first 65% of the cue), each word fading in over 100 ms. The line is
+laid out whole and only alpha changes, so libass never re-wraps: the box stays
+one line and the other words do not shift. Same widths in the karaoke look
+(377 -> 831 -> 1109 against a 1109 rest) and in the box look.
+
+**Rise, 3-word line at large size, bottom** - ink box top edge:
+
+| time | y0 |
+|---|---|
+| 0 ms | 712 |
+| 41.7 ms | 708 |
+| 83.4 ms | 706 |
+| 125.1 ms | 702 |
+| 166.8 ms | 698 |
+| 208.5 ms | 698 (at rest) |
+
+The resting box is identical to `none` (x0 212, y0 698, 1503x87) and the top
+preset rests at y0 158, exactly where `none` sits at the top position: `\move`
+lands on the style's own anchor, so the preset shifts nothing about where a
+caption normally sits, and does not change wrapping.

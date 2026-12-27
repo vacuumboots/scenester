@@ -62,7 +62,7 @@ test("options sheet: all caption controls visible, 44px, and take their own tap"
   expect(stage.afterContent[0]).toContain("SAMPLE");
   expect(stage.overflow).toBeLessThanOrEqual(0);
   // Motion row: three presets, and choosing one marks it.
-  await expect(page.locator(".cap-motion-btn")).toHaveCount(3);
+  await expect(page.locator(".cap-motion-btn")).toHaveCount(5);
   await page.locator('.cap-motion-btn[data-motion="pop"]').click();
   await expect(page.locator('.cap-motion-btn[data-motion="pop"]')).toHaveClass(/active/);
 
@@ -263,6 +263,35 @@ test("motion presets animate the caption from its own start", async ({ page }) =
   expect(parseFloat((await at(fresh.start + 0.35)).opacity)).toBeCloseTo(1, 2);
   // the out half: 90 ms before the chunk ends it is half faded
   expect(parseFloat((await at(fresh.end - 0.09)).opacity)).toBeCloseTo(0.5, 2);
+
+  // reveal is per word: word 0 is there at once, the rest are transparent until
+  // their own start, and the line never scales.
+  await page.evaluate(() => window.setCaptionMotion("reveal"));
+  const wordsAt = async (t) => {
+    await at(t);
+    return page.evaluate(() =>
+      [...document.querySelectorAll("#cap-preview-text .cap-mword")]
+        .map((s) => parseFloat(getComputedStyle(s).opacity)));
+  };
+  const first = await wordsAt(fresh.start);
+  expect(first.length).toBe(3);
+  expect(first[0]).toBeCloseTo(1, 2);
+  expect(first[1]).toBeCloseTo(0, 2);
+  expect(first[2]).toBeCloseTo(0, 2);
+  expect(Math.min(...(await wordsAt(fresh.end - 0.02)))).toBeGreaterThan(0.95);
+
+  // rise: the line starts below its resting spot and is there by 180 ms.
+  // translateY arrives as matrix(a, b, c, d, e, f): f is the vertical offset.
+  await page.evaluate(() => window.setCaptionMotion("rise"));
+  const tyOf = (tf) => (tf === "none" ? 0 : Number(tf.slice(7, -1).split(",")[5]));
+  await at(fresh.start);
+  expect(tyOf(await page.evaluate(() =>
+    getComputedStyle(document.getElementById("cap-preview-text")).transform)))
+    .toBeGreaterThan(0.5);
+  await at(fresh.start + 0.25);
+  expect(tyOf(await page.evaluate(() =>
+    getComputedStyle(document.getElementById("cap-preview-text")).transform)))
+    .toBeCloseTo(0, 2);
 });
 
 test("motion plays on the sample stage so the choice is visible in the sheet", async ({ page }) => {
