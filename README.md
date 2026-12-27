@@ -105,10 +105,11 @@ timeline.
   single-frame steps as well (1 frame ≈ 0.04s). Buttons, because fat thumbs
   exist.
 - **Captions that look like captions.** Burn in word-chunked lines with a live
-  preview over the player, then pick a look: **Bold outline** or **Box**, each
-  drawn as the encoder renders it, with placement, size and colour behind one
-  more tap. Presets, not sliders, and chunks are timed so one line never lands on
-  top of the last.
+  preview over the player that mirrors the encoder: **Bold outline**, **Box**,
+  **TikTok** (heavier stroke and shadow) and **Karaoke** (the spoken word lights
+  up in your chosen highlight colour), across four positions, three sizes, one
+  to four words per caption and two text colours. Presets, not sliders, and
+  chunks are timed so one line never lands on top of the last.
 - **Extras.** 9:16 vertical crop, MP4 or GIF output.
 - **Full editing on a phone**, portrait and landscape, with a two-up library
   grid and 44px-plus touch targets throughout.
@@ -166,6 +167,12 @@ to each one explaining the failure behind it.
   any group that still collides. Overlapping events are not cosmetic: libass
   stacks them, so the second line renders *above* the first instead of after
   it, which is exactly what used to happen on fast dialogue.
+- **The burn is a generated ASS document, not SRT plus `force_style`.** Two
+  measured reasons: ffmpeg hands `force_style`'s `Alignment` to libass in legacy
+  SSA numbering (which drew the Top preset middle-left and Middle top-left), and
+  per-word karaoke highlighting only exists in ASS. The preview in the browser
+  mirrors the same PlayRes numbers and word timing, and a parity test runs the
+  JS chunker against the Python one so the two cannot drift apart.
 - **The filename is the cache key.** It carries title, year, media id, range,
   and every render option. Any option that changes pixels has to change the
   name, or an export silently re-serves the previous render. Title-only names

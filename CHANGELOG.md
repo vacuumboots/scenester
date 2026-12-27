@@ -1,5 +1,43 @@
 # Scenester Changelog
 
+## 2026-12-26 · v2.9.0: caption looks you can see, and a preview that tells the truth
+
+The caption burn was an `.srt` with `ffmpeg ... subtitles=:force_style=...`, and
+that format capped what the look could be and quietly lied about where it
+landed. Probing libass with real frames found `force_style` reads `Alignment` in
+legacy SSA numbering: **Top burned middle-left and Middle burned top-left**, and
+`FontName=Arial Bold` resolved to DejaVu's Book weight in the image, so "bold"
+never actually burned. The burn is now a generated **ASS document per clip**,
+which fixes both and unlocks the looks below.
+
+- **New looks:** `tiktok` (Outline 5 + Shadow 2) and `karaoke` (per-word `\k`
+  highlighting; measured with libass: a word is the highlight colour for its own
+  window, sung words stay lit). `outline` and `box` stay the defaults; a style
+  line in ASS uses real v4+ numpad alignment, so Top/Middle/Lower/Bottom land
+  where the preview says.
+- **More options:** words per caption 1–4 (previously fixed at 3; the API took
+  `words_per_chunk` but the UI never sent it) and a karaoke highlight colour
+  (yellow/green/pink/blue). `clip_variant` carries `hl<colour>` only for karaoke,
+  so existing filenames stay valid.
+- **A preview that matches the burn:** new `frontend/static/js/captions.js`
+  mirrors the backend's clip slice, word groups, min-display rebalance,
+  no-overlap sequencing and karaoke centisecond split, checked against the
+  Python by `tests/test_caption_parity.py`. The overlay is sized to the video's
+  painted area (letterbox included), scales font/stroke/shadow from the same
+  288-line PlayRes, highlights the sung word, dims the 9:16 crop and lays the
+  caption inside the kept band. While captions are armed the native `<track>` is
+  parked so only the burn's line is on screen.
+- **Options back on screen:** the four-row "Customize" disclosure is gone; all
+  of position, size, words, colour (and karaoke highlight) show at once, with a
+  four-tile style picker and a sample stage drawn by the same renderer as the
+  overlay. The group appears whenever the film has subtitles, with a hint when
+  captions are off.
+- **Verified on the host:** seven looks encoded on a real 1080p title (4.5s each
+  on VAAPI), frames checked against the presets, an 8-line karaoke clip decoded
+  on the live build and removed again; preview measured in headless Chrome at
+  390x844 (overlay 0px off the painted frame, bottom gap 34px = 60/288 of 163px).
+  445 backend tests, 28 Playwright runs (6 new caption specs).
+
 ## 2026-12-25 · v2.8.2: the "Tap to play" pill is gone
 
 Removed on request: the ▶ Tap to play button that sat over the player's opening
