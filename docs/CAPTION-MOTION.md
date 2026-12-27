@@ -42,11 +42,16 @@ pop, on a chunk that starts where the last one ended (< 0.12s):
          {\fscx92\fscy92\t(0,140,0.72,\fscx100\fscy100)}
 fade   : {\alpha&HFF&\t(0,280,0.65,\alpha&H00&)\t(D-180,D,1.6,\alpha&HFF&)}
          (D = the cue's length in ms; built per event, not \fad)
-reveal : per word, word 0 bare, later words
+reveal : per word, word 0 on at once, later words
          {\alpha&HFF&\t(T,T+100,\alpha&H00&)} - T from the karaoke split
-         scaled into the first 0.65 of the chunk
+         scaled into the first 0.65 of the chunk; and every word (karaoke
+         excluded) lands in the accent colour and cools:
+         {\1c<accent>&\t(T+40,T+300,0.7,\1c<text>&)}
 rise   : {\move(192,y+4,192,y,0,180)} - y = 288 - MarginV (2 bottom/lower),
          MarginV (8 top), 144 (5 middle)
+glow   : two events per chunk. layer 0 (the halo):
+         {\3c<accent>&\bord8\blur7\alpha&H60&\t(0,340,0.6,\alpha&HFF&)}WORDS
+         layer 1 (the caption): {\alpha&HFF&\t(0,180,0.6,\alpha&H00&)}WORDS
 ```
 
 The third argument of `\t` is libass's exponent: the interpolation is
@@ -71,8 +76,11 @@ captions.py, mirrored as `POP_WIDE_MAX_UNITS` in export.js.
 | fade | opacity 0 -> 1 eased 0.65, and 1 -> 0 over the last 180 ms eased 1.6 | 280 ms in, 180 ms out | the whole line |
 | reveal (UI: "Type") | word 0 at once; each later word 0 -> 100% opacity from its start | 100 ms per word, all starts inside the first 65% of the chunk | per-word opacity only (no scale, no layout change) |
 | rise | y +4 script px -> 0, and nothing else | 180 ms | the whole line, via `\move` at the style's own anchor |
+| reveal flash | each word's colour accent -> text colour, starting 40 ms after the word appears | 260 ms per word | per-word colour only (no scale, no layout change) |
+| glow | layer 0: accent border 8 px, blurred 7 px, alpha 0x60 -> 0; layer 1: the caption alpha 0 -> 1 eased 0.6 | 340 ms halo, 180 ms text | a halo behind the line; nothing moves |
 
-There is no position, colour or rotation motion.
+There is no position or rotation motion. The colour motion is the reveal
+flash and the glow halo; karaoke keeps its own `\kf` sweep.
 
 The browser preview holds the same numbers in `CAP_MOTION_MOVES`
 (`export.js`): `pop` `ms: [0,130,320]`, `sx: [0.74,1.0,1.0]`,
@@ -309,3 +317,41 @@ No re-wrap.
 **Fade, 1.2 s cue**, luminance (settled 314): 0, 90, 143, 186, 223, 259, 292,
 314 -> settled; the out half runs 314, 305, 255, 179, 87, 0 over the last five
 frames. Both halves are the eased ramps above (0.65 in, 1.6 out).
+
+## 9. v2.14.0: the reveal flash and Glow, measured
+
+**Reveal flash, 3-word medium cue ("hello there world"), pixel classification
+per frame** (white = all channels > 200, yellow = r,g > 140 and b < 140):
+
+| t | white px | yellow px | what is on screen |
+|---|---|---|---|
+| 0 ms | 0 | 2386 | word 0, yellow, 60 script px wide |
+| 125 ms | 0 | 2294 | word 0 still cooling (mid-tones fall outside both buckets) |
+| 250 ms | 2078 | 42 | word 0 white |
+| 334 ms | 2164 | 2340 | word 1 has landed yellow |
+| 500 ms | 4370 | 89 | word 0 + word 1 white |
+| 584 ms | 4497 | 2694 | word 2 landed yellow |
+| 750 ms | 7146 | 109 | all three white, box 206 script px |
+
+So each word lands yellow and is white ~250 ms later, and no word is ever
+white while another is still flashing yellow by accident: the flash is 40 ms
+after the word's own start, 260 ms long.
+
+**Glow, medium ("LIKE THAT"), per frame:**
+
+| t | white px | halo px | box |
+|---|---|---|---|
+| 0 ms | 0 | 10861 | 146.8 x 38.2 |
+| 41.7 ms | 0 | 23688 | 146.4 x 37.7 |
+| 125 ms | 4261 | 11782 | 145.6 x 36.6 |
+| 208 ms | 4500 | 9267 | 144.8 x 35.4 |
+| 292 ms | 4500 | 4866 | 140.8 x 29.8 |
+| 333 ms | 4500 | 896 | 128.0 x 17.4 (the caption alone) |
+
+The halo is one event on layer 0 and the caption one on layer 1 with the same
+words, so the halo is centred on the caption (box 146.8 -> 128.0 as it decays)
+and the text never re-wraps: at rest the box is exactly the `none` box.
+
+**The Motion row is a 3-wide grid** for six presets: measured 81 px wide x 44
+tall at 360 px viewport, 91 x 44 at 390, padding 25-29 px per label (in a single
+row of six, 42 px buttons left "Reveal" 3 px a side and "Rise" 5 px).

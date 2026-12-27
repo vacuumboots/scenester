@@ -11,7 +11,7 @@ import os
 import tempfile
 from pathlib import Path
 
-APP_VERSION = "2.13.0"
+APP_VERSION = "2.14.0"
 
 
 def env(suffix: str, default: str | None = None):

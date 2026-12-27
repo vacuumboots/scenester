@@ -21,12 +21,14 @@ ENCODE_TAG = "q30"
 # Filename token per caption motion preset. Same rule as ENCODE_TAG: the name
 # is the clip cache, so a preset whose animation was redrawn needs a new token
 # (pop3 / fade3 = eased curves and the wide pop, v2.13.0; pop2 / fade2 were
-# v2.11.2; reveal and rise arrived in v2.12.0).
+# v2.11.2; reveal and rise arrived in v2.12.0; the reveal colour flash and the
+# glow halo arrived in v2.14.0, which is why reveal2 is here now.)
 _MOTION_TOKENS = {
     "pop": "pop3",
     "fade": "fade3",
-    "reveal": "reveal",
+    "reveal": "reveal2",
     "rise": "rise",
+    "glow": "glow",
 }
 
 

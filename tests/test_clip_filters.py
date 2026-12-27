@@ -263,11 +263,12 @@ def test_motion_reveal_fades_words_in_one_at_a_time():
                                "white", "bottom", "medium", "outline",
                                "yellow", "reveal")
     line = _dialogue(ass)[0]
-    # word 0 (ONE) carries no tags: it is on screen at once.
+    # word 0 (ONE) is on screen at once and flashes; later words also hide and
+    # fade in. White text, yellow accent: each word lands yellow and cools.
     assert line.endswith(
-        ",,ONE"
-        " {\\alpha&HFF&\\t(267,367,\\alpha&H00&)}TWO"
-        " {\\alpha&HFF&\\t(533,633,\\alpha&H00&)}THREE"
+        ",,{\\1c&H0000FFFF&\\t(40,300,0.7,\\1c&H00FFFFFF&)}ONE"
+        " {\\alpha&HFF&\\t(267,367,\\alpha&H00&)\\1c&H0000FFFF&\\t(307,567,0.7,\\1c&H00FFFFFF&)}TWO"
+        " {\\alpha&HFF&\\t(533,633,\\alpha&H00&)\\1c&H0000FFFF&\\t(573,833,0.7,\\1c&H00FFFFFF&)}THREE"
     )
     assert "\\fscx" not in line and "\\move(" not in line
 
@@ -280,6 +281,39 @@ def test_motion_reveal_keeps_its_own_word_in_a_karaoke_look():
     line = _dialogue(ass)[0]
     assert "{\\kf41\\alpha&HFF&\\t(267,367,\\alpha&H00&)}TWO" in line
     assert line.endswith("{\\kf68\\alpha&HFF&\\t(533,633,\\alpha&H00&)}THREE")
+    # karaoke keeps its own colour logic: no flash tags mixed into the sweep
+    assert "\\1c" not in line
+
+
+def test_motion_glow_is_a_blurred_accent_halo_behind_the_caption():
+    entries = [{"start": 0.0, "end": 1.5, "text": "one two three"}]
+    ass = captions.caption_burn(entries, 0.0, 1.5, 3,
+                               "white", "bottom", "medium", "outline",
+                               "yellow", "glow")
+    lines = _dialogue(ass)
+    assert len(lines) == 2
+    halo, text = lines
+    # the halo is layer 0 (drawn under), accent border, blurred, fading out
+    assert halo.startswith("Dialogue: 0,")
+    assert "{\\3c&H0000FFFF&\\bord8\\blur7\\alpha&H60&\\t(0,340,0.6,\\alpha&HFF&)}" in halo
+    assert halo.endswith("ONE TWO THREE")
+    # the caption itself eases in on layer 1
+    assert text.startswith("Dialogue: 1,")
+    assert text.endswith("{\\alpha&HFF&\\t(0,180,0.6,\\alpha&H00&)}ONE TWO THREE")
+
+
+def test_motion_glow_uses_the_highlight_colour_and_one_halo_per_chunk():
+    entries = [{"start": 0.0, "end": 0.8, "text": "one two"},
+               {"start": 0.9, "end": 1.6, "text": "three four"}]
+    ass = captions.caption_burn(entries, 0.0, 1.6, 2,
+                               "white", "bottom", "medium", "outline",
+                               "pink", "glow")
+    lines = _dialogue(ass)
+    assert len(lines) == 4                     # halo + text for each of 2 chunks
+    halos = [ln for ln in lines if "\\blur7" in ln]
+    texts = [ln for ln in lines if ln.startswith("Dialogue: 1,")]
+    assert len(halos) == 2 and len(texts) == 2
+    assert all("\\3c&H00C34FFF&" in h for h in halos)
 
 
 def test_motion_rise_moves_the_line_up_from_its_own_anchor():

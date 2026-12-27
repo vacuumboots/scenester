@@ -2641,6 +2641,15 @@ main {
   font-size: 13px;
 }
 
+/* Six motion presets: three per row. In one row of six at 360px a label like
+   "Rise" left 5px of padding a side and the targets were 42px wide; the grid
+   gives each ~95px and 44px of height, which is the phone-first target size. */
+.cap-seg--grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2px;
+}
+
 /* ── Caption preview: the burn drawn over the video ──────────────────────
    Geometry is set in px by export.js (the video's painted area, or the kept
    band of a 9:16 crop); the offsets below are the ASS style's MarginV as

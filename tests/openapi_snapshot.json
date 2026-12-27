@@ -64,7 +64,8 @@
        "pop",
        "fade",
        "reveal",
-       "rise"
+       "rise",
+       "glow"
       ],
       "title": "Caption Motion",
       "type": "string"

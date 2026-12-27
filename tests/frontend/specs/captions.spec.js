@@ -62,7 +62,7 @@ test("options sheet: all caption controls visible, 44px, and take their own tap"
   expect(stage.afterContent[0]).toContain("SAMPLE");
   expect(stage.overflow).toBeLessThanOrEqual(0);
   // Motion row: three presets, and choosing one marks it.
-  await expect(page.locator(".cap-motion-btn")).toHaveCount(5);
+  await expect(page.locator(".cap-motion-btn")).toHaveCount(6);
   await page.locator('.cap-motion-btn[data-motion="pop"]').click();
   await expect(page.locator('.cap-motion-btn[data-motion="pop"]')).toHaveClass(/active/);
 
@@ -281,6 +281,15 @@ test("motion presets animate the caption from its own start", async ({ page }) =
   expect(first[1]).toBeCloseTo(0, 2);
   expect(first[2]).toBeCloseTo(0, 2);
   expect(Math.min(...(await wordsAt(fresh.end - 0.02)))).toBeGreaterThan(0.95);
+  // the flash: a word lands in the accent colour and cools to the text colour
+  const wordColour = (i) => page.evaluate((idx) => {
+    const s = document.querySelectorAll("#cap-preview-text .cap-mword")[idx];
+    return s ? getComputedStyle(s).color : "";
+  }, i);
+  await at(fresh.start + 0.02);
+  expect(await wordColour(0)).toContain("255, 255, 0");
+  await at(fresh.start + 0.8);
+  expect(await wordColour(1)).toContain("255, 255, 255");
 
   // rise: the line starts below its resting spot and is there by 180 ms.
   // translateY arrives as matrix(a, b, c, d, e, f): f is the vertical offset.
@@ -294,6 +303,19 @@ test("motion presets animate the caption from its own start", async ({ page }) =
   expect(tyOf(await page.evaluate(() =>
     getComputedStyle(document.getElementById("cap-preview-text")).transform)))
     .toBeCloseTo(0, 2);
+
+  // glow: a blurred accent halo behind the line that fades out, and the line
+  // itself eases in underneath it.
+  await page.evaluate(() => window.setCaptionMotion("glow"));
+  const filterAt = async (t) => {
+    await at(t);
+    return page.evaluate(() =>
+      getComputedStyle(document.getElementById("cap-preview-text")).filter);
+  };
+  expect(await filterAt(fresh.start)).toContain("drop-shadow");
+  expect(parseFloat((await at(fresh.start)).opacity)).toBeCloseTo(0, 2);
+  expect(parseFloat((await at(fresh.start + 0.3)).opacity)).toBeCloseTo(1, 2);
+  expect(await filterAt(fresh.start + 0.5)).not.toContain("drop-shadow");
 });
 
 test("motion plays on the sample stage so the choice is visible in the sheet", async ({ page }) => {

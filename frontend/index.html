@@ -13,7 +13,7 @@
   <link rel="apple-touch-icon" href="static/trans.png">
   <link rel="manifest" href="manifest.json">
   <title>Scenester</title>
-  <link rel="stylesheet" href="static/style.css?v=2.13.0">
+  <link rel="stylesheet" href="static/style.css?v=2.14.0">
 </head>
 <body>
 
@@ -494,12 +494,13 @@
         </div>
         <div class="cap-row">
           <span class="cap-row-label">Motion</span>
-          <div class="seg cap-seg" role="group" aria-label="Caption motion">
+          <div class="seg cap-seg cap-seg--grid" role="group" aria-label="Caption motion">
             <button type="button" class="seg-btn cap-motion-btn" data-motion="none" onclick="setCaptionMotion('none')">None</button>
             <button type="button" class="seg-btn cap-motion-btn" data-motion="pop" onclick="setCaptionMotion('pop')">Pop</button>
             <button type="button" class="seg-btn cap-motion-btn" data-motion="fade" onclick="setCaptionMotion('fade')">Fade</button>
             <button type="button" class="seg-btn cap-motion-btn" data-motion="reveal" onclick="setCaptionMotion('reveal')">Type</button>
             <button type="button" class="seg-btn cap-motion-btn" data-motion="rise" onclick="setCaptionMotion('rise')">Rise</button>
+            <button type="button" class="seg-btn cap-motion-btn" data-motion="glow" onclick="setCaptionMotion('glow')">Glow</button>
           </div>
         </div>
         <div class="cap-row">
@@ -575,7 +576,7 @@
   </div>
 </div>
 
-<script type="module" src="static/js/main.js?v=2.13.0"></script>
+<script type="module" src="static/js/main.js?v=2.14.0"></script>
 <script>
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("sw.js");

@@ -279,7 +279,7 @@ _CAPTION_HIGHLIGHTS = {
 # out over 180ms. (The first pass was 88->106->100 over 190ms and 120ms:
 # measured present in frames, but invisible at phone size and missed by the 4Hz
 # preview tick.)
-CAPTION_MOTIONS = ("none", "pop", "fade", "reveal", "rise")
+CAPTION_MOTIONS = ("none", "pop", "fade", "reveal", "rise", "glow")
 
 
 def _tags(*names: str) -> str:
@@ -372,13 +372,49 @@ _REVEAL_SPAN = 0.65
 # so the anchor is computed from the style's own alignment and MarginV.
 _RISE_PX = 4              # script px, about 14 px on a 1024-high frame
 _RISE_MS = 180
+# "reveal" words land in the accent colour and cool to the text colour: a
+# 260ms ramp starting 40ms after the word appears, so the flash lands WITH the
+# word rather than after it. Karaoke has its own colour logic and keeps it.
+_FLASH_DELAY_MS = 40
+_FLASH_MS = 300
+_EASE_FLASH = 0.7
+# "glow" is a second event on layer 0: the same text with a thick border in the
+# accent colour, blurred, fading out, while the caption eases in on layer 1.
+# Same text as the caption, so the halo sits exactly behind it.
+_GLOW_BORD = 8
+_GLOW_BLUR = 7
+_GLOW_ALPHA = "&H60&"     # the halo at its brightest (~62% opaque)
+_GLOW_MS = 340
+_GLOW_EASE = 0.6
+_GLOW_TEXT_IN_MS = 180
 _MOTION_TAGS = {
     "none": "",
     "pop": "",        # built per event in _ass_events (wide or tall, by length)
     "fade": "",       # built per event in _ass_events (both halves eased)
     "reveal": "",     # built per word in _ass_events
     "rise": "",       # built per event in _ass_events (needs the position)
+    "glow": "",       # two events per chunk in _ass_events (halo + text)
 }
+
+
+def _flash_tags(start_ms: int, look: dict) -> str:
+    """Land a word in the accent colour, then cool it to the text colour."""
+    return (_tags(f"1c{look['accent']}&")
+            + _tags(f"t({start_ms + _FLASH_DELAY_MS},{start_ms + _FLASH_MS},"
+                    f"{_EASE_FLASH}," + _tags(f"1c{look['primary']}&") + ")"))
+
+
+def _glow_lead(look: dict) -> str:
+    """The halo: accent-coloured thick border, blurred, fading out."""
+    return (_tags(f"3c{look['accent']}&", f"bord{_GLOW_BORD}",
+                  f"blur{_GLOW_BLUR}", f"alpha{_GLOW_ALPHA}")
+            + _tags(f"t(0,{_GLOW_MS},{_GLOW_EASE}," + _tags("alpha&HFF&") + ")"))
+
+
+def _glow_text_lead() -> str:
+    """The caption itself eases in over the halo."""
+    return (_tags("alpha&HFF&")
+            + _tags(f"t(0,{_GLOW_TEXT_IN_MS},{_GLOW_EASE}," + _tags("alpha&H00&") + ")"))
 
 
 def caption_motion_key(caption_motion: str) -> str:
@@ -423,12 +459,13 @@ def caption_look(caption_color: str, caption_size: str,
     tail = _STYLE_TAILS[style]
     primary = _CAPTION_COLOURS.get(caption_color, _CAPTION_COLOURS["white"])
     secondary = primary
+    highlight = _CAPTION_HIGHLIGHTS.get(caption_highlight,
+                                         _CAPTION_HIGHLIGHTS["yellow"])
+    if highlight == primary:
+        # A highlight the same colour as the text is no highlight at all. The
+        # reveal flash and the glow use the same resolved accent.
+        highlight = _CAPTION_COLOURS["white"]
     if style == "karaoke":
-        highlight = _CAPTION_HIGHLIGHTS.get(caption_highlight,
-                                            _CAPTION_HIGHLIGHTS["yellow"])
-        if highlight == primary:
-            # A highlight the same colour as the text is no highlight at all.
-            highlight = _CAPTION_COLOURS["white"]
         primary, secondary = highlight, primary
     alignment, margin_v = _CAPTION_POSITIONS.get(caption_position,
                                                  _CAPTION_POSITIONS["bottom"])
@@ -437,6 +474,7 @@ def caption_look(caption_color: str, caption_size: str,
         "font_size": str(_CAPTION_FONT_SIZES.get(caption_size, 28)),
         "primary": primary,
         "secondary": secondary,
+        "accent": highlight,
         "outline_colour": tail["outline_colour"],
         "back_colour": tail["back_colour"],
         "bold": "-1",
@@ -566,13 +604,19 @@ def _ass_events(chunks: list[dict], karaoke: bool,
         if key == "rise" and look is not None:
             x, y = _rise_anchor(look)
             lead_tags = _tags(f"move({x},{y + _RISE_PX},{x},{y},0,{_RISE_MS})")
+        if key == "glow":
+            lead_tags = _glow_text_lead()
         lead = ("{" + lead_tags + "}") if lead_tags else ""
+        plain_body = " ".join(c["words"])
         if key == "reveal":
             starts = _reveal_start_times(c["words"], duration)
             ks = karaoke_durations(c["words"], duration) if karaoke else None
             runs: list[str] = []
             for i, w in enumerate(c["words"]):
                 tags = "" if i == 0 else _reveal_tags(starts[i])
+                if not karaoke and look is not None:
+                    # the word lands in the accent colour and cools to the text
+                    tags += _flash_tags(starts[i], look)
                 if karaoke:
                     tags = f"{_ASS_KARAOKE}{ks[i]}" + tags
                 runs.append(("{" + tags + "}" if tags else "") + w)
@@ -581,9 +625,17 @@ def _ass_events(chunks: list[dict], karaoke: bool,
             ks = karaoke_durations(c["words"], duration)
             body = " ".join(f"{{{_ASS_KARAOKE}{k}}}{w}" for k, w in zip(ks, c["words"], strict=True))
         else:
-            body = " ".join(c["words"])
+            body = plain_body
+        if key == "glow" and look is not None:
+            # The halo. Plain words (no karaoke sweep: the halo is the whole line
+            # in the accent colour), on layer 0 so the caption covers it.
+            lines.append(
+                f"Dialogue: 0,{_fmt_ass_timestamp(c['start'])},"
+                f"{_fmt_ass_timestamp(c['end'])},Default,,0,0,0,,"
+                f"{{{_glow_lead(look)}}}{plain_body}"
+            )
         lines.append(
-            f"Dialogue: 0,{_fmt_ass_timestamp(c['start'])},"
+            f"Dialogue: {1 if key == 'glow' else 0},{_fmt_ass_timestamp(c['start'])},"
             f"{_fmt_ass_timestamp(c['end'])},Default,,0,0,0,,{lead}{body}"
         )
         prev_end = c["end"]

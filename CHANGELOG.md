@@ -1,5 +1,31 @@
 # Scenester Changelog
 
+## 2026-12-26 · v2.14.0: Type lands with a colour flash, and Glow
+
+- **Type flashes each word.** A word arrives in the accent colour (the highlight
+  swatch) and cools to the text colour over 260 ms, starting 40 ms after the
+  word appears, alongside the existing per-word fade-in. Measured on a 3-word
+  medium cue: word 0 is yellow from frame 0 and fully white by 250 ms; word 1
+  appears yellow at 334 ms and is white by 500 ms; word 2 the same, one step
+  later. Karaoke keeps its own colour logic and gets no flash. Filename token
+  for Type moves to `-reveal2`.
+- **Glow**, a sixth motion preset: the line arrives inside a soft halo. A second
+  ASS event on layer 0 draws the same text with an 8 px accent-coloured border,
+  blurred 7 px, fading out over 340 ms (`\3c`, `\bord8`, `\blur7`,
+  `\alpha&H60&`, `\t(0,340,0.6,\alpha&HFF&)`), while the caption eases in over
+  180 ms on layer 1. Same text, same layout: the halo sits exactly behind the
+  caption and never re-wraps it. Measured: halo box 146.8 -> 128.0 script px wide
+  as it decays, white text 0 px -> 4500 px by 208 ms, clean text from 333 ms.
+- **The Motion row is now a 3-wide grid** (two rows of three) so six presets keep
+  comfortable targets: 81 px wide at 360 px, 91 at 390, 44 px tall, 25-29 px of
+  padding per button (a single row of six left 5 px a side).
+- None, Pop, Fade and Rise are untouched. The preview mirrors the flash
+  (per-word colour blend) and the halo (`drop-shadow`), and the sample stage
+  loops both.
+
+461 backend tests, 34 Playwright runs.
+
+
 ## 2026-12-26 · v2.13.0: eased motion, and the pop grows sideways again
 
 Two changes to Pop and Fade, nothing else (None, Type and Rise are untouched;

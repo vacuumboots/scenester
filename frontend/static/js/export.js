@@ -29,7 +29,7 @@ var clipFormat = "mp4";            // "mp4" or "gif"
 var CAP_STYLES = ["outline", "box", "tiktok", "karaoke"];
 var CAP_COLOURS = ["white", "yellow"];
 var CAP_HIGHLIGHTS = ["yellow", "green", "pink", "blue"];
-var CAP_MOTIONS = ["none", "pop", "fade", "reveal", "rise"];
+var CAP_MOTIONS = ["none", "pop", "fade", "reveal", "rise", "glow"];
 var CAP_WORDS = [1, 2, 3, 4];
 
 export function updateDownloadButton() {
@@ -375,9 +375,19 @@ var CAP_MOTION_MOVES = {
   popTall: { ms: [0, 130, 320], sx: [0.74, 1.0, 1.0], sy: [0.74, 1.16, 1.0], opacity: [1, 1, 1], dy: [0, 0, 0], ease: [0.55, 0.72] },
   popCont: { ms: [0, 140], sx: [0.92, 1.0], sy: [0.92, 1.0], opacity: [1, 1], dy: [0, 0], ease: [0.72] },
   fade:    { ms: [0, 280], sx: [1, 1], sy: [1, 1], opacity: [0, 1], out: 180, outEase: 1.6, ease: [0.65], dy: [0, 0] },
-  reveal:  { ms: [0], sx: [1], sy: [1], opacity: [1], dy: [0], word: 100 },
+  reveal:  { ms: [0], sx: [1], sy: [1], opacity: [1], dy: [0], word: 100, flash: 300 },
   rise:    { ms: [0, 180], sx: [1, 1], sy: [1, 1], opacity: [1, 1], dy: [1, 0] },
+  glow:    { ms: [0, 180], sx: [1, 1], sy: [1, 1], opacity: [0, 1], dy: [0, 0], ease: [0.6],
+             halo: { ms: 340, ease: 0.6, alpha: 0.62 } },
 };
+// The reveal colour flash (captions._FLASH_*): each word lands in the accent
+// colour and cools to the text colour over `flash` ms, starting 40ms after the
+// word appears.
+var CAP_FLASH_DELAY_MS = 40;
+var CAP_FLASH_EASE = 0.7;
+// The glow halo (captions._GLOW_*): a blurred accent border behind the line,
+// fading out over `halo.ms` from `halo.alpha`.
+var CAP_GLOW_BLUR_PX = 7;
 // Mirror of captions._POP_WIDE_MAX_UNITS: the pop only grows sideways when the
 // line still fits at 116% (libass re-wraps a long line; see captions._POP_WIDE).
 // Units: wide letters 1.4, narrow letters and spaces 0.5, the rest 1.0.
@@ -446,7 +456,14 @@ function captionMotionAt(tRel, motion, dur, soft, words) {
       var s = (starts[i] || 0) * 1000;
       wop.push(Math.max(0, Math.min(1, (ms - s) / Math.max(1, m.word))));
     }
-    return { sx: 1, sy: 1, opacity: 1, dy: 0, words: wop, duration: 0 };
+    // flash: per word, how far it is from accent back to the text colour
+    var flash = [];
+    for (var k = 0; k < (words ? words.length : 0); k++) {
+      var fs = k === 0 ? 0 : (starts[k] || 0) * 1000;
+      var fu = Math.max(0, Math.min(1, (ms - fs - CAP_FLASH_DELAY_MS) / Math.max(1, m.flash - CAP_FLASH_DELAY_MS)));
+      flash.push(Math.pow(fu, CAP_FLASH_EASE));   // 0 = accent, 1 = text colour
+    }
+    return { sx: 1, sy: 1, opacity: 1, dy: 0, words: wop, flash: flash, glow: 0, duration: 0 };
   }
   var opacity = motionPiecewise(ms, m.ms, m.opacity, m.ease);
   if (m.out && dur) {
@@ -457,19 +474,27 @@ function captionMotionAt(tRel, motion, dur, soft, words) {
       opacity = Math.min(opacity, 1 - Math.pow(Math.max(0, u), m.outEase));
     }
   }
+  var glow = 0;
+  if (m.halo) {
+    var gu = Math.max(0, Math.min(1, ms / m.halo.ms));
+    glow = m.halo.alpha * (1 - Math.pow(gu, m.halo.ease));
+  }
   return {
     sx: motionPiecewise(ms, m.ms, m.sx, m.ease),
     sy: motionPiecewise(ms, m.ms, m.sy, m.ease),
     opacity: opacity,
     dy: motionPiecewise(ms, m.ms, m.dy, m.ease),
     words: null,
+    flash: null,
+    glow: glow,
     duration: m.ms[m.ms.length - 1] / 1000,
   };
 }
 
 // pxPerScript: frame height / 288, so script-space values (the rise distance)
 // come out in the same pixels libass would draw them at.
-function applyMotion(txt, st, pxPerScript) {
+function applyMotion(txt, st, pxPerScript, cs) {
+  cs = cs || captionCssState();
   var tf = [];
   if (st.dy) tf.push("translateY(" + (st.dy * CAP_RISE_PX * (pxPerScript || 3.5)).toFixed(2) + "px)");
   if (st.sx !== 1 || st.sy !== 1) tf.push("scale(" + st.sx.toFixed(4) + "," + st.sy.toFixed(4) + ")");
@@ -479,8 +504,36 @@ function applyMotion(txt, st, pxPerScript) {
     var spans = txt.querySelectorAll(".cap-mword");
     for (var i = 0; i < spans.length && i < st.words.length; i++) {
       spans[i].style.opacity = st.words[i] === 1 ? "" : st.words[i].toFixed(3);
+      if (st.flash) {
+        var f = st.flash[i];
+        spans[i].style.color = f >= 1 ? "" : mixHex(cs.highlight, cs.colour, f);
+      }
     }
   }
+  if (st.glow) {
+    var r = CAP_GLOW_BLUR_PX * (pxPerScript || 3.5);
+    txt.style.filter = "drop-shadow(0 0 " + r.toFixed(1) + "px " +
+      hexAlpha(cs.highlight, st.glow) + ")";
+  } else if (txt.style.filter) {
+    txt.style.filter = "";
+  }
+}
+
+// "rgb(r,g,b)" for a #rrggbb at alpha a, and the blend of two hex colours
+// (t=0 -> a, t=1 -> b), for the reveal flash.
+function hexAlpha(hex, a) {
+  var n = parseInt(hex.slice(1), 16);
+  return "rgba(" + ((n >> 16) & 255) + "," + ((n >> 8) & 255) + "," +
+    (n & 255) + "," + Math.max(0, Math.min(1, a)).toFixed(3) + ")";
+}
+
+function mixHex(a, b, t) {
+  var na = parseInt(a.slice(1), 16), nb = parseInt(b.slice(1), 16);
+  var ch = function (n, s) { return (n >> s) & 255; };
+  var v = [16, 8, 0].map(function (s) {
+    return Math.round(ch(na, s) + (ch(nb, s) - ch(na, s)) * t);
+  });
+  return "rgb(" + v[0] + "," + v[1] + "," + v[2] + ")";
 }
 
 function paintCaption(el, txt, words, frameHeight, progress, extraClass) {
