@@ -371,12 +371,29 @@ function captionCssState() {
 // its resting spot (`dy` is how much of that is left).
 var CAP_MOTION_MOVES = {
   none:    { ms: [0], sx: [1], sy: [1], opacity: [1], dy: [0] },
-  pop:     { ms: [0, 130, 320], sx: [0.74, 1.0, 1.0], sy: [0.74, 1.16, 1.0], opacity: [1, 1, 1], dy: [0, 0, 0] },
-  popCont: { ms: [0, 140], sx: [0.92, 1.0], sy: [0.92, 1.0], opacity: [1, 1], dy: [0, 0] },
-  fade:    { ms: [0, 280], sx: [1, 1], sy: [1, 1], opacity: [0, 1], out: 180, dy: [0, 0] },
+  pop:     { ms: [0, 130, 320], sx: [0.74, 1.16, 1.0], sy: [0.74, 1.16, 1.0], opacity: [1, 1, 1], dy: [0, 0, 0], ease: [0.55, 0.72] },
+  popTall: { ms: [0, 130, 320], sx: [0.74, 1.0, 1.0], sy: [0.74, 1.16, 1.0], opacity: [1, 1, 1], dy: [0, 0, 0], ease: [0.55, 0.72] },
+  popCont: { ms: [0, 140], sx: [0.92, 1.0], sy: [0.92, 1.0], opacity: [1, 1], dy: [0, 0], ease: [0.72] },
+  fade:    { ms: [0, 280], sx: [1, 1], sy: [1, 1], opacity: [0, 1], out: 180, outEase: 1.6, ease: [0.65], dy: [0, 0] },
   reveal:  { ms: [0], sx: [1], sy: [1], opacity: [1], dy: [0], word: 100 },
   rise:    { ms: [0, 180], sx: [1, 1], sy: [1, 1], opacity: [1, 1], dy: [1, 0] },
 };
+// Mirror of captions._POP_WIDE_MAX_UNITS: the pop only grows sideways when the
+// line still fits at 116% (libass re-wraps a long line; see captions._POP_WIDE).
+// Units: wide letters 1.4, narrow letters and spaces 0.5, the rest 1.0.
+var POP_WIDE_MAX_UNITS = { small: 30, medium: 21, large: 15 };
+var POP_WIDE_CHARS = "WMwm@";
+var POP_NARROW_CHARS = "ilI.,'!:;|` ";
+function popWidthUnits(text) {
+  var total = 0;
+  for (var i = 0; i < text.length; i++) {
+    var ch = text.charAt(i);
+    if (POP_WIDE_CHARS.indexOf(ch) >= 0) total += 1.4;
+    else if (POP_NARROW_CHARS.indexOf(ch) >= 0) total += 0.5;
+    else total += 1.0;
+  }
+  return total;
+}
 // How far "rise" travels, in ASS script px (captions._RISE_PX). The preview
 // scales it by frame height / 288, as libass does.
 var CAP_RISE_PX = 4;
@@ -388,11 +405,15 @@ var CAP_STAGE_LOOP = { reveal: 1.6 };
 // continuation (the burn uses the same 0.12s in captions._POP_CONTINUATION_GAP).
 var CAP_MOTION_CONTINUATION_GAP = 0.12;
 
-function motionPiecewise(ms, xs, vs) {
+// Easing: libass's \t applies u ** accel, measured on the real burn (0.5 goes
+// 0.37 of the way on its first frame, 2.0 only 0.06), so < 1 is ease-out. The
+// `es` argument holds one exponent per segment, absent = linear.
+function motionPiecewise(ms, xs, vs, es) {
   if (ms <= xs[0]) return vs[0];
   for (var i = 1; i < xs.length; i++) {
     if (ms <= xs[i]) {
       var f = (ms - xs[i - 1]) / Math.max(1, xs[i] - xs[i - 1]);
+      if (es && es[i - 1] != null) f = Math.pow(Math.max(0, f), es[i - 1]);
       return vs[i - 1] + (vs[i] - vs[i - 1]) * f;
     }
   }
@@ -404,7 +425,15 @@ function motionPiecewise(ms, xs, vs) {
 // chunk continues the last one, so pop is the settle rather than the full pop.
 // words: the chunk's words (optional; only reveal looks at them).
 function captionMotionAt(tRel, motion, dur, soft, words) {
-  var key = (motion === "pop" && soft) ? "popCont" : motion;
+  var key = motion;
+  if (motion === "pop") {
+    if (soft) {
+      key = "popCont";
+    } else {
+      var budget = POP_WIDE_MAX_UNITS[captionSize] || POP_WIDE_MAX_UNITS.medium;
+      key = (words && popWidthUnits(words.join(" ")) <= budget) ? "pop" : "popTall";
+    }
+  }
   var m = CAP_MOTION_MOVES[key] || CAP_MOTION_MOVES.none;
   var ms = tRel * 1000;
   if (m.word) {
@@ -419,16 +448,20 @@ function captionMotionAt(tRel, motion, dur, soft, words) {
     }
     return { sx: 1, sy: 1, opacity: 1, dy: 0, words: wop, duration: 0 };
   }
-  var opacity = motionPiecewise(ms, m.ms, m.opacity);
+  var opacity = motionPiecewise(ms, m.ms, m.opacity, m.ease);
   if (m.out && dur) {
     var left = (dur - tRel) * 1000;            // ms of chunk remaining
-    if (left < m.out) opacity = Math.min(opacity, Math.max(0, left / m.out));
+    if (left < m.out) {
+      // Matches the burn: remaining = 1 - u ** outEase, u = elapsed fraction.
+      var u = 1 - Math.min(1, left / m.out);
+      opacity = Math.min(opacity, 1 - Math.pow(Math.max(0, u), m.outEase));
+    }
   }
   return {
-    sx: motionPiecewise(ms, m.ms, m.sx),
-    sy: motionPiecewise(ms, m.ms, m.sy),
+    sx: motionPiecewise(ms, m.ms, m.sx, m.ease),
+    sy: motionPiecewise(ms, m.ms, m.sy, m.ease),
     opacity: opacity,
-    dy: motionPiecewise(ms, m.ms, m.dy),
+    dy: motionPiecewise(ms, m.ms, m.dy, m.ease),
     words: null,
     duration: m.ms[m.ms.length - 1] / 1000,
   };

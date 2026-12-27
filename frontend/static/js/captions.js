@@ -142,7 +142,8 @@ export function wordStartTimes(words, duration) {
   var out = [];
   var acc = 0;
   for (var i = 0; i < ds.length; i++) {
-    out.push(Math.floor(acc * REVEAL_SPAN + 0.5) / 100);
+    // acc is centiseconds: x10 -> ms, scaled, rounded half-up to the ms
+    out.push(Math.floor(acc * 10 * REVEAL_SPAN + 0.5) / 1000);
     acc += ds[i];
   }
   return out;

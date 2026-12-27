@@ -292,19 +292,69 @@ def _tags(*names: str) -> str:
     return "".join(chr(92) + n for n in names)
 
 
-_POP_OVERSHOOT = _tags("fscx100", "fscy116")
+# Easing: libass's \t takes an exponent, and the interpolation it applies is
+# u**accel for u in 0..1 (measured: accel 0.5 reaches 0.37 of the way on frame
+# one and 0.84 by frame two of seven; accel 2.0 stays at 0.06 on frame one and
+# arrives late). Below 1 is therefore ease-out: moves at once, arrives gently.
+# Every preset's ramp carries one, so the motion has a shape instead of a
+# constant speed.
+_EASE_POP_IN = 0.55       # 74 -> overshoot: fast, decelerating into the peak
+_EASE_POP_SETTLE = 0.72   # overshoot -> 100: still quick, lands softly
+_EASE_FADE_IN = 0.65
+_EASE_FADE_OUT = 1.6      # leaves slowly then accelerates away
+_EASE_RISE = 0.6
+_POP_OVERSHOOT_WIDE = _tags("fscx116", "fscy116")
+_POP_OVERSHOOT_TALL = _tags("fscx100", "fscy116")
 _POP_SETTLE = _tags("fscx100", "fscy100")
-# The overshoot is vertical only, on purpose. \fscx116 pushed a long line past
-# libass's wrap width and libass re-laid the event out: measured on a 3-word
-# line at the large size, the peak frame came out as two lines (box 1073x255)
-# and the next frame was back on one (1697x99). Height cannot re-wrap a line.
+
+
+def _pop_tags(overshoot: str) -> str:
+    return _tags("fscx74", "fscy74",
+                 f"t(0,130,{_EASE_POP_IN}," + overshoot + ")",
+                 f"t(130,320,{_EASE_POP_SETTLE}," + _POP_SETTLE + ")")
+
+
+_POP_WIDE = _pop_tags(_POP_OVERSHOOT_WIDE)
+_POP_TALL = _pop_tags(_POP_OVERSHOOT_TALL)
+# The pop grows sideways ONLY when the line has room. 116% of a long line
+# crosses libass's wrap width (PlayResX 384 less MarginL/MarginR 20+20 = 344
+# script px) and libass re-lays the event out: measured on a 3-word line at the
+# large size, the peak frame came out as two lines (box 1073x255) and the next
+# frame was back on one (1697x99). Height cannot re-wrap, so long lines keep the
+# vertical-only overshoot. "Units" are a cheap per-character width model
+# calibrated on DejaVu Sans Bold: wide letters (W M w m @) 1.4, narrow ones
+# (i l I . , ' ! : ; | `) and a space 0.5, the rest 1.0. Measured cost per unit
+# at the WORST text tried (a line of W's): 9.5 / 13.3 / 18.1 script px at small
+# / medium / large. 344/1.16 = 296 px of room, so 30 / 21 / 15 units fit with a
+# unit to spare; real dialogue sits well under (3 words is usually 12-17).
+_POP_WIDE_MAX_UNITS = {"small": 30, "medium": 21, "large": 15}
+_POP_WIDE_CHARS = "WMwm@"
+_POP_NARROW_CHARS = "ilI.,'!:;|` "
+
+
+def _pop_width_units(text: str) -> float:
+    total = 0.0
+    for ch in text:
+        if ch in _POP_WIDE_CHARS:
+            total += 1.4
+        elif ch in _POP_NARROW_CHARS:
+            total += 0.5
+        else:
+            total += 1.0
+    return total
+
+
 # A chunk that starts where the previous one ended (a gap under
 # _POP_CONTINUATION_GAP) is not a new line arriving, so it settles instead of
 # popping: without this the caption snapped 100% -> 74% at every boundary
 # (median chunk 0.79 s on the 100 Yen Love clip), which reads as the text
 # breathing rather than lines popping in.
-_POP_CONTINUE = _tags("fscx92", "fscy92", "t(0,140," + _POP_SETTLE + ")")
+_POP_CONTINUE = _tags("fscx92", "fscy92", f"t(0,140,{_EASE_POP_SETTLE}," + _POP_SETTLE + ")")
 _POP_CONTINUATION_GAP = 0.12
+# Fade is per event now (\\t on alpha rather than \\fad) so both halves can be
+# eased; \\fad could not be.
+_FADE_IN_MS = 280
+_FADE_OUT_MS = 180
 # "reveal" is per WORD, not per line: the whole chunk is laid out once (so
 # libass has nothing to re-wrap) and each word after the first is drawn
 # transparent, turning opaque at its own time. The times are the karaoke split
@@ -324,13 +374,9 @@ _RISE_PX = 4              # script px, about 14 px on a 1024-high frame
 _RISE_MS = 180
 _MOTION_TAGS = {
     "none": "",
-    "pop": _tags("fscx74", "fscy74",
-                 "t(0,130," + _POP_OVERSHOOT + ")",
-                 "t(130,320," + _POP_SETTLE + ")"),
-    # \fad(280,180): the out half matches the in, so a chunk ends as softly as
-    # it arrives (it used to cut to black in one frame).
-    "fade": _tags("fad(280,180)"),
-    "reveal": "",     # built per word in _reveal_body
+    "pop": "",        # built per event in _ass_events (wide or tall, by length)
+    "fade": "",       # built per event in _ass_events (both halves eased)
+    "reveal": "",     # built per word in _ass_events
     "rise": "",       # built per event in _ass_events (needs the position)
 }
 
@@ -462,11 +508,34 @@ def _rise_anchor(look: dict) -> tuple[int, int]:
     return x, y
 
 
+def _fade_tags(duration: float) -> str:
+    """Fade in over _FADE_IN_MS and out over the last _FADE_OUT_MS of the cue.
+
+    Built per event (\\t on \\alpha) rather than \\fad so each half can carry an
+    exponent: in fast-then-gentle, out slow-then-quick. The out half is why the
+    duration is needed.
+    """
+    ms = int(round(duration * 1000))
+    out_start = max(0, ms - _FADE_OUT_MS)
+    return _tags("alpha&HFF&",
+                 f"t(0,{_FADE_IN_MS},{_EASE_FADE_IN}," + _tags("alpha&H00&") + ")",
+                 f"t({out_start},{ms},{_EASE_FADE_OUT}," + _tags("alpha&HFF&") + ")")
+
+
+def _pop_lead(chunk: dict, size_key: str) -> str:
+    """Wide pop when the line has room to grow sideways, tall-only otherwise."""
+    budget = _POP_WIDE_MAX_UNITS.get(size_key, _POP_WIDE_MAX_UNITS["medium"])
+    if _pop_width_units(" ".join(chunk["words"])) <= budget:
+        return _POP_WIDE
+    return _POP_TALL
+
+
 def _ass_events(chunks: list[dict], karaoke: bool,
-                motion: str = "none", look: dict | None = None) -> list[str]:
+                motion: str = "none", look: dict | None = None,
+                size_key: str = "medium") -> list[str]:
     """One Dialogue line per chunk.
 
-    ``motion`` animates the caption: pop (\\t height overshoot), fade (\\fad in
+    ``motion`` animates the caption: pop (\\t scale overshoot), fade (alpha in
     and out), reveal (per-word \\alpha with \\t) or rise (\\move up from below).
     karaoke adds per-word \\kf sweep tags. All of it is timed from the event's
     own start, which is why the preview measures its animations from the chunk
@@ -478,7 +547,8 @@ def _ass_events(chunks: list[dict], karaoke: bool,
     preview applies the same rule from the chunk list it is showing.
 
     ``look`` is the style dict caption_look() builds; rise needs it for the
-    anchor, nothing else does.
+    anchor, nothing else does. ``size_key`` is the caption_size name; it picks
+    the pop's character budget.
     """
     key = caption_motion_key(motion)
     prefix = _MOTION_TAGS.get(key, "")
@@ -486,14 +556,17 @@ def _ass_events(chunks: list[dict], karaoke: bool,
     lines: list[str] = []
     for c in chunks:
         lead_tags = prefix
-        if (key == "pop" and prev_end is not None
-                and c["start"] - prev_end < _POP_CONTINUATION_GAP):
-            lead_tags = _POP_CONTINUE
+        duration = c["end"] - c["start"]
+        if key == "pop":
+            cont = (prev_end is not None
+                    and c["start"] - prev_end < _POP_CONTINUATION_GAP)
+            lead_tags = _POP_CONTINUE if cont else _pop_lead(c, size_key)
+        if key == "fade":
+            lead_tags = _fade_tags(duration)
         if key == "rise" and look is not None:
             x, y = _rise_anchor(look)
             lead_tags = _tags(f"move({x},{y + _RISE_PX},{x},{y},0,{_RISE_MS})")
         lead = ("{" + lead_tags + "}") if lead_tags else ""
-        duration = c["end"] - c["start"]
         if key == "reveal":
             starts = _reveal_start_times(c["words"], duration)
             ks = karaoke_durations(c["words"], duration) if karaoke else None
@@ -557,6 +630,6 @@ def caption_burn(entries: list[dict], start_sec: float, duration: float,
                         caption_style, caption_highlight)
     events = "\n".join(_ass_events(
         chunks, karaoke=caption_style_key(caption_style) == "karaoke",
-        motion=caption_motion, look=look,
+        motion=caption_motion, look=look, size_key=caption_size,
     ))
     return _ASS_HEADER.format(**look) + events + "\n"

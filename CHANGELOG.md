@@ -1,5 +1,32 @@
 # Scenester Changelog
 
+## 2026-12-26 · v2.13.0: eased motion, and the pop grows sideways again
+
+Two changes to Pop and Fade, nothing else (None, Type and Rise are untouched;
+filenames bump to `-pop3` / `-fade3` because the pixels changed):
+
+- **Eased ramps.** libass's `\t` takes an exponent (the interpolation is
+  `u ** accel`; measured: 0.5 reaches 0.37 of the way on its first frame).
+  Pop runs 0.55 into the peak and 0.72 off it, the pop continuation 0.72, Fade
+  0.65 in with a 1.6 exponent on the way out. The preview interpolates the same
+  exponents. One frame into a medium pop the line is already at 0.96 of rest
+  where a linear ramp was at 0.87.
+- **Pop grows both ways when the line has room.** v2.11.2 made the overshoot
+  height-only because `\fscx116` re-wrapped a long line; that only happens when
+  the line nearly fills the row. The pop now picks a two-axis or height-only
+  string from a per-size width budget (wide letters 1.4, narrow letters and
+  spaces 0.5, the rest 1.0; 30 / 21 / 15 units at small / medium / large,
+  calibrated on the worst text measured). A line at the budget edge peaks at
+  290 script px and stays on one line; a line over it keeps the height-only
+  overshoot.
+- Fade is built per event (`\t` on `\alpha` rather than `\fad`) so both halves
+  carry an exponent; the out ramp accelerates away instead of landing flat.
+
+459 backend tests (two new parity checks: the reveal word starts against the
+backend, and the easing/width constants against the JS table), 34 Playwright
+runs.
+
+
 ## 2026-12-26 · v2.12.0: two more motions, Type and Rise
 
 The Motion row in the Clip options sheet goes from three presets to five:

@@ -51,7 +51,7 @@ def test_the_motion_revision_is_in_the_filename():
                               "outline", "yellow", "pop")
     fade = naming.clip_variant(True, False, 3, "white", "bottom", 0, "medium",
                                "outline", "yellow", "fade")
-    assert pop.endswith("-pop2") and fade.endswith("-fade2")
+    assert pop.endswith("-pop3") and fade.endswith("-fade3")
     plain = naming.clip_variant(True, False, 3, "white", "bottom", 0, "medium",
                                 "outline", "yellow", "none")
     assert "pop" not in plain and "fade" not in plain
@@ -209,17 +209,33 @@ def test_only_karaoke_writes_kar_timing_tags():
 
 
 def test_motion_pop_scales_each_event_with_an_overshoot():
+    """Short line: the pop grows both ways, eased, and settles at 320ms."""
     entries = [{"start": 0.0, "end": 3.0, "text": "hello there"}]
     ass = captions.caption_burn(entries, 0.0, 3.0, 3,
                                "white", "bottom", "medium", "outline",
                                "yellow", "pop")
     line = _dialogue(ass)[0]
-    # The overshoot is HEIGHT only: fscx stays at 100 so a long line cannot be
-    # re-wrapped by libass at the peak (measured: 3 words at large size came out
-    # as two lines for one frame at fscx116).
-    assert "{\\fscx74\\fscy74\\t(0,130,\\fscx100\\fscy116)\\t(130,320,\\fscx100\\fscy100)}" in line
-    assert "\\fscx116" not in line
+    # The exponents are libass's \t easing (u ** accel; below 1 is ease-out).
+    assert "{\\fscx74\\fscy74\\t(0,130,0.55,\\fscx116\\fscy116)\\t(130,320,0.72,\\fscx100\\fscy100)}" in line
     assert line.endswith("HELLO THERE")
+
+
+def test_motion_pop_keeps_a_long_line_vertical_only():
+    """116% of a line that fills the row makes libass re-wrap it to two lines
+    (measured: 1697x99 -> 1073x255 at the large size), so a long line only
+    overshoots in height."""
+    entries = [{"start": 0.0, "end": 3.0, "text": "village famous for"}]
+    ass = captions.caption_burn(entries, 0.0, 3.0, 3,
+                               "white", "bottom", "large", "outline",
+                               "yellow", "pop")
+    line = _dialogue(ass)[0]
+    assert "\\t(0,130,0.55,\\fscx100\\fscy116)" in line
+    assert "\\fscx116" not in line
+    # The same words at the medium size have room and pop both ways.
+    ass2 = captions.caption_burn(entries, 0.0, 3.0, 3,
+                                "white", "bottom", "medium", "outline",
+                                "yellow", "pop")
+    assert "\\t(0,130,0.55,\\fscx116\\fscy116)" in _dialogue(ass2)[0]
 
 
 def test_motion_pop_is_a_soft_settle_on_a_chunk_that_continues_the_last():
@@ -235,7 +251,7 @@ def test_motion_pop_is_a_soft_settle_on_a_chunk_that_continues_the_last():
     lines = _dialogue(ass)
     assert len(lines) == 3
     assert "{\\fscx74\\fscy74" in lines[0]          # a fresh pop
-    assert "{\\fscx92\\fscy92\\t(0,140,\\fscx100\\fscy100)}" in lines[1]
+    assert "{\\fscx92\\fscy92\\t(0,140,0.72,\\fscx100\\fscy100)}" in lines[1]
     assert "{\\fscx74\\fscy74" in lines[2]          # 0.5s of air -> a full pop
 
 
@@ -282,7 +298,9 @@ def test_motion_fade_fades_each_event_in_and_out():
     ass = captions.caption_burn(entries, 0.0, 3.0, 3,
                                "white", "bottom", "medium", "outline",
                                "yellow", "fade")
-    assert "{\\fad(280,180)}HELLO THERE" in _dialogue(ass)[0]
+    line = _dialogue(ass)[0]
+    # in over 280ms eased, out over the last 180ms of the 3s cue
+    assert "{\\alpha&HFF&\\t(0,280,0.65,\\alpha&H00&)\\t(2820,3000,1.6,\\alpha&HFF&)}HELLO THERE" in line
 
 
 def test_motion_none_adds_no_override_block():

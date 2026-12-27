@@ -29,15 +29,19 @@ starts its own animation.
 
 ## 2. The motion presets, exactly
 
-`captions.py:293-313`, with `\` written as `chr(92)` in the source. These are
-the strings as of v2.11.2; the v2.11.1 strings and their measurements are in
-section 3, which is kept as the before picture.
+`captions.py`, with `\\` written as `chr(92)` in the source. Current strings
+(v2.13.0); the v2.11.1 strings and their measurements are in section 3, kept as
+the before picture, and v2.11.2/v2.12.0 are in sections 6 and 7.
 
 ```
-pop    : {\fscx74\fscy74\t(0,130,\fscx100\fscy116)\t(130,320,\fscx100\fscy100)}
+pop    (line has room, see below):
+         {\fscx74\fscy74\t(0,130,0.55,\fscx116\fscy116)\t(130,320,0.72,\fscx100\fscy100)}
+pop    (long line):
+         {\fscx74\fscy74\t(0,130,0.55,\fscx100\fscy116)\t(130,320,0.72,\fscx100\fscy100)}
 pop, on a chunk that starts where the last one ended (< 0.12s):
-         {\fscx92\fscy92\t(0,140,\fscx100\fscy100)}
-fade   : {\fad(280,180)}
+         {\fscx92\fscy92\t(0,140,0.72,\fscx100\fscy100)}
+fade   : {\alpha&HFF&\t(0,280,0.65,\alpha&H00&)\t(D-180,D,1.6,\alpha&HFF&)}
+         (D = the cue's length in ms; built per event, not \fad)
 reveal : per word, word 0 bare, later words
          {\alpha&HFF&\t(T,T+100,\alpha&H00&)} - T from the karaoke split
          scaled into the first 0.65 of the chunk
@@ -45,14 +49,26 @@ rise   : {\move(192,y+4,192,y,0,180)} - y = 288 - MarginV (2 bottom/lower),
          MarginV (8 top), 144 (5 middle)
 ```
 
-The overshoot is **height only** on purpose: `\fscx116` made libass re-wrap a
-long line to two lines for the peak frame and back (section 3, large size).
+The third argument of `\t` is libass's exponent: the interpolation is
+`u ** accel`, so below 1 is ease-out (measured: 0.55 reaches 0.37 of the way on
+its first frame). Every ramp carries one.
+
+**The overshoot grows sideways only when the line has room.** 116% of a line
+that fills the row makes libass re-wrap it to two lines (section 3, large
+size), so the pop is two strings: both axes for a line inside the budget, height
+only for a longer one. The budget is per size, in "width units" (wide letters
+`W M w m @` 1.4, narrow letters `i l I . , ' ! : ; | \`` and a space 0.5, the
+rest 1.0): 30 / 21 / 15 units at small / medium / large, calibrated on the worst
+text measured (a line of W's: 9.5 / 13.3 / 18.1 script px per unit; the wrap
+width is 344 script px, so 296 remain at 116%). `_POP_WIDE_MAX_UNITS` in
+captions.py, mirrored as `POP_WIDE_MAX_UNITS` in export.js.
 
 | Preset | Curve | Duration | What moves |
 |---|---|---|---|
-| pop | x 0.74 -> 1.00 by 130 ms; y 0.74 -> 1.16 at 130 ms -> 1.00 at 320 ms | 320 ms | the caption line, height overshoot only |
-| pop, continuation | x and y 0.92 -> 1.00 | 140 ms | the caption line |
-| fade | opacity 0 -> 1, and 1 -> 0 over the last 180 ms | 280 ms in, 180 ms out | the whole line |
+| pop, short line | x and y 0.74 -> 1.16 at 130 ms -> 1.00 at 320 ms, eased 0.55 / 0.72 | 320 ms | the caption line |
+| pop, long line | x 0.74 -> 1.00, y 0.74 -> 1.16 -> 1.00, same easing | 320 ms | the caption line, height overshoot only |
+| pop, continuation | x and y 0.92 -> 1.00, eased 0.72 | 140 ms | the caption line |
+| fade | opacity 0 -> 1 eased 0.65, and 1 -> 0 over the last 180 ms eased 1.6 | 280 ms in, 180 ms out | the whole line |
 | reveal (UI: "Type") | word 0 at once; each later word 0 -> 100% opacity from its start | 100 ms per word, all starts inside the first 65% of the chunk | per-word opacity only (no scale, no layout change) |
 | rise | y +4 script px -> 0, and nothing else | 180 ms | the whole line, via `\move` at the style's own anchor |
 
@@ -249,3 +265,47 @@ The resting box is identical to `none` (x0 212, y0 698, 1503x87) and the top
 preset rests at y0 158, exactly where `none` sits at the top position: `\move`
 lands on the style's own anchor, so the preset shifts nothing about where a
 caption normally sits, and does not change wrapping.
+
+## 8. v2.13.0: eased curves and the sideways pop, measured
+
+Two changes to existing presets (filenames bumped: `-pop3`, `-fade3`):
+
+**Easing.** libass's `\t(t1,t2,accel,...)` interpolates `u ** accel`. Measured
+on a 0.74 -> 1.00 scale over 300 ms, as a fraction of the way:
+
+| frame | accel 0.5 | accel 1.0 | accel 2.0 |
+|---|---|---|---|
+| 41.7 ms | 0.37 | 0.14 | 0.06 |
+| 83.4 ms | 0.61 | 0.28 | 0.19 |
+| 125.1 ms | 0.78 | 0.42 | 0.34 |
+| 291.9 ms | 0.99 | 0.99 | 0.90 |
+
+So accel below 1 is ease-out. Pop runs 0.55 into the peak and 0.72 off it; fade
+0.65 in and 1.6 out; the pop continuation 0.72.
+
+**Pop, short line, medium ("hello there"), ink box per frame** (rest 127.6x17.4):
+
+| t | width | height |
+|---|---|---|
+| 0 ms | 94.4 | 12.9 |
+| 41.7 ms | 122.8 | 16.9 |
+| 83.4 ms | 136.4 | 18.6 |
+| 125.1 ms | 146.8 (1.15x) | 20.8 |
+| 208.5 ms | 137.2 | 18.6 |
+| 333.7 ms | 127.6 | 17.4 |
+
+One frame in (41.7 ms, u = 0.32) the scale is already 0.96 of rest (122.8 of
+127.6) where a linear ramp would be at 0.87: that is the 0.55 exponent, and it
+is what makes the pop read as a snap rather than a zoom.
+
+**Budget edge**: a 15-character line of `M`s (21.0 width units, exactly the
+medium budget) peaks at 290.0 script px wide and stays one line (height 19.7 at
+the peak, the 17.4 rest scaled by 1.16, not a 2-line box).
+
+**Long line, large, "village famous for"** (17 units, budget is 15): height-only,
+as before: width 290.0 on every frame, height 17.4 -> 28.1 (x1.16) -> 24.2.
+No re-wrap.
+
+**Fade, 1.2 s cue**, luminance (settled 314): 0, 90, 143, 186, 223, 259, 292,
+314 -> settled; the out half runs 314, 305, 255, 179, 87, 0 over the last five
+frames. Both halves are the eased ramps above (0.65 in, 1.6 out).

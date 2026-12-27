@@ -65,6 +65,12 @@ for (const d of [1.0, 2.5]) {
   }
   out.progress[d.toFixed(1)] = rows;
 }
+out.revealStarts = [];
+for (const words of wordSets) {
+  const row = [];
+  for (const d of [1.0, 2.5, 0.37, 0.125, 0.3]) row.push(mod.wordStartTimes(words, d));
+  out.revealStarts.push(row);
+}
 console.log(JSON.stringify(out));
 """
 
@@ -138,3 +144,33 @@ def test_karaoke_sweep_progress_matches_the_kf_windows():
         for a, b in zip(got, expect, strict=True):
             assert len(a) == len(b)
             assert all(abs(x - y) < 1e-5 for x, y in zip(a, b, strict=True)), (a, b)
+
+
+def test_reveal_word_starts_match_the_backend():
+    """The Type preset's word times: karaoke split compressed into the first
+    REVEAL_SPAN of the chunk, rounded half-up to the millisecond."""
+    out = _node_output()
+    expected = [
+        [captions._reveal_start_times(words, d) for d in (1.0, 2.5, 0.37, 0.125, 0.3)]
+        for words in WORD_SETS
+    ]
+    assert len(out["revealStarts"]) == len(expected)
+    for got_set, py_set in zip(out["revealStarts"], expected, strict=True):
+        for got, py in zip(got_set, py_set, strict=True):
+            assert [round(v * 1000) for v in got] == py
+
+
+def test_motion_constants_match_the_frontend_table():
+    """Ease exponents and the pop width budget live in export.js too; the same
+    number on both sides or the preview lies about the burn."""
+    src = (ROOT / "frontend" / "static" / "js" / "export.js").read_text(encoding="utf-8")
+    assert f"ease: [{captions._EASE_POP_IN}, {captions._EASE_POP_SETTLE}]" in src
+    assert f"ease: [{captions._EASE_POP_SETTLE}]" in src          # popCont
+    assert f"ease: [{captions._EASE_FADE_IN}]" in src
+    assert f"outEase: {captions._EASE_FADE_OUT}" in src
+    budgets = ", ".join(f"{k}: {v}" for k, v in captions._POP_WIDE_MAX_UNITS.items())
+    assert "POP_WIDE_MAX_UNITS = { " + budgets + " }" in src
+    assert f'POP_WIDE_CHARS = "{captions._POP_WIDE_CHARS}"' in src
+    assert f'POP_NARROW_CHARS = "{captions._POP_NARROW_CHARS}"' in src
+    assert f"word: {captions._REVEAL_FADE_MS}" in src
+    assert f"CAP_RISE_PX = {captions._RISE_PX}" in src

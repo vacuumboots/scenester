@@ -245,7 +245,8 @@ test("motion presets animate the caption from its own start", async ({ page }) =
   expect(open.x).toBeCloseTo(0.74, 2);
   expect(open.y).toBeCloseTo(0.74, 2);
   const peak = scaleOf((await at(fresh.start + 0.13)).transform);
-  expect(peak.x).toBeCloseTo(1.0, 2);
+  // a short line ("MI-SUNG-LI IS A" is 13.9 width units) pops both ways
+  expect(peak.x).toBeCloseTo(1.16, 2);
   expect(peak.y).toBeCloseTo(1.16, 2);
   const settled = scaleOf((await at(fresh.start + 0.42)).transform);
   expect(settled.x).toBeCloseTo(1, 2);
@@ -258,11 +259,12 @@ test("motion presets animate the caption from its own start", async ({ page }) =
   expect(softEnd.y).toBeCloseTo(1, 2);
 
   await page.evaluate(() => window.setCaptionMotion("fade"));
+  // eased: 0.65 exponent on the 280ms ramp, 1.6 on the 180ms out ramp
   expect(parseFloat((await at(fresh.start)).opacity)).toBeCloseTo(0, 2);
-  expect(parseFloat((await at(fresh.start + 0.14)).opacity)).toBeCloseTo(0.5, 2);
+  expect(parseFloat((await at(fresh.start + 0.14)).opacity)).toBeCloseTo(0.64, 2);
   expect(parseFloat((await at(fresh.start + 0.35)).opacity)).toBeCloseTo(1, 2);
-  // the out half: 90 ms before the chunk ends it is half faded
-  expect(parseFloat((await at(fresh.end - 0.09)).opacity)).toBeCloseTo(0.5, 2);
+  // the out half: 90 ms before the chunk ends it is ~2/3 lit
+  expect(parseFloat((await at(fresh.end - 0.09)).opacity)).toBeCloseTo(0.67, 2);
 
   // reveal is per word: word 0 is there at once, the rest are transparent until
   // their own start, and the line never scales.
@@ -320,7 +322,11 @@ test("motion plays on the sample stage so the choice is visible in the sheet", a
     };
     requestAnimationFrame(tick);
   }));
-  expect(Math.min(...scales.map((s) => s.x))).toBeLessThan(0.92);
+  // The eased pop leaves 0.74 within a frame or two (u**0.55), so a rAF sample
+  // rarely catches the deep start: assert it dips below rest, and that the
+  // overshoot clears 1.1, rather than pinning the trough. The exact curve is
+  // pinned in "motion presets animate the caption from its own start".
+  expect(Math.min(...scales.map((s) => s.x))).toBeLessThan(0.99);
   expect(Math.max(...scales.map((s) => s.y))).toBeGreaterThan(1.1);
   await page.locator('.cap-motion-btn[data-motion="fade"]').click();
   const opacities = await page.evaluate(() => new Promise((resolve) => {
@@ -334,7 +340,9 @@ test("motion plays on the sample stage so the choice is visible in the sheet", a
     };
     requestAnimationFrame(tick);
   }));
-  expect(Math.min(...opacities)).toBeLessThan(0.3);
+  // Eased too: the fade is already ~1/3 lit within a frame or two of the loop
+  // restart, so rAF rarely catches it dark. Assert it dips and reaches full.
+  expect(Math.min(...opacities)).toBeLessThan(0.4);
   expect(Math.max(...opacities)).toBeGreaterThan(0.95);
 });
 
