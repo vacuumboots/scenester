@@ -31,24 +31,35 @@ test("options sheet: all caption controls visible, 44px, and take their own tap"
   await page.locator(".cap-hl-btn[data-hl='pink']").click();
 
   // The sample stage draws the karaoke sweep: finished (100%), half-swept
-  // (50%) and unsung (0%) words, the sung share in the highlight colour.
+  // (50%) and unsung (0%) words. The base word is opaque text in the text
+  // colour (v2.10.0's transparent gradient made karaoke black and unreadable);
+  // the highlight copy is the ::after clipped to the sweep width.
   const stage = await page.evaluate(() => {
     const txt = document.getElementById("cap-stage-text");
     const el = document.getElementById("cap-stage-preview");
     const words = [...txt.querySelectorAll(".cap-word")];
+    const after = (w) => getComputedStyle(w, "::after");
     return {
       stageH: document.getElementById("cap-stage").clientHeight,
       words: words.length,
-      gradients: words.map((w) => getComputedStyle(w).backgroundImage),
+      baseColour: words.map((w) => getComputedStyle(w).color),
+      sweep: words.map((w) => w.style.getPropertyValue("--cap-sweep")),
+      afterWidth: words.map((w) => after(w).width),
+      afterColour: words.map((w) => after(w).color),
+      afterContent: words.map((w) => after(w).content),
       overflow: el.scrollWidth - el.clientWidth,
+      wordWidth: words.map((w) => Math.round(w.getBoundingClientRect().width)),
     };
   });
   expect(stage.stageH).toBeGreaterThan(60);
   expect(stage.words).toBeGreaterThan(1);
-  expect(stage.gradients[0]).toContain("rgb(255, 79, 195) 100%");
-  expect(stage.gradients[1]).toContain("50");
-  expect(stage.gradients[1]).toContain("rgb(255, 79, 195)");
-  expect(stage.gradients[2]).not.toContain("rgb(255, 79, 195) 1");
+  expect(stage.baseColour).toEqual(["rgb(255, 255, 255)", "rgb(255, 255, 255)", "rgb(255, 255, 255)"]);
+  expect(stage.sweep).toEqual(["100.0%", "50.0%", "0.0%"]);
+  expect(stage.afterColour).toEqual(["rgb(255, 79, 195)", "rgb(255, 79, 195)", "rgb(255, 79, 195)"]);
+  expect(Math.abs(parseFloat(stage.afterWidth[0]) - stage.wordWidth[0])).toBeLessThanOrEqual(1);
+  expect(Math.abs(parseFloat(stage.afterWidth[1]) - stage.wordWidth[1] / 2)).toBeLessThanOrEqual(1);
+  expect(parseFloat(stage.afterWidth[2])).toBe(0);
+  expect(stage.afterContent[0]).toContain("SAMPLE");
   expect(stage.overflow).toBeLessThanOrEqual(0);
   // Motion row: three presets, and choosing one marks it.
   await expect(page.locator(".cap-motion-btn")).toHaveCount(3);
@@ -110,9 +121,9 @@ test("preview overlay: chunked like the burn, sized and placed on the painted vi
   expect(Math.abs(geo.fontPx - geo.h * 28 / 288)).toBeLessThanOrEqual(1);
   expect(geo.classes).toContain("cap-pos-bottom");
 
-  // Position presets move the line the way libass draws them: middle is dead
-  // centre, top sits 40/288 from the top edge.
-  for (const [pos, check] of [["middle", "middle"], ["top", "top"]]) {
+  // Every position preset lands where the burn puts it: MarginV out of 288
+  // from the aligned edge, or dead centre for middle.
+  for (const [pos, check] of [["bottom", "bottom"], ["lower", "lower"], ["middle", "middle"], ["top", "top"]]) {
     await page.evaluate((p) => window.setCaptionPosition(p), pos);
     await page.evaluate(async () => {
       const exp = await import("/static/js/export.js");
@@ -123,13 +134,19 @@ test("preview overlay: chunked like the burn, sized and placed on the painted vi
       const txt = document.getElementById("cap-preview-text");
       const er = el.getBoundingClientRect();
       const tr = txt.getBoundingClientRect();
-      return { offset: tr.top - er.top, centreDelta: (tr.top + tr.bottom) / 2 - (er.top + er.bottom) / 2, h: er.height,
-               cls: el.className, justify: getComputedStyle(el).justifyContent, padB: getComputedStyle(el).paddingBottom };
+      return { offset: tr.top - er.top, bottomGap: er.bottom - tr.bottom,
+               centreDelta: (tr.top + tr.bottom) / 2 - (er.top + er.bottom) / 2, h: er.height };
     });
     if (check === "middle") {
       expect(Math.abs(placed.centreDelta)).toBeLessThanOrEqual(2);
-    } else {
+    } else if (check === "top") {
       expect(Math.abs(placed.offset - placed.h * 40 / 288)).toBeLessThanOrEqual(6);
+    } else {
+      const marginV = check === "lower" ? 110 : 60;
+      // the text box bottom sits MarginV above the frame bottom; the gap is
+      // that padding plus the line box's descender slack
+      expect(placed.bottomGap).toBeGreaterThanOrEqual(placed.h * marginV / 288 - 2);
+      expect(placed.bottomGap).toBeLessThanOrEqual(placed.h * marginV / 288 + 8);
     }
   }
 });
@@ -215,14 +232,56 @@ test("motion presets animate the caption from its own start", async ({ page }) =
   };
   const scaleOf = (transform) => transform === "none" ? 1 : parseFloat(transform.slice(7));
   await page.evaluate(() => window.setCaptionMotion("pop"));
-  expect(scaleOf((await at(start)).transform)).toBeCloseTo(0.88, 2);
-  expect(scaleOf((await at(start + 0.09)).transform)).toBeCloseTo(1.06, 2);
-  expect(scaleOf((await at(start + 0.25)).transform)).toBeCloseTo(1, 2);
+  expect(scaleOf((await at(start)).transform)).toBeCloseTo(0.74, 2);
+  expect(scaleOf((await at(start + 0.13)).transform)).toBeCloseTo(1.16, 2);
+  expect(scaleOf((await at(start + 0.42)).transform)).toBeCloseTo(1, 2);
 
   await page.evaluate(() => window.setCaptionMotion("fade"));
   expect(parseFloat((await at(start)).opacity)).toBeCloseTo(0, 2);
-  expect(parseFloat((await at(start + 0.06)).opacity)).toBeCloseTo(0.5, 2);
-  expect(parseFloat((await at(start + 0.2)).opacity)).toBeCloseTo(1, 2);
+  expect(parseFloat((await at(start + 0.14)).opacity)).toBeCloseTo(0.5, 2);
+  expect(parseFloat((await at(start + 0.35)).opacity)).toBeCloseTo(1, 2);
+});
+
+test("motion plays on the sample stage so the choice is visible in the sheet", async ({ page }) => {
+  await page.goto("/index.html");
+  await page.waitForSelector("#library-grid .card");
+  await openEditor(page);
+  await armCaptions(page);
+  await page.locator("#pill-more").click();
+  await expect(page.locator("#mob-opt-captions")).toBeVisible();
+  await page.locator('.cap-motion-btn[data-motion="pop"]').click();
+  // Sample the stage text's scale across two full loop periods (1.22s each):
+  // the loop must sweep the pop curve (well under 1 at the start, above 1.1
+  // at the overshoot), not sit still. Two periods so a slow frame rate in a
+  // loaded run cannot sample only the hold.
+  const scales = await page.evaluate(() => new Promise((resolve) => {
+    const txt = document.getElementById("cap-stage-text");
+    const seen = [];
+    const t0 = performance.now();
+    const tick = () => {
+      const tf = getComputedStyle(txt).transform;
+      seen.push(tf && tf !== "none" ? parseFloat(tf.slice(7)) : 1);
+      if (performance.now() - t0 < 2600) requestAnimationFrame(tick);
+      else resolve(seen);
+    };
+    requestAnimationFrame(tick);
+  }));
+  expect(Math.min(...scales)).toBeLessThan(0.92);
+  expect(Math.max(...scales)).toBeGreaterThan(1.1);
+  await page.locator('.cap-motion-btn[data-motion="fade"]').click();
+  const opacities = await page.evaluate(() => new Promise((resolve) => {
+    const txt = document.getElementById("cap-stage-text");
+    const seen = [];
+    const t0 = performance.now();
+    const tick = () => {
+      seen.push(parseFloat(getComputedStyle(txt).opacity));
+      if (performance.now() - t0 < 2600) requestAnimationFrame(tick);
+      else resolve(seen);
+    };
+    requestAnimationFrame(tick);
+  }));
+  expect(Math.min(...opacities)).toBeLessThan(0.3);
+  expect(Math.max(...opacities)).toBeGreaterThan(0.95);
 });
 
 test("export posts the caption options it shows", async ({ page }) => {

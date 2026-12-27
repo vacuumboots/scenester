@@ -5,7 +5,7 @@
 
 import { loadBeats } from "./beats.js";
 import { dom, fmtTime } from "./dom.js";
-import { renderCaptionPreview, syncNativeSubtitleTrack } from "./export.js";
+import { renderCaptionPreview, startCaptionTicker, syncNativeSubtitleTrack } from "./export.js";
 import { loadCaptionLines } from "./lines.js";
 import { mobRender } from "./mobile.js";
 import { updateStripPosition } from "./ribbon.js";
@@ -201,6 +201,7 @@ export function loadVideoPreview(mediaId) {
   // deliberate act, it is just visible now.)
   vid.onplay = function() {
     if (typeof mobRender === "function") mobRender();
+    startCaptionTicker();
   };
   vid.onpause = function() {
     if (typeof mobRender === "function") mobRender();

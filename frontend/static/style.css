@@ -2708,14 +2708,28 @@ main {
 .cap-preview.cap-pos-middle { justify-content: center; }
 .cap-preview.cap-pos-top { justify-content: flex-start; padding-top: var(--cap-pos-px); }
 
-/* Karaoke sweep: each word is painted as a clipped gradient (sung share in the
-   highlight colour, the rest in the text colour), mirroring libass \kf. The
-   gradient itself is written per word by export.js. */
+/* Karaoke sweep: a highlight-coloured copy of the word (the ::after, text
+   from data-word) is clipped from the left to the sung share, over the base
+   word in the text colour -- a hard edge moving across, mirroring libass \kf.
+   Two opaque text layers, NOT background-clip: text: with the inherited text
+   stroke and shadow that clip painted no fill at all and left black
+   stroke-only glyphs (v2.10.0, "karaoke shows black unreadable text").
+   --cap-sweep is written per word by export.js. */
 .cap-preview.cap-style-karaoke .cap-word {
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  -webkit-text-fill-color: transparent;
+  position: relative;
+  display: inline-block;
+  color: var(--cap-colour, #fff);
+}
+
+.cap-preview.cap-style-karaoke .cap-word::after {
+  content: attr(data-word);
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: var(--cap-sweep, 0%);
+  overflow: hidden;
+  white-space: nowrap;
+  color: var(--cap-hl, #ffff00);
 }
 
 /* 9:16 crop preview: what the export drops is dimmed and the kept band is

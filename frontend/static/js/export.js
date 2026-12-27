@@ -353,31 +353,39 @@ function captionCssState() {
 }
 
 // Motion presets mirror backend captions._MOTION_TAGS, timed in ms from the
-// chunk's own start: "pop" scales 88% -> 106% at 90ms -> 100% at 190ms, "fade"
-// ramps opacity over 120ms. Interpolated from the playhead offset so the
-// preview shows the same motion the burn draws.
-function captionMotionState(tRel) {
-  var ms = tRel * 1000;
-  if (captionMotion === "pop") {
-    var scale;
-    if (ms <= 0) scale = 0.88;
-    else if (ms < 90) scale = 0.88 + (1.06 - 0.88) * (ms / 90);
-    else if (ms < 190) scale = 1.06 + (1.0 - 1.06) * ((ms - 90) / 100);
-    else scale = 1;
-    return { scale: scale, opacity: 1 };
+// chunk's own start: "pop" scales 74% -> 116% at 130ms -> 100% at 320ms, "fade"
+// ramps opacity over 280ms. Interpolated from the playhead offset (and from a
+// clock on the sample stage), so the preview shows the motion the burn draws.
+var CAP_MOTION_MOVES = {
+  none: { ms: [0], scale: [1], opacity: [1] },
+  pop:  { ms: [0, 130, 320], scale: [0.74, 1.16, 1.0], opacity: [1, 1, 1] },
+  fade: { ms: [0, 280], scale: [1, 1], opacity: [0, 1] },
+};
+
+function motionPiecewise(ms, xs, vs) {
+  if (ms <= xs[0]) return vs[0];
+  for (var i = 1; i < xs.length; i++) {
+    if (ms <= xs[i]) {
+      var f = (ms - xs[i - 1]) / Math.max(1, xs[i] - xs[i - 1]);
+      return vs[i - 1] + (vs[i] - vs[i - 1]) * f;
+    }
   }
-  if (captionMotion === "fade") {
-    return { scale: 1, opacity: Math.max(0, Math.min(1, ms / 120)) };
-  }
-  return { scale: 1, opacity: 1 };
+  return vs[vs.length - 1];
 }
 
-// The karaoke sweep as a text clip: the sung share of a word is the highlight
-// colour, the rest the text colour. libass \kf sweeps the same way.
-function karaokeGradient(base, hl, p) {
-  var pct = (Math.max(0, Math.min(1, p)) * 100).toFixed(1) + "%";
-  return "linear-gradient(90deg, " + hl + " 0%, " + hl + " " + pct +
-    ", " + base + " " + pct + ", " + base + " 100%)";
+function captionMotionAt(tRel, motion) {
+  var m = CAP_MOTION_MOVES[motion] || CAP_MOTION_MOVES.none;
+  var ms = tRel * 1000;
+  return {
+    scale: motionPiecewise(ms, m.ms, m.scale),
+    opacity: motionPiecewise(ms, m.ms, m.opacity),
+    duration: m.ms[m.ms.length - 1] / 1000,
+  };
+}
+
+function applyMotion(txt, st) {
+  txt.style.transform = st.scale === 1 ? "" : "scale(" + st.scale.toFixed(4) + ")";
+  txt.style.opacity = st.opacity === 1 ? "" : st.opacity.toFixed(3);
 }
 
 function paintCaption(el, txt, words, frameHeight, progress, extraClass) {
@@ -398,14 +406,36 @@ function paintCaption(el, txt, words, frameHeight, progress, extraClass) {
     if (cs.karaoke) {
       var w = document.createElement("span");
       w.className = "cap-word";
-      var p = (progress && progress[i]) || 0;
-      w.style.backgroundImage = karaokeGradient(cs.colour, cs.highlight, p);
+      var p = Math.max(0, Math.min(1, (progress && progress[i]) || 0));
+      w.dataset.word = words[i];
+      w.style.setProperty("--cap-sweep", (p * 100).toFixed(1) + "%");
       w.textContent = words[i];
       txt.appendChild(w);
     } else {
       txt.appendChild(document.createTextNode(words[i]));
     }
   }
+}
+
+// timeupdate fires ~4Hz, far too coarse to show a 320ms pop or a sweeping
+// word: the playhead jumps past most of it and the motion reads as nothing.
+// While the video plays, follow it at display rate and draw captions each
+// frame; one final draw lands the resting state on pause.
+var capTickerRaf = 0;
+
+export function startCaptionTicker() {
+  var vid = dom.previewVideo;
+  if (!vid || capTickerRaf) return;
+  var step = function() {
+    if (!vid.paused && !vid.ended) {
+      renderCaptionPreview();
+      capTickerRaf = requestAnimationFrame(step);
+    } else {
+      capTickerRaf = 0;
+      renderCaptionPreview();
+    }
+  };
+  capTickerRaf = requestAnimationFrame(step);
 }
 
 export function renderCaptionPreview() {
@@ -469,9 +499,7 @@ export function renderCaptionPreview() {
     progress = karaokeProgress(chunk.words, chunk.end - chunk.start, tRel);
   }
   paintCaption(el, txt, chunk.words, rect.height, progress);
-  var motion = captionMotionState(tRel);
-  txt.style.transform = motion.scale === 1 ? "" : "scale(" + motion.scale.toFixed(4) + ")";
-  txt.style.opacity = motion.opacity === 1 ? "" : motion.opacity.toFixed(3);
+  applyMotion(txt, captionMotionAt(tRel, captionMotion));
   // "flex", not "block": the inline style would otherwise beat the
   // stylesheet's display:flex and the position presets would do nothing.
   if (el.style.display !== "flex") el.style.display = "flex";
@@ -496,7 +524,23 @@ export function renderCaptionStage() {
   // Karaoke sample shows all three sweep states: finished, half-swept, not yet.
   var progress = captionStyle === "karaoke" ? [1, 0.5, 0] : null;
   paintCaption(el, txt, CAP_STAGE_WORDS, h, progress, "cap-stage-layer");
+  // Motion on the stage: replay the entrance on a loop (entrance duration plus
+  // a short hold), from the same curve the preview and the burn use, so
+  // choosing Pop or Fade shows its effect right here. A paused film would
+  // never reach the first 320ms of a caption otherwise.
+  if (stageMotionRaf) { cancelAnimationFrame(stageMotionRaf); stageMotionRaf = 0; }
+  if (captionMotion === "none") { applyMotion(txt, { scale: 1, opacity: 1 }); return; }
+  var period = (CAP_MOTION_MOVES[captionMotion].ms.slice(-1)[0] / 1000) + 0.9;
+  var startedAt = performance.now();
+  var step = function(now) {
+    if (!el.offsetParent) { stageMotionRaf = 0; return; }   // sheet closed
+    var t = ((now - startedAt) / 1000) % period;
+    applyMotion(txt, captionMotionAt(t, captionMotion));
+    stageMotionRaf = requestAnimationFrame(step);
+  };
+  stageMotionRaf = requestAnimationFrame(step);
 }
+var stageMotionRaf = 0;
 
 export function updateSocialToggles() {
   var item = state.currentItem;

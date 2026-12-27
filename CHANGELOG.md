@@ -1,5 +1,33 @@
 # Scenester Changelog
 
+## 2026-12-26 · v2.10.1: karaoke preview actually visible, motion that shows
+
+Three regressions from v2.10.0, found in real use:
+
+- **Karaoke rendered black and unreadable in the preview.** The words used
+  `background-clip: text` with a transparent fill; under the inherited text
+  stroke and shadow that clip painted no fill at all, leaving stroke-only
+  glyphs (measured: zero yellow/white pixels in the stage and the overlay, in
+  Chromium and WebKit alike). A headless screenshot pass earlier had been
+  misread as showing the gradient; the pixels say otherwise. Replaced with two
+  opaque layers: the base word in the text colour plus a `::after` copy in the
+  highlight colour clipped by width to the sung share. Same hard edge the
+  `\kf` sweep draws, and plain coloured text that strokes outline properly.
+- **Motion did nothing you could see.** The 6% overshoot over 190ms was
+  imperceptible at phone size, and the preview only redrew on 4Hz timeupdate,
+  so the animation was usually skipped. Now: pop is 74% -> 116% at 130ms ->
+  100% at 320ms, fade runs 280ms, a display-rate ticker drives the caption
+  preview while the video plays, and the Clip options sample stage loops the
+  entrance so choosing Pop or Fade plays it immediately.
+- **Positions re-measured, not assumed.** Preview overlay and burn were checked
+  against the presets: bottom 60/288, lower 110/288, middle dead centre, top
+  40/288 (burn frames at 0.227, 0.402, mid 0.499, top 0.156 of frame height).
+  A Playwright loop now asserts all four on the overlay, and the stage moves
+  with them (26 / 48 / centre / 18 px in the 126px stage). The earlier report
+  of positions looking wrong was the unreadable karaoke text; the numbers hold.
+- 34 Playwright runs (karaoke two-layer DOM and pixels, four positions, stage
+  loop, motion curve at 0 / 130 / 420ms) and 449 backend tests.
+
 ## 2026-12-26 · v2.10.0: motion and a karaoke sweep, still zero new dependencies
 
 Two cheap upgrades to how captions move, both pure ASS tags in the generated

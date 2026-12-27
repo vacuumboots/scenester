@@ -273,8 +273,10 @@ _CAPTION_HIGHLIGHTS = {
 # Event-level motion presets: ASS \t transforms timed in ms from the event's
 # own start. One leading override block per caption; the browser preview
 # interpolates the same curve from the playhead offset so what you see while
-# trimming is what burns. "pop" overshoots to 106% at 90ms and settles by 190ms;
-# "fade" fades in over 120ms with no fade out.
+# trimming is what burns. "pop" starts at 74%, overshoots to 116% at 130ms and
+# settles by 320ms; "fade" fades in over 280ms with no fade out. (The first
+# pass was 88->106->100 over 190ms and 120ms: measured present in frames, but
+# invisible at phone size and missed by the 4Hz preview tick.)
 CAPTION_MOTIONS = ("none", "pop", "fade")
 
 
@@ -288,14 +290,14 @@ def _tags(*names: str) -> str:
     return "".join(chr(92) + n for n in names)
 
 
-_POP_OVERSHOOT = _tags("fscx106", "fscy106")
+_POP_OVERSHOOT = _tags("fscx116", "fscy116")
 _POP_SETTLE = _tags("fscx100", "fscy100")
 _MOTION_TAGS = {
     "none": "",
-    "pop": _tags("fscx88", "fscy88",
-                 "t(0,90," + _POP_OVERSHOOT + ")",
-                 "t(90,190," + _POP_SETTLE + ")"),
-    "fade": _tags("fad(120,0)"),
+    "pop": _tags("fscx74", "fscy74",
+                 "t(0,130," + _POP_OVERSHOOT + ")",
+                 "t(130,320," + _POP_SETTLE + ")"),
+    "fade": _tags("fad(280,0)"),
 }
 
 

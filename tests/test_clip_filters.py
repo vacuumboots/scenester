@@ -182,7 +182,7 @@ def test_motion_pop_scales_each_event_with_an_overshoot():
                                "white", "bottom", "medium", "outline",
                                "yellow", "pop")
     line = _dialogue(ass)[0]
-    assert "{\\fscx88\\fscy88\\t(0,90,\\fscx106\\fscy106)\\t(90,190,\\fscx100\\fscy100)}" in line
+    assert "{\\fscx74\\fscy74\\t(0,130,\\fscx116\\fscy116)\\t(130,320,\\fscx100\\fscy100)}" in line
     assert line.endswith("HELLO THERE")
 
 
@@ -191,7 +191,7 @@ def test_motion_fade_fades_each_event_in():
     ass = captions.caption_burn(entries, 0.0, 3.0, 3,
                                "white", "bottom", "medium", "outline",
                                "yellow", "fade")
-    assert "{\\fad(120,0)}HELLO THERE" in _dialogue(ass)[0]
+    assert "{\\fad(280,0)}HELLO THERE" in _dialogue(ass)[0]
 
 
 def test_motion_none_adds_no_override_block():
@@ -207,10 +207,10 @@ def test_motion_and_karaoke_combine_in_one_event():
                                "white", "bottom", "medium", "karaoke",
                                "yellow", "pop")
     line = _dialogue(ass)[0]
-    assert "{\\fscx88" in line
+    assert "{\\fscx74" in line
     assert "\\kf" in line
     # the motion block leads the event; the sweep tags follow each word
-    assert line.index("{\\fscx88") < line.index("\\kf")
+    assert line.index("{\\fscx74") < line.index("\\kf")
 
 
 def test_word_groups_and_karaoke_durations_are_proportional():
