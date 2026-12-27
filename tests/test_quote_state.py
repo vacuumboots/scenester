@@ -225,7 +225,7 @@ def test_build_clip_cmd_covers_the_three_vaapi_tiers():
             output_path="/c/a.mp4", vf="scale=1920:-2", meta_args=[], **kw))
 
     full_gpu = cmd(use_vaapi=True, hw_decode=True, simple_scale=True)
-    assert "vaapi=va:" in full_gpu and "scale_vaapi=1920:-2" in full_gpu
+    assert "vaapi=va:" in full_gpu and "scale_vaapi=w='trunc(min(1920,iw)/2)*2':h=-2" in full_gpu
     assert "-c:v h264_vaapi" in full_gpu and "-global_quality" in full_gpu
 
     hw_decode_cpu = cmd(use_vaapi=True, hw_decode=True, simple_scale=False)

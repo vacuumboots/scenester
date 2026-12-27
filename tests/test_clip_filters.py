@@ -14,15 +14,34 @@ import captions
 import clips
 import config
 import housekeeping
+import naming
 
 # ── geometry ───────────────────────────────────────────────────────────────
 
-def test_horizontal_scales_to_1920_and_keeps_aspect():
-    assert clips.scale_filter(False) == "scale=1920:-2"
+def test_horizontal_caps_at_1920_and_never_upscales():
+    """The width is a ceiling: 31 of 60 sampled sources are narrower than 1920
+    and `scale=1920:-2` upscaled every one of them (a 1280x720 source exported
+    at 5.37 Mbps instead of 2.56 for the same picture)."""
+    vf = clips.scale_filter(False)
+    assert vf == "scale=w='trunc(min(1920,iw)/2)*2':h=-2"
+    assert "1920:-2" not in vf
 
 
 def test_vertical_crops_the_centre_then_fills_9x16():
     assert clips.scale_filter(True) == "crop=ih*9/16:ih:(iw-ow)/2:0,scale=1080:1920"
+
+
+def test_the_encoder_revision_is_in_the_filename():
+    """The clip cache is the filename, so a q23 render on disk must not answer
+    a request that would now encode at q30. GIF keeps its name: its pipeline
+    never touched the quantiser or the geometry."""
+    assert naming.encode_tag(False) == "-q30"
+    assert naming.encode_tag(True) == ""
+
+
+def test_the_encode_tag_and_the_vaapi_quantiser_move_together():
+    """One edit changes both, or the name lies about what was encoded."""
+    assert naming.ENCODE_TAG == f"q{clips.VAAPI_ENCODE_QUALITY}"
 
 
 # ── caption style ──────────────────────────────────────────────────────────

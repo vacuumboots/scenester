@@ -10,6 +10,24 @@ whichever route happened to need it first.
 import hashlib
 import re
 
+# Encoder revision. The clip cache is keyed on the filename, so a change to the
+# bytes the encoder writes must change the name: without this, a request whose
+# range already has a pre-change render answers "ready" and hands back the old,
+# larger file (3.9 Mbps q23 exports were ~2x what q30 produces). `q30` names
+# clips.VAAPI_ENCODE_QUALITY and clips.FALLBACK_X264_CRF; a test asserts the
+# tag and the constant agree, so bump them in one edit.
+ENCODE_TAG = "q30"
+
+
+def encode_tag(is_gif: bool) -> str:
+    """Filename token for the current encoder settings, or "" for GIF.
+
+    GIF renders never touched the h264 quantiser or the scale policy, so their
+    names stay as they were. Everything else gains the token, including a plain
+    clip with no captions: its pixels changed too.
+    """
+    return "" if is_gif else "-" + ENCODE_TAG
+
 
 def slugify(text: str) -> str:
     """Convert a title to a filename-safe slug, keeping letters in any script.

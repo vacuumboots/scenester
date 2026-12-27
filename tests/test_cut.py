@@ -108,14 +108,15 @@ def test_multi_range_dispatches_to_multi_and_names_the_cut(media, monkeypatch):
     assert result["filename"].startswith("The_Show_Pilot_2020_S01E02_42_10.0-33.0")
 
 
-def test_single_range_keeps_the_legacy_filename(media, monkeypatch):
+def test_single_range_has_no_cut_tag_and_names_the_encoder(media, monkeypatch):
     calls = []
     _install(monkeypatch, media, calls)
     req = routes_clips.ClipRequest(media_id=42, start_sec=10, end_sec=14)
     result = asyncio.run(_start(req))
 
-    expected = naming.clip_basename(media, 10.0, 14.0) + ".mp4"
+    expected = naming.clip_basename(media, 10.0, 14.0, naming.encode_tag(False)) + ".mp4"
     assert result["filename"] == expected
+    assert result["filename"].endswith("-q30.mp4")
     assert calls[0][0] == "single"
 
 
@@ -251,7 +252,7 @@ def test_clip_defaults_to_the_track_plex_marks_selected(media, monkeypatch):
     result = asyncio.run(_start(req))
 
     assert calls and calls[0][0] == "single"
-    assert result["filename"].endswith("-a1.mp4")
+    assert result["filename"].endswith("-a1-q30.mp4")
 
 
 def test_clip_takes_an_explicit_audio_track(media, monkeypatch):
@@ -260,8 +261,8 @@ def test_clip_takes_an_explicit_audio_track(media, monkeypatch):
     req = routes_clips.ClipRequest(media_id=42, start_sec=10, end_sec=14, audio_track=0)
     result = asyncio.run(_start(req))
 
-    # Track 0 is the historical name, so an old clip still resolves.
-    assert result["filename"] == "The_Show_Pilot_2020_S01E02_42_10.0-14.0.mp4"
+    # Track 0 is omitted from the name (no -a0), so only the encoder token joins it.
+    assert result["filename"] == "The_Show_Pilot_2020_S01E02_42_10.0-14.0-q30.mp4"
 
 
 def test_clip_rejects_an_audio_track_that_does_not_exist(media, monkeypatch):

@@ -1,5 +1,38 @@
 # Scenester Changelog
 
+## 2026-12-26 · v2.11.0: exports at half the size, no upscaling
+
+A 58 s clip of *100 Yen Love* came out at 29.4 MB. It was not the captions
+(that film's captionless clip the day before was 6.2 Mbps against the captioned
+one's 3.9); the encoder was a constant-quality target with no size bound, the
+exports cost 2-6x the bitrate of the sources they were cut from (13 of 15
+recent clips above source, median 2.2x), and `scale=1920:-2` upscaled the 52%
+of the library narrower than 1920. Full measurements:
+`docs/audits/2026-12-26-clip-size.md`.
+
+- **ICQ 23 -> 30** (`clips.VAAPI_ENCODE_QUALITY`), and the libx264 fallback
+  `-crf 20 -> 26` (`clips.FALLBACK_X264_CRF`), including the multi-range concat
+  re-encode. Measured on 100 Yen Love with captions burned: 4.00 -> 1.93 Mbps
+  (29.4 -> ~14 MB for that clip), SSIM 0.984 against the old render, 43 dB
+  PSNR, encode wall time unchanged at ~7 s per 20 s of clip. Grainy
+  (*The Loneliest Planet*) -50%, vertical 1080x1920 (*Oh Lucy!*) -52%.
+  `-maxrate` beside `-global_quality` is ignored by this ffmpeg build (byte
+  identical output), so the fix is the number, not a cap.
+- **The width is a ceiling, not a target.** `scale_filter(False)` is
+  `scale=w='trunc(min(1920,iw)/2)*2':h=-2` and the full-GPU tier's
+  `scale_vaapi` matches: a 1280x720 source exported at 5.37 Mbps instead of
+  2.56 for the same picture, and 1.27 Mbps at q30. 31 of 60 sampled sources are
+  below 1920 wide. Vertical still fills 1080x1920 (the crop out of a 1080p
+  source is ~607x1080; capping it would ship 607-wide verticals).
+- **The encoder is in the filename: `-q30`.** The clip cache is the filename, so
+  without the token a range that already had a q23 render answered `ready` with
+  the old, larger file. `naming.ENCODE_TAG` + `naming.encode_tag()`, appended in
+  `routes_clips.create_clip` for mp4 only (GIF has its own pipeline and keeps
+  its names); a test pins it to `VAAPI_ENCODE_QUALITY`. Existing clips keep
+  their names and stay downloadable.
+- Tests: geometry/no-upscale, the tag, and the tag/quantiser pin (4 new, 451
+  backend tests green).
+
 ## 2026-12-26 · v2.10.1: karaoke preview actually visible, motion that shows
 
 Three regressions from v2.10.0, found in real use:

@@ -183,6 +183,9 @@ async def create_clip(req: ClipRequest):
         req.caption_motion,
     )
     ext = "gif" if req.format == "gif" else "mp4"
+    # The encoder settings are part of the render, and therefore of the name:
+    # see naming.ENCODE_TAG. GIF has its own pipeline, so it keeps its name.
+    variant += naming.encode_tag(req.format == "gif")
     if len(ranges) == 1:
         filename = f"{naming.clip_basename(meta, ranges[0][0], ranges[0][1], variant)}.{ext}"
     else:

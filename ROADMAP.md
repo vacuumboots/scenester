@@ -4,8 +4,10 @@ Scenester is a tool I actually use to clip films out of my Plex library, not a
 demo built to look like one. This roadmap is ordered by what a stranger hits
 first: the repo, the README, the code, then the details.
 
-Last updated 2026-12-25 (P2.7 router split shipped as v2.7.0; P2 frontend ES
-modules shipped as v2.8.0, closing P2). Current state: P0 and P1 are shipped (unprivileged
+Last updated 2026-12-26 (P2.9 export size shipped as v2.11.0: quantiser 30, no
+upscaling, encoder token in the filename; P2.7 router split shipped as v2.7.0;
+P2 frontend ES modules shipped as v2.8.0, closing P2). Current state: P0 and P1
+are shipped (unprivileged
 container, no published port, shared-secret API gate, pinned build inputs, a
 shipped compose file, a generated demo loop, a rebuilt README and tagged
 releases through v2.1.0), and P3 is most of the way: the write-up is live, the
@@ -608,6 +610,50 @@ tray, which showed "Cut · 1 range · 3.3s" and renamed the primary button to
 **Effort:** about two evenings for the first pass including the dead-zone fix
 and the sizes, plus about one more for the second pass.
 
+## P2.9 · Export size (audit 2026-12-26, shipped v2.11.0)
+
+Every number here was measured in the live container on 2026-12-26 and the full
+evidence is in `docs/audits/2026-12-26-clip-size.md`. A 58 s clip of *100 Yen
+Love* came out at 29.4 MB; captions were suspected and were not the cause (that
+film's captionless clip the day before was 6.2 Mbps against the captioned one's
+3.9). The causes were a constant-quality quantiser with no size bound, exports
+costing 2-6x the bitrate of the source they were cut from (13 of 15 recent
+clips above source, median 2.19x, max 6.03x), and `scale=1920:-2` upscaling the
+52% of the library narrower than 1920.
+
+- [x] **Quantiser 23 -> 30.** Shipped v2.11.0. `clips.VAAPI_ENCODE_QUALITY`
+      "30" (and `FALLBACK_X264_CRF` "26" for the libx264 fallback and the
+      multi-range concat re-encode). Measured on 100 Yen Love with captions
+      burned: 4.00 -> 1.93 Mbps, SSIM 0.984 against the old render, PSNR 43 dB,
+      same encode time (6.9 s vs 7.1 s per 20 s). Grainy *The Loneliest Planet*
+      -50%, vertical 1080x1920 *Oh Lucy!* -52%. Phone-scale frames
+      indistinguishable across the ladder; edge energy on a 1:1 crop 96.8% of
+      source at q23 and 93.9% at q30. Done when: an export of the reference
+      range lands at ~14 MB (0.483x, measured). No hard cap: `-maxrate` beside
+      `-global_quality` is ignored by this ffmpeg build (byte-identical output)
+      and VBR at the same bitrate measured worse (SSIM 0.9851 at 2.70 Mbps vs
+      q28's 0.9867 at 2.28 Mbps); worst case after the change is ~2.9 Mbps.
+- [x] **Stop upscaling.** Shipped v2.11.0. `scale_filter(False)` is
+      `scale=w='trunc(min(1920,iw)/2)*2':h=-2` and the full-GPU tier's
+      `scale_vaapi` matches. 31 of 60 sampled sources are narrower than 1920
+      (9 below 720p). *Blue Moon* (1280x720, 1.77 Mbps source): 5.37 Mbps
+      before, 2.56 at the same quantiser, 1.27 at q30. Done when: a 720p source
+      exports at its own 1280x720 and no longer at 1920x1080 (measured).
+      The vertical branch still fills 1080x1920 on purpose: its crop out of a
+      1080p source is ~607x1080, so capping it would ship 607-wide verticals.
+- [x] **Encoder token in the filename (`-q30`).** Shipped v2.11.0. The clip
+      cache is the filename, so a range with a q23 render on disk would have
+      answered `ready` with the old large file. `naming.ENCODE_TAG` +
+      `naming.encode_tag(is_gif)`, appended in `routes_clips.create_clip` for
+      mp4 only; a test pins `ENCODE_TAG` to `VAAPI_ENCODE_QUALITY`.
+      451 backend tests green, 4 new.
+
+**Not in this phase:** a per-clip quality control in the UI (the default is the
+change; a control only pays if a smaller or larger ladder step is wanted),
+vertical exports from sub-1080p sources (3 of 136 clips), and re-encoding the
+existing 5.49 GB of clips (their names carry no token, so they stay untouched
+and downloadable).
+
 ## P3 — Distribution
 
 - [x] **Write it up on returnspace.net.** Live at
@@ -734,6 +780,7 @@ Written to be pasted, with numbers that are measured rather than estimated:
 | P2.6 performance | ~3 evenings | After the 2026-12-22 audit, cheapest item first |
 | P2.7 code craft | ~3-4 evenings | Started 2026-12-22, one extraction per commit |
 | P2.8 phone flow audit | ~3 evenings | After P2.7 (the P2 dead-zone item was withdrawn 2026-12-24) |
+| P2.9 export size | ~1 h | Done 2026-12-26, v2.11.0 |
 | P3 distribution | ~2-3 h plus publishing | After P1 |
 | P4 semantic beats | ~1-2 evenings | Not doing: the direction it belonged to was declined |
 

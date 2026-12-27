@@ -6,7 +6,7 @@ frame-accurate 1080p clip.
 
 [![CI](https://github.com/vacuumboots/scenester/actions/workflows/ci.yml/badge.svg)](https://github.com/vacuumboots/scenester/actions/workflows/ci.yml)
 [![Publish image](https://github.com/vacuumboots/scenester/actions/workflows/docker-publish.yml/badge.svg)](https://github.com/vacuumboots/scenester/actions/workflows/docker-publish.yml)
-[![tests](https://img.shields.io/badge/tests-434%20passing-brightgreen)](#development)
+[![tests](https://img.shields.io/badge/tests-451%20passing-brightgreen)](#development)
 [![python](https://img.shields.io/badge/python-3.12-blue)](https://www.python.org)
 [![license](https://img.shields.io/badge/license-MIT-lightgrey)](LICENSE)
 [![release](https://img.shields.io/github/v/release/vacuumboots/scenester)](https://github.com/vacuumboots/scenester/releases)
@@ -215,6 +215,7 @@ colour so a green encode cannot hide behind a zero exit code:
 |---|---|---|
 | 60s clip encode, 1080p H.264 | 129 to 142s (libx264) | 9.1 to 9.2s (VAAPI) |
 | 12s clip encode, measured end to end | n/a | 3.21s (3.7× realtime) |
+| 58s 1080p clip with captions, file size | 29.4 MB (4.0 Mbps) | ~14 MB (1.9 Mbps), same 25s encode |
 | Library listing payload | ~490 KB | ~88 KB gzipped |
 | Library listing, warm | n/a | ~0.26s |
 | Cold film-strip frame | n/a | ~1.3s per frame (a real seek) |
@@ -222,7 +223,7 @@ colour so a green encode cannot hide behind a zero exit code:
 | Beat index build, same 11.5-min episode on an M1 Max | n/a | 37s (19× realtime) |
 | Beat index, cached film | n/a | instant; presets re-merge in memory |
 | Quote index, 1,521 films with subtitles | 53.4s (parsed every boot) | 2.5s from a 75 MB cache |
-| Tests | 0 | 434 |
+| Tests | 0 | 451 |
 | Image rebuild, frontend-only change | 10 to 15 min | ~2.5s |
 
 ## Limitations

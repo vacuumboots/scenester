@@ -154,7 +154,19 @@ def prune_clip_jobs() -> None:
 
 VAAPI_DEVICE = "/dev/dri/renderD128"
 VAAPI_DECODE_OK = {"h264", "mpeg2video", "vc1", "vc1image"}
-VAAPI_ENCODE_QUALITY = "23"  # ICQ; ~matches libx264 crf 20 bitrate
+
+# ICQ quantiser for h264_vaapi, and the libx264 fallback's crf kept in step.
+# Both were 23 / 20 until 2026-12-26, and that is what made exports balloon:
+# constant-quality with no size target spent 4-7 Mbps on 1080p film, 2-6x the
+# bitrate of the ~2.1 Mbps sources, plus an upscale of every sub-1920 source.
+# Measured on 100 Yen Love (58s, captions burned): q23 4.00 Mbps -> q30 1.93,
+# SSIM 0.984 against the q23 render and phone-scale frames indistinguishable;
+# full ladders and the per-film checks are in docs/audits/2026-12-26-clip-size.md
+# and the reasoning is one paragraph in the CHANGELOG for v2.11.0.
+# `naming.ENCODE_TAG` names these two numbers in the filename (the clip cache
+# is keyed on it); a test asserts they agree, so bump all three together.
+VAAPI_ENCODE_QUALITY = "30"
+FALLBACK_X264_CRF = "26"
 
 
 def vaapi_available() -> bool:
@@ -273,8 +285,12 @@ def build_clip_cmd(
         cmd += ["-init_hw_device", f"vaapi=va:{VAAPI_DEVICE}", "-filter_hw_device", "va"]
         if hw_decode and simple_scale:
             # Fastest tier: decode, scale and encode all stay on the GPU.
+            # The expression caps the width at 1920 instead of forcing it:
+            # `scale_vaapi=1920:-2` upscaled the 52% of this library narrower
+            # than 1920 (a 720p source became 1920x1080 and cost 2x the bits
+            # for a picture that is not sharper). trunc(..)/2*2 keeps it even.
             cmd += ["-hwaccel", "vaapi", "-hwaccel_output_format", "vaapi"]
-            vf_full = "scale_vaapi=1920:-2"
+            vf_full = "scale_vaapi=w='trunc(min(1920,iw)/2)*2':h=-2"
         elif hw_decode:
             # HW decode, drop to CPU for the filter chain, upload again.
             cmd += ["-hwaccel", "vaapi", "-hwaccel_output_format", "vaapi"]
@@ -296,7 +312,7 @@ def build_clip_cmd(
         # 10-bit source produced a High 10 / yuv420p10le MP4 that QuickTime,
         # Safari and X/Twitter all refuse to play. The VAAPI tiers are already
         # 8-bit (nv12 before hwupload); this keeps the fallback tier in step.
-        cmd += ["-c:v", "libx264", "-preset", "fast", "-crf", "20",
+        cmd += ["-c:v", "libx264", "-preset", "fast", "-crf", FALLBACK_X264_CRF,
                 "-pix_fmt", "yuv420p"]
 
     if audio_track is None:
@@ -326,10 +342,23 @@ def build_clip_cmd(
 
 
 def scale_filter(vertical: bool) -> str:
-    """The geometry filter: a 9:16 centre crop for social, else 1920 wide."""
+    """The geometry filter: a 9:16 centre crop for social, else up to 1920 wide.
+
+    The width is a *ceiling*, not a target: 31 of 60 sampled sources are
+    narrower than 1920 (9 below 720p), and `scale=1920:-2` upscaled all of
+    them. A 1280x720 source exported at 5.37 Mbps instead of 2.56 for the same
+    picture. `trunc(min(1920,iw)/2)*2` keeps the result even (h264 needs even
+    dimensions) and leaves anything at or above 1920 untouched.
+
+    The vertical branch still fills 1080x1920 on purpose: that canvas is the
+    delivery format for 9:16, and the crop is ~607x1080 out of a 1080p source
+    before it is scaled up, so capping it there would ship 607-wide verticals.
+    Vertical exports from sub-1080p sources are rare here (3 of 136 clips); if
+    that changes, cap that upscale against the source height as well.
+    """
     if vertical:
         return "crop=ih*9/16:ih:(iw-ow)/2:0,scale=1080:1920"
-    return "scale=1920:-2"
+    return "scale=w='trunc(min(1920,iw)/2)*2':h=-2"
 
 
 def meta_args(meta: dict | None) -> list[str]:
@@ -695,7 +724,7 @@ async def concat_segments(
         # full re-encode fallback
         ["ffmpeg", "-y", "-v", "error", "-f", "concat", "-safe", "0",
          "-i", str(list_path), "-c:v", "libx264", "-preset", "fast",
-         "-crf", "20", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k",
+         "-crf", FALLBACK_X264_CRF, "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k",
          "-map_chapters", "-1", "-movflags", "+faststart", "-f", "mp4",
          str(part_path)],
     ]
