@@ -273,10 +273,12 @@ _CAPTION_HIGHLIGHTS = {
 # Event-level motion presets: ASS \t transforms timed in ms from the event's
 # own start. One leading override block per caption; the browser preview
 # interpolates the same curve from the playhead offset so what you see while
-# trimming is what burns. "pop" starts at 74%, overshoots to 116% at 130ms and
-# settles by 320ms; "fade" fades in over 280ms with no fade out. (The first
-# pass was 88->106->100 over 190ms and 120ms: measured present in frames, but
-# invisible at phone size and missed by the 4Hz preview tick.)
+# trimming is what burns. "pop" starts at 74%, overshoots to 116% in HEIGHT at
+# 130ms and settles by 320ms (width goes 100% -> 100%: horizontal growth made
+# libass re-wrap long lines, see _POP_OVERSHOOT); "fade" fades in over 280ms and
+# out over 180ms. (The first pass was 88->106->100 over 190ms and 120ms:
+# measured present in frames, but invisible at phone size and missed by the 4Hz
+# preview tick.)
 CAPTION_MOTIONS = ("none", "pop", "fade")
 
 
@@ -290,14 +292,27 @@ def _tags(*names: str) -> str:
     return "".join(chr(92) + n for n in names)
 
 
-_POP_OVERSHOOT = _tags("fscx116", "fscy116")
+_POP_OVERSHOOT = _tags("fscx100", "fscy116")
 _POP_SETTLE = _tags("fscx100", "fscy100")
+# The overshoot is vertical only, on purpose. \fscx116 pushed a long line past
+# libass's wrap width and libass re-laid the event out: measured on a 3-word
+# line at the large size, the peak frame came out as two lines (box 1073x255)
+# and the next frame was back on one (1697x99). Height cannot re-wrap a line.
+# A chunk that starts where the previous one ended (a gap under
+# _POP_CONTINUATION_GAP) is not a new line arriving, so it settles instead of
+# popping: without this the caption snapped 100% -> 74% at every boundary
+# (median chunk 0.79 s on the 100 Yen Love clip), which reads as the text
+# breathing rather than lines popping in.
+_POP_CONTINUE = _tags("fscx92", "fscy92", "t(0,140," + _POP_SETTLE + ")")
+_POP_CONTINUATION_GAP = 0.12
 _MOTION_TAGS = {
     "none": "",
     "pop": _tags("fscx74", "fscy74",
                  "t(0,130," + _POP_OVERSHOOT + ")",
                  "t(130,320," + _POP_SETTLE + ")"),
-    "fade": _tags("fad(280,0)"),
+    # \fad(280,180): the out half matches the in, so a chunk ends as softly as
+    # it arrives (it used to cut to black in one frame).
+    "fade": _tags("fad(280,180)"),
 }
 
 
@@ -394,11 +409,22 @@ def _ass_events(chunks: list[dict], karaoke: bool,
     (\\t scale overshoot for pop, \\fad for fade); karaoke adds per-word
     \\kf sweep tags. Both are timed from the event's own start, which is why
     the preview measures its animations from the chunk start as well.
+
+    A pop on a chunk that starts where the last one ended (a gap under
+    ``_POP_CONTINUATION_GAP``) is the soft settle instead of the full pop, so a
+    run of lines does not snap back to 74% at every boundary. The browser
+    preview applies the same rule from the chunk list it is showing.
     """
-    prefix = _MOTION_TAGS.get(caption_motion_key(motion), "")
-    lead = ("{" + prefix + "}") if prefix else ""
+    key = caption_motion_key(motion)
+    prefix = _MOTION_TAGS.get(key, "")
+    prev_end: float | None = None
     lines: list[str] = []
     for c in chunks:
+        lead_tags = prefix
+        if (key == "pop" and prev_end is not None
+                and c["start"] - prev_end < _POP_CONTINUATION_GAP):
+            lead_tags = _POP_CONTINUE
+        lead = ("{" + lead_tags + "}") if lead_tags else ""
         if karaoke:
             ks = karaoke_durations(c["words"], c["end"] - c["start"])
             body = " ".join(f"{{{_ASS_KARAOKE}{k}}}{w}" for k, w in zip(ks, c["words"], strict=True))
@@ -408,6 +434,7 @@ def _ass_events(chunks: list[dict], karaoke: bool,
             f"Dialogue: 0,{_fmt_ass_timestamp(c['start'])},"
             f"{_fmt_ass_timestamp(c['end'])},Default,,0,0,0,,{lead}{body}"
         )
+        prev_end = c["end"]
     return lines
 
 

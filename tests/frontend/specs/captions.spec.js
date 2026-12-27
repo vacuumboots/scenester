@@ -212,12 +212,15 @@ test("motion presets animate the caption from its own start", async ({ page }) =
     Object.defineProperty(vid, "currentTime", { configurable: true, get: () => t, set: (v) => { t = v; } });
   });
   await armCaptions(page);
-  const start = await page.evaluate(async () => {
+  const chunks = await page.evaluate(async () => {
     const store = await import("/static/js/store.js");
     const cap = await import("/static/js/captions.js");
-    const chunks = cap.chunkEntries(store.S.captionLines, 3);
-    return chunks.find((c) => c.words.join(" ") === "FOR RICE").start;
+    return cap.chunkEntries(store.S.captionLines, 3).slice(0, 4)
+      .map((c) => ({ start: c.start, end: c.end, words: c.words.join(" ") }));
   });
+  // chunks[0] starts with nothing before it (the full pop); chunks[2] starts
+  // where chunks[1] ended, so it gets the soft settle instead of a second pop.
+  const fresh = chunks[0], cont = chunks[2];
   const at = async (t) => {
     await page.evaluate(async (tt) => {
       window.__setT(tt);
@@ -230,16 +233,36 @@ test("motion presets animate the caption from its own start", async ({ page }) =
       return { transform: m, opacity: st.opacity };
     });
   };
-  const scaleOf = (transform) => transform === "none" ? 1 : parseFloat(transform.slice(7));
+  // scale() arrives as matrix(sx, 0, 0, sy, 0, 0): pop overshoots in HEIGHT
+  // only, because a horizontal overshoot re-wraps the line in the burn.
+  const scaleOf = (transform) => {
+    if (transform === "none") return { x: 1, y: 1 };
+    const n = transform.slice(7, -1).split(",").map(Number);
+    return { x: n[0], y: n[3] };
+  };
   await page.evaluate(() => window.setCaptionMotion("pop"));
-  expect(scaleOf((await at(start)).transform)).toBeCloseTo(0.74, 2);
-  expect(scaleOf((await at(start + 0.13)).transform)).toBeCloseTo(1.16, 2);
-  expect(scaleOf((await at(start + 0.42)).transform)).toBeCloseTo(1, 2);
+  const open = scaleOf((await at(fresh.start)).transform);
+  expect(open.x).toBeCloseTo(0.74, 2);
+  expect(open.y).toBeCloseTo(0.74, 2);
+  const peak = scaleOf((await at(fresh.start + 0.13)).transform);
+  expect(peak.x).toBeCloseTo(1.0, 2);
+  expect(peak.y).toBeCloseTo(1.16, 2);
+  const settled = scaleOf((await at(fresh.start + 0.42)).transform);
+  expect(settled.x).toBeCloseTo(1, 2);
+  expect(settled.y).toBeCloseTo(1, 2);
+  const soft = scaleOf((await at(cont.start)).transform);
+  expect(soft.x).toBeCloseTo(0.92, 2);
+  expect(soft.y).toBeCloseTo(0.92, 2);
+  const softEnd = scaleOf((await at(cont.start + 0.15)).transform);
+  expect(softEnd.x).toBeCloseTo(1, 2);
+  expect(softEnd.y).toBeCloseTo(1, 2);
 
   await page.evaluate(() => window.setCaptionMotion("fade"));
-  expect(parseFloat((await at(start)).opacity)).toBeCloseTo(0, 2);
-  expect(parseFloat((await at(start + 0.14)).opacity)).toBeCloseTo(0.5, 2);
-  expect(parseFloat((await at(start + 0.35)).opacity)).toBeCloseTo(1, 2);
+  expect(parseFloat((await at(fresh.start)).opacity)).toBeCloseTo(0, 2);
+  expect(parseFloat((await at(fresh.start + 0.14)).opacity)).toBeCloseTo(0.5, 2);
+  expect(parseFloat((await at(fresh.start + 0.35)).opacity)).toBeCloseTo(1, 2);
+  // the out half: 90 ms before the chunk ends it is half faded
+  expect(parseFloat((await at(fresh.end - 0.09)).opacity)).toBeCloseTo(0.5, 2);
 });
 
 test("motion plays on the sample stage so the choice is visible in the sheet", async ({ page }) => {
@@ -260,14 +283,16 @@ test("motion plays on the sample stage so the choice is visible in the sheet", a
     const t0 = performance.now();
     const tick = () => {
       const tf = getComputedStyle(txt).transform;
-      seen.push(tf && tf !== "none" ? parseFloat(tf.slice(7)) : 1);
+      // matrix(sx, 0, 0, sy, 0, 0): pop overshoots in HEIGHT only
+      const n = tf && tf !== "none" ? tf.slice(7, -1).split(",").map(Number) : [1, 0, 0, 1, 0, 0];
+      seen.push({ x: n[0], y: n[3] });
       if (performance.now() - t0 < 2600) requestAnimationFrame(tick);
       else resolve(seen);
     };
     requestAnimationFrame(tick);
   }));
-  expect(Math.min(...scales)).toBeLessThan(0.92);
-  expect(Math.max(...scales)).toBeGreaterThan(1.1);
+  expect(Math.min(...scales.map((s) => s.x))).toBeLessThan(0.92);
+  expect(Math.max(...scales.map((s) => s.y))).toBeGreaterThan(1.1);
   await page.locator('.cap-motion-btn[data-motion="fade"]').click();
   const opacities = await page.evaluate(() => new Promise((resolve) => {
     const txt = document.getElementById("cap-stage-text");

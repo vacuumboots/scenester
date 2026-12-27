@@ -82,9 +82,13 @@ def clip_variant(
         # change the pixels (and therefore the name).
         if caption_style == "karaoke" and caption_highlight != "yellow":
             parts.append(f"hl{caption_highlight}")
-        # Motion changes every frame, so it always joins the name when set.
+        # Motion changes every frame, so it always joins the name when set. The
+        # "2" is the motion revision: v2.11.2 made the pop overshoot vertical
+        # only, softened a chunk that starts where the last one ended, and gave
+        # the fade an out half, so a pre-change `-pop` render on disk must not
+        # answer a request that would now draw a different animation.
         if caption_motion != "none":
-            parts.append(caption_motion)
+            parts.append(caption_motion + "2")
     if audio_track is not None and audio_track != 0:
         parts.append(f"a{audio_track}")
     return "-" + "-".join(parts) if parts else ""

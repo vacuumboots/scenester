@@ -29,27 +29,40 @@ starts its own animation.
 
 ## 2. The two presets, exactly
 
-`captions.py:293-301`, with `\` written as `chr(92)` in the source:
+`captions.py:293-313`, with `\` written as `chr(92)` in the source. These are
+the strings as of v2.11.2; the v2.11.1 strings and their measurements are in
+section 3, which is kept as the before picture.
 
 ```
-pop  : {\fscx74\fscy74\t(0,130,\fscx116\fscy116)\t(130,320,\fscx100\fscy100)}
-fade : {\fad(280,0)}
+pop  : {\fscx74\fscy74\t(0,130,\fscx100\fscy116)\t(130,320,\fscx100\fscy100)}
+pop, on a chunk that starts where the last one ended (< 0.12s):
+       {\fscx92\fscy92\t(0,140,\fscx100\fscy100)}
+fade : {\fad(280,180)}
 ```
+
+The overshoot is **height only** on purpose: `\fscx116` made libass re-wrap a
+long line to two lines for the peak frame and back (section 3, large size).
 
 | Preset | Curve | Duration | What moves |
 |---|---|---|---|
-| pop | scale 0.74 -> 1.16 at 130 ms -> 1.00 at 320 ms | 320 ms | x and y scale of the whole caption line |
-| fade | opacity 0 -> 1 | 280 ms | whole line |
+| pop | x 0.74 -> 1.00 by 130 ms; y 0.74 -> 1.16 at 130 ms -> 1.00 at 320 ms | 320 ms | the caption line, height overshoot only |
+| pop, continuation | x and y 0.92 -> 1.00 | 140 ms | the caption line |
+| fade | opacity 0 -> 1, and 1 -> 0 over the last 180 ms | 280 ms in, 180 ms out | the whole line |
 
-There is no fade-out (`\fad(280,0)` is in-only) and nothing moves the caption's
-position, colour or rotation.
+There is no position, colour or rotation motion.
 
 The browser preview holds the same numbers in `CAP_MOTION_MOVES`
-(`export.js:359-363`): pop `ms: [0,130,320]`, `scale: [0.74,1.16,1.0]`; fade
-`ms: [0,280]`, `opacity: [0,1]`, linearly interpolated by `motionPiecewise`.
-`applyMotion` writes `transform: scale()` and `opacity` onto the text layer.
+(`export.js`): `pop` `ms: [0,130,320]`, `sx: [0.74,1.0,1.0]`,
+`sy: [0.74,1.16,1.0]`; `popCont` `ms: [0,140]`, `sx/sy: [0.92,1.0]`; `fade`
+`ms: [0,280]`, `opacity: [0,1]`, `out: 180`. `captionMotionAt(tRel, motion,
+dur, soft)` interpolates, `applyMotion` writes `transform: scale(sx, sy)` and
+`opacity` onto the text layer, and `previewChunkAt` returns the previous
+chunk's end so the preview applies the same continuation rule as the burn.
 
-## 3. What it actually renders
+## 3. What it renders -- measured at v2.11.1 (the before picture)
+
+Sections 3 and 4 are the measurements that motivated v2.11.2. They are what the
+presets drew before, and what fixed them is section 6.
 
 Measured by generating the ASS with `captions.caption_burn` and burning one
 caption onto a black 1920x1024 source at 23.976 fps, then reading the text
@@ -137,7 +150,8 @@ design applied per chunk at 24 fps.
 
 ## 5. Levers if the look is to be redone
 
-Roughly in order of visual change per unit of work; none of them is implemented.
+Roughly in order of visual change per unit of work. v2.11.2 took the middle
+three of these (see section 6); the rest are still open.
 
 - **Per-word entry** (the Tiktok-style look): emit one `Dialogue:` per word with
   its own `\t` entrance and no reflow, instead of scaling the line. This is a
@@ -156,3 +170,38 @@ Roughly in order of visual change per unit of work; none of them is implemented.
 - The preview needs no change for any of these: it reads the same numbers from
   `CAP_MOTION_MOVES` and would follow the burn as long as both move together
   (`tests/test_caption_parity.py` is the guard).
+
+## 6. v2.11.2: what changed, measured on the same probe
+
+Same black 1920x1024 source, same 23.976 fps, one caption burned through
+`captions.caption_burn`.
+
+**Pop, 3-word line at large size** (the case that used to re-wrap), box width x
+height per frame:
+
+| frame | time | box | note |
+|---|---|---|---|
+| 0 | 0 ms | 1113x63 | 0.74 |
+| 1 | 41.7 ms | 1235x75 | |
+| 2 | 83.4 ms | 1363x89 | |
+| 3 | 125.1 ms | 1489x99 | height peak (y 1.14), width still under 100% |
+| 4 | 166.8 ms | 1503x99 | |
+| 5..7 | 208..292 ms | 1503x97, 1503x91, 1503x89 | settling |
+| 8 | 333.7 ms | 1503x87 | at rest, one line throughout |
+
+No frame is a two-line box: the width never exceeds the resting width (1503),
+so libass has nothing to re-wrap.
+
+**Pop across two abutting chunks** (medium, 0.8 s each): the first chunk runs
+819x47 -> 1107x73 (peak) -> 1107x63 settled; the second enters at 479x57
+against its own 511x63 resting box (0.94 of rest, the 0.92 start) and is at
+rest 125 ms later. The 100% -> 74% snap at the boundary is gone.
+
+**Fade, 1.0 s chunk, mean luminance** (settled 3778): 0, 539, 1107, 1686, 2250,
+2800, 3378, 3778 (in, 280 ms) ... 3778, 3497, 2636, 1732, 855, 0 (out, 180 ms).
+Both ends ramp now.
+
+Because the pixels changed, the filename token is `-pop2` / `-fade2`
+(`naming.clip_variant`), so a pre-v2.11.2 render on disk cannot answer a
+request that would now draw a different animation. `none` is untouched, and so
+are chunking, karaoke, styles and positions.

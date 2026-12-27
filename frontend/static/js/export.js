@@ -300,9 +300,12 @@ function cachedChunks(slot, lines, key, build) {
 
 function findChunk(chunks, t) {
   for (var i = 0; i < chunks.length; i++) {
-    if (t >= chunks[i].start && t < chunks[i].end) return chunks[i];
+    if (t >= chunks[i].start && t < chunks[i].end) {
+      // prevEnd is what tells the motion layer this chunk continues the last.
+      return { chunk: chunks[i], prevEnd: i > 0 ? chunks[i - 1].end : null };
+    }
   }
-  return null;
+  return { chunk: null, prevEnd: null };
 }
 
 // Which rows are on screen at `tFilm`, and the time base they are measured in.
@@ -323,13 +326,15 @@ function previewChunkAt(tFilm) {
     var rc = cachedChunks("range", lines, rkey, function() {
       return chunkEntries(clipCaptionEntries(lines, start, end), captionWords);
     });
-    return { chunk: findChunk(rc, tFilm - start), rangeStart: start };
+    var hit = findChunk(rc, tFilm - start);
+    return { chunk: hit.chunk, prevEnd: hit.prevEnd, rangeStart: start };
   }
   var fkey = lines.length + "|" + captionWords;
   var fc = cachedChunks("film", lines, fkey, function() {
     return chunkEntries(lines, captionWords);
   });
-  return { chunk: findChunk(fc, tFilm), rangeStart: 0 };
+  var fit = findChunk(fc, tFilm);
+  return { chunk: fit.chunk, prevEnd: fit.prevEnd, rangeStart: 0 };
 }
 
 // The painted area of the <video> box. object-fit: contain letterboxes a film
@@ -353,14 +358,23 @@ function captionCssState() {
 }
 
 // Motion presets mirror backend captions._MOTION_TAGS, timed in ms from the
-// chunk's own start: "pop" scales 74% -> 116% at 130ms -> 100% at 320ms, "fade"
-// ramps opacity over 280ms. Interpolated from the playhead offset (and from a
-// clock on the sample stage), so the preview shows the motion the burn draws.
+// chunk's own start. "pop" starts at 74%, overshoots to 116% in HEIGHT at
+// 130ms and settles at 320ms; the WIDTH never passes 100%, because in the burn
+// a horizontal overshoot makes libass re-wrap a long line to two lines (see
+// _POP_OVERSHOOT) and the preview has to draw what burns. "popCont" is the
+// same preset on a chunk that starts where the last one ended: a 92% -> 100%
+// settle, not a second full pop. "fade" ramps opacity in over 280ms and out
+// over the last 180ms of the chunk, so both ends of a chunk match.
 var CAP_MOTION_MOVES = {
-  none: { ms: [0], scale: [1], opacity: [1] },
-  pop:  { ms: [0, 130, 320], scale: [0.74, 1.16, 1.0], opacity: [1, 1, 1] },
-  fade: { ms: [0, 280], scale: [1, 1], opacity: [0, 1] },
+  none:    { ms: [0], sx: [1], sy: [1], opacity: [1] },
+  pop:     { ms: [0, 130, 320], sx: [0.74, 1.0, 1.0], sy: [0.74, 1.16, 1.0], opacity: [1, 1, 1] },
+  popCont: { ms: [0, 140], sx: [0.92, 1.0], sy: [0.92, 1.0], opacity: [1, 1] },
+  fade:    { ms: [0, 280], sx: [1, 1], sy: [1, 1], opacity: [0, 1], out: 180 },
 };
+
+// A chunk that starts within this many seconds of the previous one is a
+// continuation (the burn uses the same 0.12s in captions._POP_CONTINUATION_GAP).
+var CAP_MOTION_CONTINUATION_GAP = 0.12;
 
 function motionPiecewise(ms, xs, vs) {
   if (ms <= xs[0]) return vs[0];
@@ -373,18 +387,29 @@ function motionPiecewise(ms, xs, vs) {
   return vs[vs.length - 1];
 }
 
-function captionMotionAt(tRel, motion) {
-  var m = CAP_MOTION_MOVES[motion] || CAP_MOTION_MOVES.none;
+// tRel: seconds since this chunk started. dur: the chunk's length in seconds
+// (optional; the fade-out needs it). soft: this chunk continues the last one,
+// so pop is the settle rather than the full pop.
+function captionMotionAt(tRel, motion, dur, soft) {
+  var key = (motion === "pop" && soft) ? "popCont" : motion;
+  var m = CAP_MOTION_MOVES[key] || CAP_MOTION_MOVES.none;
   var ms = tRel * 1000;
+  var opacity = motionPiecewise(ms, m.ms, m.opacity);
+  if (m.out && dur) {
+    var left = (dur - tRel) * 1000;            // ms of chunk remaining
+    if (left < m.out) opacity = Math.min(opacity, Math.max(0, left / m.out));
+  }
   return {
-    scale: motionPiecewise(ms, m.ms, m.scale),
-    opacity: motionPiecewise(ms, m.ms, m.opacity),
+    sx: motionPiecewise(ms, m.ms, m.sx),
+    sy: motionPiecewise(ms, m.ms, m.sy),
+    opacity: opacity,
     duration: m.ms[m.ms.length - 1] / 1000,
   };
 }
 
 function applyMotion(txt, st) {
-  txt.style.transform = st.scale === 1 ? "" : "scale(" + st.scale.toFixed(4) + ")";
+  txt.style.transform = (st.sx === 1 && st.sy === 1)
+    ? "" : "scale(" + st.sx.toFixed(4) + "," + st.sy.toFixed(4) + ")";
   txt.style.opacity = st.opacity === 1 ? "" : st.opacity.toFixed(3);
 }
 
@@ -478,11 +503,12 @@ export function renderCaptionPreview() {
     }
   }
 
-  var chunk = null, rangeStart = 0;
+  var chunk = null, rangeStart = 0, prevEnd = null;
   if (S.captionsEnabled && S.captionLines && S.captionLines.length) {
     var hit = previewChunkAt(vid.currentTime);
     chunk = hit.chunk;
     rangeStart = hit.rangeStart;
+    prevEnd = hit.prevEnd;
   }
   if (!chunk) {
     if (el.style.display !== "none") el.style.display = "none";
@@ -499,7 +525,8 @@ export function renderCaptionPreview() {
     progress = karaokeProgress(chunk.words, chunk.end - chunk.start, tRel);
   }
   paintCaption(el, txt, chunk.words, rect.height, progress);
-  applyMotion(txt, captionMotionAt(tRel, captionMotion));
+  var soft = prevEnd != null && (chunk.start - prevEnd) < CAP_MOTION_CONTINUATION_GAP;
+  applyMotion(txt, captionMotionAt(tRel, captionMotion, chunk.end - chunk.start, soft));
   // "flex", not "block": the inline style would otherwise beat the
   // stylesheet's display:flex and the position presets would do nothing.
   if (el.style.display !== "flex") el.style.display = "flex";
@@ -529,13 +556,14 @@ export function renderCaptionStage() {
   // choosing Pop or Fade shows its effect right here. A paused film would
   // never reach the first 320ms of a caption otherwise.
   if (stageMotionRaf) { cancelAnimationFrame(stageMotionRaf); stageMotionRaf = 0; }
-  if (captionMotion === "none") { applyMotion(txt, { scale: 1, opacity: 1 }); return; }
+  if (captionMotion === "none") { applyMotion(txt, { sx: 1, sy: 1, opacity: 1 }); return; }
   var period = (CAP_MOTION_MOVES[captionMotion].ms.slice(-1)[0] / 1000) + 0.9;
   var startedAt = performance.now();
   var step = function(now) {
     if (!el.offsetParent) { stageMotionRaf = 0; return; }   // sheet closed
     var t = ((now - startedAt) / 1000) % period;
-    applyMotion(txt, captionMotionAt(t, captionMotion));
+    // The loop is a chunk of `period` seconds, so the fade-out plays too.
+    applyMotion(txt, captionMotionAt(t, captionMotion, period, false));
     stageMotionRaf = requestAnimationFrame(step);
   };
   stageMotionRaf = requestAnimationFrame(step);

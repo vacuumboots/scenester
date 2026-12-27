@@ -44,6 +44,19 @@ def test_the_encode_tag_and_the_vaapi_quantiser_move_together():
     assert naming.ENCODE_TAG == f"q{clips.VAAPI_ENCODE_QUALITY}"
 
 
+def test_the_motion_revision_is_in_the_filename():
+    """v2.11.2 changed what pop and fade draw, and the clip cache is the
+    filename, so an older -pop render must not answer the same request."""
+    pop = naming.clip_variant(True, False, 3, "white", "bottom", 0, "medium",
+                              "outline", "yellow", "pop")
+    fade = naming.clip_variant(True, False, 3, "white", "bottom", 0, "medium",
+                               "outline", "yellow", "fade")
+    assert pop.endswith("-pop2") and fade.endswith("-fade2")
+    plain = naming.clip_variant(True, False, 3, "white", "bottom", 0, "medium",
+                                "outline", "yellow", "none")
+    assert "pop" not in plain and "fade" not in plain
+
+
 # ── caption style ──────────────────────────────────────────────────────────
 
 def test_the_default_look_is_bold_white_bottom():
@@ -201,16 +214,37 @@ def test_motion_pop_scales_each_event_with_an_overshoot():
                                "white", "bottom", "medium", "outline",
                                "yellow", "pop")
     line = _dialogue(ass)[0]
-    assert "{\\fscx74\\fscy74\\t(0,130,\\fscx116\\fscy116)\\t(130,320,\\fscx100\\fscy100)}" in line
+    # The overshoot is HEIGHT only: fscx stays at 100 so a long line cannot be
+    # re-wrapped by libass at the peak (measured: 3 words at large size came out
+    # as two lines for one frame at fscx116).
+    assert "{\\fscx74\\fscy74\\t(0,130,\\fscx100\\fscy116)\\t(130,320,\\fscx100\\fscy100)}" in line
+    assert "\\fscx116" not in line
     assert line.endswith("HELLO THERE")
 
 
-def test_motion_fade_fades_each_event_in():
+def test_motion_pop_is_a_soft_settle_on_a_chunk_that_continues_the_last():
+    """Back-to-back chunks must not snap 100% -> 74% at every boundary."""
+    entries = [
+        {"start": 0.0, "end": 1.0, "text": "one two"},
+        {"start": 1.0, "end": 2.0, "text": "three four"},
+        {"start": 2.5, "end": 3.5, "text": "five six"},
+    ]
+    ass = captions.caption_burn(entries, 0.0, 3.5, 2,
+                               "white", "bottom", "medium", "outline",
+                               "yellow", "pop")
+    lines = _dialogue(ass)
+    assert len(lines) == 3
+    assert "{\\fscx74\\fscy74" in lines[0]          # a fresh pop
+    assert "{\\fscx92\\fscy92\\t(0,140,\\fscx100\\fscy100)}" in lines[1]
+    assert "{\\fscx74\\fscy74" in lines[2]          # 0.5s of air -> a full pop
+
+
+def test_motion_fade_fades_each_event_in_and_out():
     entries = [{"start": 0.0, "end": 3.0, "text": "hello there"}]
     ass = captions.caption_burn(entries, 0.0, 3.0, 3,
                                "white", "bottom", "medium", "outline",
                                "yellow", "fade")
-    assert "{\\fad(280,0)}HELLO THERE" in _dialogue(ass)[0]
+    assert "{\\fad(280,180)}HELLO THERE" in _dialogue(ass)[0]
 
 
 def test_motion_none_adds_no_override_block():

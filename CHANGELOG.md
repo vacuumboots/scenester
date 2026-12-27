@@ -1,5 +1,32 @@
 # Scenester Changelog
 
+## 2026-12-26 · v2.11.2: caption motion without the defects
+
+The measurements in `docs/CAPTION-MOTION.md` turned up three faults in the
+motion presets; this fixes them and changes nothing else (chunking, karaoke,
+styles, positions, the cache key's other parts and `none` are untouched).
+Because the motion pixels changed, the filename token now carries a revision:
+`-pop2` / `-fade2` (a pre-change render on disk must not answer a request that
+would now draw differently).
+
+- **Pop no longer re-wraps.** The overshoot was `\fscx116\fscy116`; 116% of a
+  long line crossed libass's wrap width and the peak frame came out as two
+  lines and back (measured on a 3-word line at large size: box 1073x255 for one
+  frame, 1697x99 the next). The overshoot is now vertical only
+  (`\t(0,130,\fscx100\fscy116)`), which cannot re-wrap: the same line measured
+  1113 -> 1489 -> 1503 wide, 63 -> 99 -> 87 tall, one line throughout.
+- **No bounce between abutting chunks.** A chunk that starts where the last one
+  ended (gap under 0.12s) gets a soft `\fscx92\fscy92\t(0,140,...100%)` settle
+  instead of the full 74% pop. Measured: a second chunk entering at 0.8s reads
+  479x57 against a 511x63 settled box (0.94) and is at rest 125ms later.
+  Chunks separated by air still get the full pop.
+- **Fade has an out half.** `\fad(280,0)` -> `\fad(280,180)`: measured mean
+  luminance across a 1.0s chunk falls 3778 -> 3497 -> 2636 -> 1732 -> 855 -> 0
+  over its last 5 frames instead of cutting to black in one.
+- The preview mirrors all three (scale is now `scale(sx, sy)`, `captionMotionAt`
+  takes the chunk's length and whether it continues the previous chunk, and the
+  sample stage loops the fade-out too). 453 backend tests, 34 Playwright runs.
+
 ## 2026-12-26 · v2.11.1: the unscanned line is one sentence
 
 The Moments tab told you "Not scanned yet. Scan this film under ⋯ in the footer
