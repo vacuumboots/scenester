@@ -1,5 +1,38 @@
 # Scenester Changelog
 
+## 2026-12-28 · v2.15.0: clip quality — x264 CRF 19 with a ceiling at the source bitrate
+
+The v2.11.0 size pass overshot: h264_vaapi ICQ 30 wrote **0.35x the source
+bitrate** on Shoplifters (741 kbps against a 2149 kbps source) and the posted
+clips looked degraded after the platform re-encoded them again.
+
+Measured on a 30 s 1080p segment (SSIM All against the source; VMAF is not in
+this ffmpeg build):
+
+| encoder | kbps | vs source | SSIM | 30 s encode |
+|---|---|---|---|---|
+| h264_vaapi ICQ 30 (was) | 812 | 0.35x | 0.9797 | 4.3 s |
+| h264_vaapi ICQ 22 | 2358 | 1.03x | 0.9901 | 4.4 s |
+| libx264 veryfast CRF 19 | 2312 | 1.08x | 0.9923 | 20.6 s |
+| libx264 fast CRF 21 | 2328 | 1.02x | 0.9931 | 45.6 s |
+
+- **libx264 encodes every clip now** (`-preset veryfast -crf 19`): at equal size
+  Haswell's VAAPI encoder is ~0.002 SSIM behind x264 and needs ~20% more bits
+  for the same score. VAAPI stays for **decode** (13% less wall time).
+- **A VBV ceiling keeps grainy films honest**: `-maxrate 1.8x` the source's own
+  video bitrate (ffprobe, memoised), `-bufsize` 2x that. Clean film lands at
+  1.08x the source (SSIM 0.9923), grainy black-and-white at 1.39x (0.9895);
+  uncapped CRF 19 would have spent 1.66x on the latter.
+- Cost: ~20 s per 30 s of 1080p on the 4-core host (0.67x realtime) instead of
+  ~4 s. A 60 s clip is ~40 s; the 292 s Shoplifters clip ~3.3 min.
+- `naming.ENCODE_TAG` is `q19` (the filename is the clip cache, so the old q30
+  renders stay on disk and are never served for a new request); job tiers are
+  labelled `hwdec` / `cpu`; `SCENESTER_DISABLE_VAAPI` now means CPU decode.
+- Full ladders and method: `docs/audits/2026-12-28-clip-quality.md`.
+
+463 backend tests, 34 Playwright runs.
+
+
 ## 2026-12-26 · v2.14.0: Type lands with a colour flash, and Glow
 
 - **Type flashes each word.** A word arrives in the accent colour (the highlight

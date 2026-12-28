@@ -155,18 +155,26 @@ def prune_clip_jobs() -> None:
 VAAPI_DEVICE = "/dev/dri/renderD128"
 VAAPI_DECODE_OK = {"h264", "mpeg2video", "vc1", "vc1image"}
 
-# ICQ quantiser for h264_vaapi, and the libx264 fallback's crf kept in step.
-# Both were 23 / 20 until 2026-12-26, and that is what made exports balloon:
-# constant-quality with no size target spent 4-7 Mbps on 1080p film, 2-6x the
-# bitrate of the ~2.1 Mbps sources, plus an upscale of every sub-1920 source.
-# Measured on 100 Yen Love (58s, captions burned): q23 4.00 Mbps -> q30 1.93,
-# SSIM 0.984 against the q23 render and phone-scale frames indistinguishable;
-# full ladders and the per-film checks are in docs/audits/2026-12-26-clip-size.md
-# and the reasoning is one paragraph in the CHANGELOG for v2.11.0.
-# `naming.ENCODE_TAG` names these two numbers in the filename (the clip cache
-# is keyed on it); a test asserts they agree, so bump all three together.
-VAAPI_ENCODE_QUALITY = "30"
-FALLBACK_X264_CRF = "26"
+# ── Quality ────────────────────────────────────────────────────────────────
+# libx264 at a fixed CRF, with a VBV ceiling tied to the source's own video
+# bitrate so a grainy film cannot spend 3x the source while a clean one stays
+# close to 1x.
+#
+# History, measured on a 30s 1080p segment of Shoplifters (source 2149 kbps):
+#   v2.11.0 set h264_vaapi ICQ 30 to stop exports ballooning; it spent 812 kbps
+#   (0.35x the source) and SSIM 0.980 against the source: posted clips looked
+#   degraded.  x264 CRF 19 at the same 30s costs 20s (vs 4s on VAAPI) and lands
+#   at 2315 kbps (1.08x) with SSIM 0.9923; a grainy B&W film (A Face in the
+#   Crowd, 2150 kbps) lands at 2979 kbps (1.39x) with 0.9895. VAAPI stays for
+#   hardware DECODE (it saved 13% of the wall time) but no longer encodes: at
+#   equal size Haswell's encoder is ~0.002 SSIM behind x264 and needs 20% more
+#   bits for the same score. Full ladders: docs/audits/2026-12-28-clip-quality.md
+# `naming.ENCODE_TAG` names the CRF in the filename (the clip cache is keyed on
+# it); a test asserts they agree, so bump both together.
+ENCODE_CRF = "19"
+ENCODE_PRESET = "veryfast"
+ENCODE_MAXRATE_FACTOR = 1.8    # ceiling, x the source's own video bitrate
+ENCODE_BUFSIZE_FACTOR = 3.6
 
 
 def vaapi_available() -> bool:
@@ -261,59 +269,83 @@ async def probe_video_codec(path: str) -> str:
     return name
 
 
+bitrate_cache: dict = {}
+
+
+def probe_video_bitrate_sync(path: str) -> int:
+    """The source's video bitrate in kbps (0 when the container omits it)."""
+    for args in (["-show_entries", "stream=bit_rate"],
+                 ["-show_entries", "format=bit_rate"]):
+        try:
+            out = subprocess.run(
+                ["ffprobe", "-v", "error"] +
+                (["-select_streams", "v:0"] if "stream=" in args[1] else []) +
+                args + ["-of", "csv=p=0", path],
+                capture_output=True, text=True, timeout=30,
+            )
+            raw = (out.stdout or "").strip().splitlines()
+            if raw and raw[0].strip().isdigit() and int(raw[0]) > 0:
+                return int(raw[0]) // 1000
+        except Exception:
+            continue
+    return 0
+
+
+async def probe_video_bitrate(path: str) -> int:
+    """Bitrate probe, memoised per file version like probe_video_codec."""
+    try:
+        st = os.stat(path)
+        key = (path, st.st_mtime, st.st_size)
+    except OSError:
+        return 0
+    if key in bitrate_cache:
+        return bitrate_cache[key]
+    kbps = await asyncio.to_thread(probe_video_bitrate_sync, path)
+    bitrate_cache[key] = kbps
+    return kbps
+
+
 def build_clip_cmd(
     file_path: str, start_sec: float, duration: float,
     output_path: str, vf: str, meta_args: list,
-    use_vaapi: bool, hw_decode: bool, simple_scale: bool,
+    use_vaapi: bool, hw_decode: bool,
     audio_track: int | None = 0,
+    maxrate_kbps: int | None = None,
 ) -> list[str]:
     """Assemble the ffmpeg command for one clip.
 
-    use_vaapi: encode with h264_vaapi (and decode on GPU when hw_decode).
-    hw_decode: source codec can be decoded by the Haswell iGPU.
-    simple_scale: vf is only the plain `scale=1920:-2` (no subtitles /
-    vertical crop) — can run fully on GPU via scale_vaapi with zero
-    download/upload round-trips (the fastest tier).
+    The video always encodes with libx264 (see the Quality note above).
+    use_vaapi: a VAAPI render node exists, so the source can be DECODED on the
+    iGPU when hw_decode is true (the frames are downloaded to system memory
+    before the filter chain and the CPU encoder).
+    hw_decode: the source codec is one the Haswell iGPU can decode.
     audio_track: which audio stream to encode, or None for a source that has
     no audio at all (`-an`).
+    maxrate_kbps: VBV ceiling for the CRF encode, normally
+    ENCODE_MAXRATE_FACTOR x the source's video bitrate; None leaves CRF
+    uncapped.
     """
     cmd: list[str] = ["ffmpeg"]
+    vf_full = vf
 
-    if use_vaapi:
-        # Always init the device + filter device explicitly so hwupload /
-        # hwdownload work regardless of which tier is active.
-        cmd += ["-init_hw_device", f"vaapi=va:{VAAPI_DEVICE}", "-filter_hw_device", "va"]
-        if hw_decode and simple_scale:
-            # Fastest tier: decode, scale and encode all stay on the GPU.
-            # The expression caps the width at 1920 instead of forcing it:
-            # `scale_vaapi=1920:-2` upscaled the 52% of this library narrower
-            # than 1920 (a 720p source became 1920x1080 and cost 2x the bits
-            # for a picture that is not sharper). trunc(..)/2*2 keeps it even.
-            cmd += ["-hwaccel", "vaapi", "-hwaccel_output_format", "vaapi"]
-            vf_full = "scale_vaapi=w='trunc(min(1920,iw)/2)*2':h=-2"
-        elif hw_decode:
-            # HW decode, drop to CPU for the filter chain, upload again.
-            cmd += ["-hwaccel", "vaapi", "-hwaccel_output_format", "vaapi"]
-            vf_full = f"hwdownload,format=yuv420p,{vf},format=nv12,hwupload"
-        else:
-            # CPU decode (HEVC/VP9/AV1 — no HW decode on Haswell), upload
-            # frames for HW encode.
-            vf_full = f"format=nv12,{vf},format=nv12,hwupload"
-    else:
-        vf_full = vf
+    if use_vaapi and hw_decode:
+        cmd += ["-init_hw_device", f"vaapi=va:{VAAPI_DEVICE}", "-filter_hw_device", "va",
+                "-hwaccel", "vaapi", "-hwaccel_output_format", "vaapi"]
+        # Frames come back to system memory before the filter chain: the
+        # encoder is the CPU's libx264, so there is nothing to upload to.
+        vf_full = f"hwdownload,format=yuv420p,{vf}"
 
     cmd += ["-y", "-v", "error", "-ss", str(start_sec), "-t", str(duration),
             "-i", file_path, "-vf", vf_full]
 
-    if use_vaapi:
-        cmd += ["-c:v", "h264_vaapi", "-global_quality", VAAPI_ENCODE_QUALITY]
-    else:
-        # -pix_fmt is not optional: libx264 inherits the source bit depth, so a
-        # 10-bit source produced a High 10 / yuv420p10le MP4 that QuickTime,
-        # Safari and X/Twitter all refuse to play. The VAAPI tiers are already
-        # 8-bit (nv12 before hwupload); this keeps the fallback tier in step.
-        cmd += ["-c:v", "libx264", "-preset", "fast", "-crf", FALLBACK_X264_CRF,
-                "-pix_fmt", "yuv420p"]
+    # -pix_fmt is not optional: libx264 inherits the source bit depth, so a
+    # 10-bit source produced a High 10 / yuv420p10le MP4 that QuickTime, Safari
+    # and X/Twitter all refuse to play.
+    cmd += ["-c:v", "libx264", "-preset", ENCODE_PRESET, "-crf", ENCODE_CRF,
+            "-pix_fmt", "yuv420p"]
+    if maxrate_kbps:
+        cmd += ["-maxrate", f"{maxrate_kbps}k",
+                "-bufsize", f"{int(maxrate_kbps * ENCODE_BUFSIZE_FACTOR / ENCODE_MAXRATE_FACTOR)}k"]
 
     if audio_track is None:
         # The source has no audio stream. `-map 0:a:0` would make ffmpeg exit
@@ -440,24 +472,26 @@ async def clip_impl(
                 vf_chain.append(f"subtitles={tmp_sub}")
 
     vf = ",".join(vf_chain) if vf_chain else "scale=1920:-2"
-    simple_scale = (vf == "scale=1920:-2")
 
     # Build metadata for MP4 embedding
     metadata_args = meta_args(meta)
 
-    # ── Encoder selection: VAAPI tiers with libx264 fallback ──────────
-    # Tier 1 (fastest): HW decode + scale_vaapi + h264_vaapi — all on GPU.
-    # Tier 2:           CPU decode (HEVC/VP9/AV1) + HW encode.
-    # Tier 3 (fallback): libx264 — used when /dev/dri is absent OR a VAAPI
-    #                    run fails (the clip must never silently break).
+    # ── Decode and encode tiers ───────────────────────────────────────
+    # libx264 encodes every clip (see the Quality note at the top of the file).
+    # VAAPI is used for DECODE when the source codec is one the iGPU can decode
+    # (measured: 13% less wall time); anything else decodes on the CPU. A
+    # hardware-decode run that fails is retried on the CPU path.
     use_vaapi = fmt != "gif" and vaapi_available()
     hw_decode = False
     if use_vaapi:
         codec = await probe_video_codec(file_path)
         hw_decode = codec in VAAPI_DECODE_OK
+    src_kbps = await probe_video_bitrate(file_path) if fmt != "gif" else 0
+    maxrate_kbps = (int(src_kbps * ENCODE_MAXRATE_FACTOR)
+                    if src_kbps > 0 else None)
     # Recorded on the job so the duration metric can be labelled by tier without
     # the encoder path having to know about metrics.
-    tier = "gif" if fmt == "gif" else ("vaapi" if use_vaapi else "libx264")
+    tier = "gif" if fmt == "gif" else ("hwdec" if hw_decode else "cpu")
     if filename in clip_jobs:
         clip_jobs[filename]["tier"] = tier
 
@@ -558,22 +592,22 @@ async def clip_impl(
 
     cmd = build_clip_cmd(
         file_path, start_sec, duration, str(part_path), vf, metadata_args,
-        use_vaapi=use_vaapi, hw_decode=hw_decode, simple_scale=simple_scale,
-        audio_track=audio_track,
+        use_vaapi=use_vaapi, hw_decode=hw_decode,
+        audio_track=audio_track, maxrate_kbps=maxrate_kbps,
     )
     rc, err_tail = await _run_async(cmd)
 
-    # VAAPI failed (e.g. driver hiccup, odd resolution)? Retry with libx264.
-    if rc != 0 and use_vaapi:
+    # Hardware decode failed (driver hiccup, odd stream)? Retry on the CPU.
+    if rc != 0 and hw_decode:
         cmd_fallback = build_clip_cmd(
             file_path, start_sec, duration, str(part_path), vf, metadata_args,
-            use_vaapi=False, hw_decode=False, simple_scale=simple_scale,
-            audio_track=audio_track,
+            use_vaapi=False, hw_decode=False,
+            audio_track=audio_track, maxrate_kbps=maxrate_kbps,
         )
         rc, err_tail = await _run_async(cmd_fallback)
         # The duration metric must attribute a fallback encode to the tier that
         # actually produced the file, not the one that was attempted.
-        tier = "libx264"
+        tier = "cpu"
         if filename in clip_jobs:
             clip_jobs[filename]["tier"] = tier
 
@@ -724,7 +758,7 @@ async def concat_segments(
         # full re-encode fallback
         ["ffmpeg", "-y", "-v", "error", "-f", "concat", "-safe", "0",
          "-i", str(list_path), "-c:v", "libx264", "-preset", "fast",
-         "-crf", FALLBACK_X264_CRF, "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k",
+         "-crf", ENCODE_CRF, "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k",
          "-map_chapters", "-1", "-movflags", "+faststart", "-f", "mp4",
          str(part_path)],
     ]

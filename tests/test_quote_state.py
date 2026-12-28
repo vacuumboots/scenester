@@ -218,18 +218,21 @@ def test_clip_is_playable_reads_ffprobes_duration(monkeypatch, tmp_path):
     assert clips.clip_is_playable(clip) is False
 
 
-def test_build_clip_cmd_covers_the_three_vaapi_tiers():
+def test_build_clip_cmd_decodes_on_the_gpu_and_encodes_on_the_cpu():
+    """VAAPI is a DECODE path only (see the Quality note in clips.py): the
+    frames are downloaded to system memory and libx264 does the encoding."""
     def cmd(**kw):
         return " ".join(clips.build_clip_cmd(
             file_path="/m/a.mkv", start_sec=1.0, duration=5.0,
             output_path="/c/a.mp4", vf="scale=1920:-2", meta_args=[], **kw))
 
-    full_gpu = cmd(use_vaapi=True, hw_decode=True, simple_scale=True)
-    assert "vaapi=va:" in full_gpu and "scale_vaapi=w='trunc(min(1920,iw)/2)*2':h=-2" in full_gpu
-    assert "-c:v h264_vaapi" in full_gpu and "-global_quality" in full_gpu
+    hw = cmd(use_vaapi=True, hw_decode=True)
+    assert "vaapi=va:" in hw and "-hwaccel vaapi" in hw
+    assert "hwdownload,format=yuv420p,scale=1920:-2" in hw
+    assert "-c:v libx264" in hw
+    assert "h264_vaapi" not in hw and "scale_vaapi" not in hw
 
-    hw_decode_cpu = cmd(use_vaapi=True, hw_decode=True, simple_scale=False)
-    assert "hwdownload,format=yuv420p,scale=1920:-2,format=nv12,hwupload" in hw_decode_cpu
-
-    cpu_decode = cmd(use_vaapi=True, hw_decode=False, simple_scale=False)
-    assert "format=nv12,scale=1920:-2,format=nv12,hwupload" in cpu_decode
+    cpu = cmd(use_vaapi=True, hw_decode=False)
+    assert "-hwaccel" not in cpu
+    assert "-vf scale=1920:-2" in cpu
+    assert "-c:v libx264" in cpu

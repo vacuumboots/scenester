@@ -32,16 +32,16 @@ def test_vertical_crops_the_centre_then_fills_9x16():
 
 
 def test_the_encoder_revision_is_in_the_filename():
-    """The clip cache is the filename, so a q23 render on disk must not answer
-    a request that would now encode at q30. GIF keeps its name: its pipeline
-    never touched the quantiser or the geometry."""
-    assert naming.encode_tag(False) == "-q30"
+    """The clip cache is the filename, so a q30 render on disk (the VAAPI ICQ
+    era) must not answer a request that would now encode at CRF 19. GIF keeps
+    its name: its pipeline never touched the encoder or the geometry."""
+    assert naming.encode_tag(False) == "-q19"
     assert naming.encode_tag(True) == ""
 
 
 def test_the_encode_tag_and_the_vaapi_quantiser_move_together():
     """One edit changes both, or the name lies about what was encoded."""
-    assert naming.ENCODE_TAG == f"q{clips.VAAPI_ENCODE_QUALITY}"
+    assert naming.ENCODE_TAG == f"q{clips.ENCODE_CRF}"
 
 
 def test_the_motion_revision_is_in_the_filename():

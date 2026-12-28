@@ -137,7 +137,7 @@ def test_build_clip_cmd_drops_source_chapters():
     read as 19:42 in players)."""
     cmd = clips.build_clip_cmd(
         "/media/Film.mp4", 8807.9, 78.4, "/clips/out.mp4",
-        "scale=1920:-2", [], use_vaapi=False, hw_decode=False, simple_scale=True,
+        "scale=1920:-2", [], use_vaapi=False, hw_decode=False,
     )
     assert "-map_chapters" in cmd
     assert cmd[cmd.index("-map_chapters") + 1] == "-1"
@@ -148,7 +148,7 @@ def test_build_clip_cmd_maps_the_requested_audio_track():
     index 0 with the original at index 1."""
     cmd = clips.build_clip_cmd(
         "/media/Film.mkv", 10.0, 20.0, "/clips/out.mp4",
-        "scale=1920:-2", [], use_vaapi=False, hw_decode=False, simple_scale=True,
+        "scale=1920:-2", [], use_vaapi=False, hw_decode=False,
         audio_track=1,
     )
     assert "0:a:1" in cmd
@@ -163,7 +163,7 @@ def test_build_clip_cmd_leaves_silent_sources_without_an_audio_map():
     "Stream map '0:a:0' matches no streams", so no clip ever rendered."""
     cmd = clips.build_clip_cmd(
         "/media/Silent.mkv", 10.0, 20.0, "/clips/out.mp4",
-        "scale=1920:-2", [], use_vaapi=False, hw_decode=False, simple_scale=True,
+        "scale=1920:-2", [], use_vaapi=False, hw_decode=False,
         audio_track=None,
     )
     assert "-an" in cmd
@@ -173,7 +173,7 @@ def test_build_clip_cmd_leaves_silent_sources_without_an_audio_map():
 def test_build_clip_cmd_keeps_seek_semantics():
     cmd = clips.build_clip_cmd(
         "/media/Film.mp4", 8807.9, 78.4, "/clips/out.mp4",
-        "scale=1920:-2", [], use_vaapi=False, hw_decode=False, simple_scale=True,
+        "scale=1920:-2", [], use_vaapi=False, hw_decode=False,
     )
     assert cmd[cmd.index("-ss") + 1] == "8807.9"
     assert cmd[cmd.index("-t") + 1] == "78.4"
@@ -185,15 +185,58 @@ def test_build_clip_cmd_forces_8bit_output_on_the_x264_tier():
     High 10 / yuv420p10le MP4 that QuickTime, Safari and X refuse to play."""
     cmd = clips.build_clip_cmd(
         "/media/Film.mkv", 10.0, 20.0, "/clips/out.mp4",
-        "scale=1920:-2", [], use_vaapi=False, hw_decode=False, simple_scale=True,
+        "scale=1920:-2", [], use_vaapi=False, hw_decode=False,
     )
     assert cmd[cmd.index("-pix_fmt") + 1] == "yuv420p"
+
+
+def test_build_clip_cmd_caps_the_crf_encode_at_the_source_bitrate():
+    """CRF 19 alone can spend 3x a grainy source; the ceiling is the source's
+    own video bitrate x ENCODE_MAXRATE_FACTOR (see the Quality note in
+    clips.py). No bitrate -> no ceiling, the encode stays pure CRF."""
+    capped = clips.build_clip_cmd(
+        "/media/Film.mkv", 10.0, 20.0, "/clips/out.mp4",
+        "scale=1920:-2", [], use_vaapi=False, hw_decode=False, maxrate_kbps=3870,
+    )
+    assert capped[capped.index("-maxrate") + 1] == "3870k"
+    assert capped[capped.index("-bufsize") + 1] == "7740k"       # 2x maxrate
+    assert capped[capped.index("-crf") + 1] == clips.ENCODE_CRF == "19"
+    assert capped[capped.index("-preset") + 1] == clips.ENCODE_PRESET == "veryfast"
+
+    uncapped = clips.build_clip_cmd(
+        "/media/Film.mkv", 10.0, 20.0, "/clips/out.mp4",
+        "scale=1920:-2", [], use_vaapi=False, hw_decode=False,
+    )
+    assert "-maxrate" not in uncapped and "-crf" in uncapped
+
+
+def test_probe_video_bitrate_reads_the_stream_then_the_container():
+    """ffprobe reports no stream bit_rate for some mkv files; the container
+    bit_rate (audio included) is the fallback, and 0 means 'unknown, no cap'."""
+    calls = []
+
+    def fake_run(cmd, **kw):
+        calls.append(cmd)
+        class R:
+            stdout = "2148796\n" if "stream=bit_rate" in cmd else "0\n"
+        return R()
+
+    real = clips.subprocess.run
+    clips.subprocess.run = fake_run
+    try:
+        assert clips.probe_video_bitrate_sync("/media/x.mkv") == 2148
+        assert len(calls) == 1
+
+        clips.subprocess.run = lambda cmd, **kw: type("R", (), {"stdout": "\n"})()
+        assert clips.probe_video_bitrate_sync("/media/y.mkv") == 0
+    finally:
+        clips.subprocess.run = real
 
 
 def test_build_clip_cmd_faststarts_the_moov():
     cmd = clips.build_clip_cmd(
         "/media/Film.mkv", 10.0, 20.0, "/clips/out.mp4",
-        "scale=1920:-2", [], use_vaapi=False, hw_decode=False, simple_scale=True,
+        "scale=1920:-2", [], use_vaapi=False, hw_decode=False,
     )
     assert cmd[cmd.index("-movflags") + 1] == "+faststart"
 

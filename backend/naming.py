@@ -12,11 +12,11 @@ import re
 
 # Encoder revision. The clip cache is keyed on the filename, so a change to the
 # bytes the encoder writes must change the name: without this, a request whose
-# range already has a pre-change render answers "ready" and hands back the old,
-# larger file (3.9 Mbps q23 exports were ~2x what q30 produces). `q30` names
-# clips.VAAPI_ENCODE_QUALITY and clips.FALLBACK_X264_CRF; a test asserts the
-# tag and the constant agree, so bump them in one edit.
-ENCODE_TAG = "q30"
+# range already has a pre-change render answers "ready" and hands back the old
+# file (the q30 VAAPI ICQ renders were 0.35x the source bitrate, see the Quality
+# note in clips.py). `q19` names clips.ENCODE_CRF; a test asserts the tag and
+# the constant agree, so bump them in one edit.
+ENCODE_TAG = "q19"
 
 # Filename token per caption motion preset. Same rule as ENCODE_TAG: the name
 # is the clip cache, so a preset whose animation was redrawn needs a new token

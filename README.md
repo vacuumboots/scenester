@@ -215,7 +215,8 @@ colour so a green encode cannot hide behind a zero exit code:
 |---|---|---|
 | 60s clip encode, 1080p H.264 | 129 to 142s (libx264) | 9.1 to 9.2s (VAAPI) |
 | 12s clip encode, measured end to end | n/a | 3.21s (3.7× realtime) |
-| 58s 1080p clip with captions, file size | 29.4 MB (4.0 Mbps) | ~14 MB (1.9 Mbps), same 25s encode |
+| 58s 1080p clip with captions, file size | 29.4 MB (4.0 Mbps) | ~14 MB (1.9 Mbps) |
+| 292s 1080p clip, file size vs the source | 31.9 MB (0.74 Mbps, 0.35x source) | 84 MB (2.3 Mbps, 1.08x source) |
 | Library listing payload | ~490 KB | ~88 KB gzipped |
 | Library listing, warm | n/a | ~0.26s |
 | Cold film-strip frame | n/a | ~1.3s per frame (a real seek) |
@@ -337,7 +338,7 @@ Every setting is optional and documented with its default in
 | `SCENESTER_LOG_LEVEL` | `info` | `debug`, `info`, `warning` or `error` for the JSON log lines |
 | `SCENESTER_CACHE_MAX_AGE_DAYS` | `14` | Prune cached frames/thumbnails |
 | `SCENESTER_CLIP_MAX_AGE_DAYS` | `0` | Prune finished clips (0 = keep) |
-| `SCENESTER_DISABLE_VAAPI` | none | Force the CPU encoder |
+| `SCENESTER_DISABLE_VAAPI` | none | Decode on the CPU instead of the iGPU (encoding is always libx264) |
 | `SCENESTER_BEAT_FFMPEG_THREADS` | none | Decoder threads for a beat scan (scans already run niced at idle I/O) |
 | `SCENESTER_SESSIONS_TTL` | `15` | Seconds `/api/sessions` (Now Playing) is cached; `0` turns the cache off |
 | `SCENESTER_QUOTE_STORE` | `json` | `sqlite` keeps the subtitle-line index on disk (FTS5) instead of in memory; same answers, ~300 MB less RSS |
