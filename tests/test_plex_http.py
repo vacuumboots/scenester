@@ -267,20 +267,7 @@ def test_get_metadata_episode_fields_and_missing_item(serve):
         _run(plex.get_metadata(999))
 
 
-def test_card_summary_is_one_line_cut_on_a_word(serve):
-    long = "Ichiko (Ai Hashimoto) lived in a big city, but goes back to her small " \
-           "hometown Komori, located on a mountain in the Tohoku region. She is self-sufficient."
-    s = plex._card_summary(long)
-    assert len(s) <= plex.SYNOPSIS_CHARS + 1        # + the ellipsis
-    assert s.endswith("…")
-    assert " " in s
-    word = s[:-1].split(" ")[-1]
-    assert word in long                            # never cuts mid-word
-    assert plex._card_summary("  A   short\none. ") == "A short one."
-    assert plex._card_summary(None) == ""
-
-
-def test_get_section_items_carries_the_card_summary(serve):
+def test_get_section_items_leaves_the_synopsis_to_the_editor(serve):
     payload = {"MediaContainer": {"Metadata": [{
         "title": "Little Forest", "year": 2018, "type": "movie",
         "ratingKey": "8434", "duration": 7_000_000,
@@ -293,5 +280,5 @@ def test_get_section_items_carries_the_card_summary(serve):
     }]}}
     serve(lambda request: httpx.Response(200, json=payload))
     items = _run(plex._get_section_items(2))
-    assert items[0]["summary"].startswith("A young woman grows tired")
-    assert items[1]["summary"] == ""
+    assert "summary" not in items[0]
+    assert "summary" not in items[1]

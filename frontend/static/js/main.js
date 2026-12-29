@@ -15,7 +15,7 @@ import { clearSearch, closeLibrarySheet, hideQuoteResults, loadLibrary, openLibr
 import { addSelectionToCut, clearBasket, mobFilterLines, openBasketAsCut, pickQuoteLine } from "./lines.js";
 import { mobDownload, mobJumpToSnap, mobLoop, mobMarkEnd, mobMarkStart, mobNudgeEnd, mobNudgeStart, mobPreset, mobSkip, mobSyncSnaps, mobUnsetEnd, mobUnsetStart, restoreEdgePreviews, setShowEdgePreviews, toggleFineTune } from "./mobile.js";
 import { seekVideoTo } from "./player.js";
-import { copyFilmLine, initStripDrag, toggleFilmStrip } from "./ribbon.js";
+import { copyFilmLine, copySummary, initStripDrag, toggleFilmStrip } from "./ribbon.js";
 import { dismissNowPlaying, startSessionPolling } from "./sessions.js";
 import { S, applySelection, sliderEnd, sliderStart, state } from "./store.js";
 import { addRangeToCut, clearCut, previewCut, removeCutRange } from "./tray.js";
@@ -222,6 +222,7 @@ Object.assign(window, {
   closeLibrarySheet,
   closeOptionsSheet,
   copyFilmLine,
+  copySummary,
   cycleFormat,
   dismissNowPlaying,
   goHome,

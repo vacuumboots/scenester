@@ -532,15 +532,17 @@ impression; screenshots are in the session scratch, not committed.
       beat prints `Beat 17:21 → 18:09 · 46.8s · IN and OUT set` and the export
       reports the file it downloaded; the label still reads "Set clip" and the
       name is still the machine one.* Done v2.6.9: the bar reads "Export clip", and armed it reads "Export clip · 15.0s" (measured from a 30s to 45s mark).
-- [x] **A synopsis line on library cards (v2.6.11).** Three "Little Forest"
-      poster cards differed only by year and runtime. `_get_section_items`
-      carries `summary` (Plex synopsis, whitespace collapsed, cut on a word
-      boundary at 120 chars; 2,091 of 2,121 films have one) and every card
-      renders it under the runtime in a fixed two-line box. The 2018 card now
-      reads "A young woman grows tired of life in the city and returns to her
-      hometown..." and the 2014 one "Ichiko (Ai Hashimoto) lived in a big
-      city...". Director and country are not in Plex's section listing (only in
-      full metadata), so summary was the field to use.
+- [x] **A synopsis line on library cards (v2.6.11) - reversed 2026-12-28 (v2.17.0).**
+      Three "Little Forest" poster cards differed only by year and runtime, so
+      `_get_section_items` carried a 120-char cut of the Plex synopsis and every
+      card rendered it in a fixed two-line box. On a two-across phone grid it
+      read as neither the film nor a blurb, and at 120 chars x 2,100 items it
+      was ~250 KB of `/api/library`. Withdrawn: the card is poster, title,
+      runtime and year again, the listing carries no `summary`, and the full
+      synopsis now lives in the editor as its own element under the
+      title/year/director line (`#detail-summary`, its own copy button, hidden
+      when Plex has no summary for the film). `get_metadata` still returns the
+      full paragraph.
 - [x] **Plain-language pass on the editor copy (v2.6.11).** The vocabulary
       table is `docs/UI-VOCABULARY.md` (developer term, old string, new
       string). Beats/tab -> Moments, "Build beat index" -> "Scan for moments",

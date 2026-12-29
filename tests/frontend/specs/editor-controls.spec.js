@@ -2,7 +2,7 @@
 // a pinned edge), the editable Start/End fields, and the optional frame
 // previews. The wiring is the app's; the numbers come from the store module.
 const { test, expect } = require("@playwright/test");
-const { stubApi, openEditor, range } = require("./fixtures");
+const { stubApi, openEditor, range, load } = require("./fixtures");
 
 test.beforeEach(async ({ page }) => {
   await stubApi(page);
@@ -171,4 +171,64 @@ test("frame previews: Hide hides both shots and stops the frame request, and it 
   await page.waitForTimeout(200);
   expect(frames).toBeGreaterThan(0);
   await expect(page.locator("#mob-snap-start-img")).toHaveAttribute("src", /api\/frame\/8434/);
+});
+
+// The synopsis is a field of its own in the editor: it used to be two clamped
+// lines on every library card, where it read as neither the film nor a blurb.
+// It now sits under the title/year/director line with its own copy button, so
+// the two strings can never be concatenated, and a film without one shows no
+// empty row.
+const SYNOPSIS = "A young woman grows tired of life in the city and returns to her hometown in the countryside.";
+
+test("synopsis: on the editor under the credit line, copied apart from it, and not on cards", async ({ page }) => {
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.goto("/index.html");
+  await page.waitForSelector("#library-grid .card");
+
+  // The grid card is poster, title, runtime, year.
+  await expect(page.locator("#library-grid .card-syn")).toHaveCount(0);
+  await expect(page.locator("#library-grid .card").first()).not.toContainText("young woman");
+
+  await openEditor(page);
+  await expect(page.locator("#detail-summary")).toBeVisible();
+  const text = (await page.locator("#detail-summary-text").innerText()).trim();
+  expect(text).toBe(SYNOPSIS);
+
+  // A separate string: the title/meta line does not carry the blurb. Read
+  // textContent, not innerText: the header spans are flex items, so innerText
+  // trims the meta's own leading " - " and would not be what copy hands over.
+  const line = await page.evaluate(() =>
+    document.getElementById("detail-title").textContent +
+    document.getElementById("detail-meta").textContent);
+  expect(line).toBe("Little Forest - 2018 (directed by Yim Soon-rye)");
+
+  // Its own copy button hands over the synopsis alone, and answers the tap.
+  await page.locator("#detail-summary-copy").click();
+  await expect(page.locator("#detail-summary-copy")).toHaveAttribute("aria-label", "Copied");
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(SYNOPSIS);
+  await expect(page.locator("#detail-summary-copy")).toHaveAttribute("aria-label", "Copy summary", { timeout: 3000 });
+
+  // And the credit-line copy is unchanged: no synopsis in it.
+  await page.locator("#detail-copy").click();
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  expect(copied).toBe("Little Forest - 2018 (directed by Yim Soon-rye)");
+  expect(copied).not.toContain("young woman");
+});
+
+test("synopsis: a film Plex has no summary for gets no row", async ({ page }) => {
+  const meta = Object.assign({}, load("library-8434.json"), {
+    media_id: 19829, title: "Tampopo", year: 1985, summary: "",
+  });
+  await page.route("**/api/library/19829", (route) =>
+    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(meta) })
+  );
+  await page.goto("/index.html");
+  await page.waitForSelector("#library-grid .card");
+  await page.evaluate(async () => {
+    const { selectItem } = await import("/static/js/editor.js");
+    await selectItem(19829);
+  });
+  await expect(page.locator("#detail-view")).toBeVisible();
+  await expect(page.locator("#detail-title")).toHaveText("Tampopo");
+  await expect(page.locator("#detail-summary")).toBeHidden();
 });

@@ -210,6 +210,14 @@ export function showDetailView() {
   }
   if (dom.detailMeta) dom.detailMeta.textContent = meta;
 
+  // The synopsis lives here rather than on the library card: two clamped lines
+  // on a poster grid was neither readable nor the text you paste into a post.
+  // It is its own element with its own copy button, and hidden outright when
+  // Plex has no summary for the film.
+  var synopsis = (item.summary || "").trim();
+  if (dom.detailSummaryText) dom.detailSummaryText.textContent = synopsis;
+  if (dom.detailSummary) dom.detailSummary.hidden = !synopsis;
+
   // Audio: the track the export will encode, and whether the preview will be
   // silent. Before loadVideoPreview, so the notice is on screen as the player
   // comes up rather than after a moment of confusing silence.

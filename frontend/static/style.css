@@ -663,23 +663,6 @@ main {
   text-overflow: ellipsis;
 }
 
-/* One line of Plex synopsis under the runtime, two lines at most. Cards are
-   two-across on a phone, so this is how the 2018 "Little Forest" and the 2014
-   two-parter read differently without opening either. */
-.card-syn {
-  margin-top: 4px;
-  font-size: 12px;
-  line-height: 1.3;
-  color: var(--text-dim);
-  /* Fixed two-line box: a card with no Plex summary keeps the same height as
-     its neighbour in the row. */
-  min-height: 2.6em;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
 /* ── Recently opened ──────────────────────────────────────────────── */
 
 .continue {
@@ -952,16 +935,43 @@ main {
 
 /* ── Detail header (compact title area, no card) ───────────────────── */
 
-/* Header: a 44px chevron, then the title and its meta stacked. The title used to
-   be gold; the accent does not touch type in this design. */
+/* Header: a 44px chevron, then the title and its meta stacked, and the synopsis
+   on a second row under them. A two-column grid rather than a flex row because
+   the summary has to align under the title block, not under the chevron; the
+   row gap only appears when the synopsis is there (hidden films carry no
+   summary, so the row collapses to nothing). The title used to be gold; the
+   accent does not touch type in this design. */
 .detail-header {
-  display: flex;
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
   align-items: center;
-  gap: 4px;
-  flex-wrap: nowrap;
+  column-gap: 4px;
+  row-gap: 4px;
   min-height: 48px;
   padding: 4px 16px 6px;
   margin-bottom: 0;
+}
+
+/* The synopsis takes the title's column and the copy button's, so its own copy
+   sits on the same right edge as the credit-line copy. It is a separate string
+   and a separate button on purpose: the two never concatenate. */
+.detail-summary {
+  grid-column: 2 / 4;
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+}
+
+.detail-summary-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  padding-top: 2px;         /* optical: the 44px button is taller than a line */
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text-dim);
 }
 
 /* Title and the year/director run share one line and both may ellipsise: the

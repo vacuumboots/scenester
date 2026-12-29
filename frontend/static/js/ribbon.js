@@ -151,19 +151,20 @@ function filmLineText() {
   return (t + m).trim();
 }
 
-/** Copy that line. Falls back to a hidden textarea because clipboard write is
- *  blocked outside a secure context and in some in-app browsers. */
-export function copyFilmLine() {
-  var text = filmLineText();
+/** Copy `text` and flash the button that asked for it. Falls back to a hidden
+ *  textarea because clipboard write is blocked outside a secure context and in
+ *  some in-app browsers. The button's own label is restored, not assumed, so
+ *  one helper serves every copy control in the header. */
+function copyWithFeedback(text, btn) {
   if (!text) return;
-  var btn = dom.detailCopy;
+  var label = btn ? btn.getAttribute("aria-label") : "";
   var done = function() {
     if (!btn) return;
     btn.classList.add("copied");
     btn.setAttribute("aria-label", "Copied");
     setTimeout(function() {
       btn.classList.remove("copied");
-      btn.setAttribute("aria-label", "Copy title, year and director");
+      if (label) btn.setAttribute("aria-label", label);
     }, 1200);
   };
   var fallback = function() {
@@ -185,6 +186,18 @@ export function copyFilmLine() {
   } else {
     fallback();
   }
+}
+
+/** Copy the title, year and director line. */
+export function copyFilmLine() {
+  copyWithFeedback(filmLineText(), dom.detailCopy);
+}
+
+/** Copy the synopsis on its own. A post takes the blurb and the credit line as
+ *  separate fields, so this never joins the film line into one string. */
+export function copySummary() {
+  var el = dom.detailSummaryText;
+  copyWithFeedback(((el && el.textContent) || "").trim(), dom.detailSummaryCopy);
 }
 
 /** Ribbon: beat starts as hairlines, the cut as a bottom rule. Overview only,

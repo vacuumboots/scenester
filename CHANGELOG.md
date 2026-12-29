@@ -1,5 +1,31 @@
 # Scenester Changelog
 
+## 2026-12-28 · v2.17.0: the synopsis moves to the editor
+
+The Plex synopsis was 120 characters of clamped text on every library card
+(v2.6.11): two lines of a paragraph nobody finishes on a poster grid, on top of
+a payload that carried a cut of it for all 2,100 films.
+
+- **Cards are poster, title, runtime and year again.** `.card-syn` is gone, and
+  `_get_section_items` no longer returns `summary` - `/api/library` drops the
+  field (about 250 KB of raw JSON) and `_card_summary`/`SYNOPSIS_CHARS` go with
+  it. `/api/library/{id}` (`get_metadata`) always carried the full paragraph and
+  is where the editor reads it from.
+- **The editor header has the full synopsis under the title/year/director line.**
+  `#detail-summary` sits in a second row of the header grid, aligned under the
+  title block, with its own copy button (`#detail-summary-copy`) on the same
+  right edge as the credit-line copy. Two strings, two buttons: copying the
+  synopsis never concatenates with `Title - Year (directed by Name)`, and
+  copying the film line still hands over only that. Hidden when Plex has no
+  summary for the film (Tampopo has none), so there is no empty row.
+- `copyFilmLine` and `copySummary` share one `copyWithFeedback` helper; the
+  button's own aria-label is restored after the "Copied" flash rather than
+  assumed.
+
+462 backend tests, 44 Playwright runs (2 new in
+`tests/frontend/specs/editor-controls.spec.js`).
+
+
 ## 2026-12-28 · v2.16.0: a quieter, more editable editor
 
 Four small passes over the editor controls (player, timeline, film strip, tabs

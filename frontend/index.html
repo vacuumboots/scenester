@@ -13,7 +13,7 @@
   <link rel="apple-touch-icon" href="static/trans.png">
   <link rel="manifest" href="manifest.json">
   <title>Scenester</title>
-  <link rel="stylesheet" href="static/style.css?v=2.16.0">
+  <link rel="stylesheet" href="static/style.css?v=2.17.0">
 </head>
 <body>
 
@@ -137,9 +137,9 @@
   <!-- Detail view (hidden until item selected) -->
   <div id="detail-view" style="display:none">
 
-    <!-- Editor header: back, title, meta. The title block is two lines and the
-         chevron is its own 44px target, so back never depends on hitting a
-         glyph in a heading. -->
+    <!-- Editor header: back, title, meta, and the Plex synopsis on its own row.
+         The title block is two lines and the chevron is its own 44px target, so
+         back never depends on hitting a glyph in a heading. -->
     <div class="detail-header">
       <button class="detail-back" id="detail-back" type="button" onclick="goHome()"
               aria-label="Back to library">
@@ -162,6 +162,23 @@
           <path d="M5 12.5l4.5 4.5L19 7.5"></path>
         </svg>
       </button>
+      <!-- The synopsis is its own element with its own copy button: a post
+           takes the credit line and the blurb as separate fields, so the two
+           copies must never concatenate. Hidden for a film Plex has no
+           summary for (Tampopo has none). -->
+      <div class="detail-summary" id="detail-summary" hidden>
+        <p class="detail-summary-text" id="detail-summary-text"></p>
+        <button class="detail-copy" id="detail-summary-copy" type="button"
+                onclick="copySummary()" aria-label="Copy summary">
+          <svg class="ic-copy" viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="9" y="9" width="11" height="11" rx="2"></rect>
+            <path d="M15 6.5V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h.5"></path>
+          </svg>
+          <svg class="ic-check" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M5 12.5l4.5 4.5L19 7.5"></path>
+          </svg>
+        </button>
+      </div>
     </div>
 
     <!-- Error banner -->
@@ -581,7 +598,7 @@
   </div>
 </div>
 
-<script type="module" src="static/js/main.js?v=2.16.0"></script>
+<script type="module" src="static/js/main.js?v=2.17.0"></script>
 <script>
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("sw.js");

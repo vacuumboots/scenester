@@ -277,9 +277,6 @@ function renderCard(item) {
       '<div class="card-name">' + escHtml(title) + '</div>' +
       (tail ? '<div class="card-tail">' + escHtml(tail) + '</div>' : '') +
       '<div class="card-meta">' + escHtml(meta.join(", ")) + '</div>' +
-      // Always rendered, even empty: a card whose film has no Plex summary must
-      // not be a different height from its neighbour in the same row.
-      '<div class="card-syn">' + escHtml(item.summary || "") + '</div>' +
     '</div>'
   );
 }
