@@ -1,5 +1,36 @@
 # Scenester Changelog
 
+## 2026-12-28 · v2.16.0: a quieter, more editable editor
+
+Four small passes over the editor controls (player, timeline, film strip, tabs
+and footer untouched):
+
+- **Fine tune is contextual.** The nudge row shows only the group for an edge
+  that is actually pinned — one pinned edge is one row, both are two, and
+  unsetting the last edge closes the row and resets the chevron. The chevron's
+  accessible name says what it tunes ("Fine tune start", "start and end"). The
+  dimmed inert group (`.is-off`) is gone.
+- **The Start/End time fields edit like fields.** A tap selects the whole time
+  (deferred past the tap's caret placement, and again after the focusing click
+  on coarse pointers), so typing replaces the value instead of appending to it.
+  Out-of-range or inverted input flags the field itself (`aria-invalid` + a red
+  border for 1.2 s) as well as naming the reason in the status line. The field
+  is 14 px and 44 px tall like every other control.
+- **Frame previews can be hidden.** Clip options → Frame previews → Show/Hide
+  (remembered in localStorage, default Show). Hide removes the two start/end
+  thumbnails and skips the cold `/api/frame` request entirely; Show brings them
+  back for the next pin.
+- **Dead code out.** Removed the hidden `#range-summary` (HTML, render, CSS),
+  the dead `#mob-time-start`/`#mob-time-end` refs, `mobSyncBrowse`, `selMode`,
+  `updateTimeDisplay`, `setSliderStart`/`setSliderEnd`,
+  `disarmLoopOnSelectionChange`, `focusCutTray`, the `bar-cut*` and
+  `clip-gallery-note` lookups, and ~330 lines of unused editor CSS from
+  removed layouts.
+
+463 backend tests, 40 Playwright runs (6 new in
+`tests/frontend/specs/editor-controls.spec.js`).
+
+
 ## 2026-12-28 · v2.15.0: clip quality — x264 CRF 19 with a ceiling at the source bitrate
 
 The v2.11.0 size pass overshot: h264_vaapi ICQ 30 wrote **0.35x the source

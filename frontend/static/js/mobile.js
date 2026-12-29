@@ -3,7 +3,6 @@
  * the option sheet's mirror of the export settings, and the snap previews.
  */
 
-import { fmtTime } from "./dom.js";
 import { watchHeadHeight } from "./editor.js";
 import { captionColor, captionHighlight, captionMotion, captionPosition, captionSize, captionStyle, captionWords, captionsAvailable, downloadClip } from "./export.js";
 import { activeLineIdx, findLineAt, setActiveLine } from "./lines.js";
@@ -14,18 +13,10 @@ import { renderCutTray, stopCutPreview, syncCutAddButton } from "./tray.js";
 export var mobEls = {};               // cached DOM refs (filled at init)
 var mobFlashTimer = null;      // "just-marked" button flash timeout
 
-/** _mobBrowse is derived from the selection, never assigned directly. */
-function mobSyncBrowse() {
-  S.mobBrowse = (typeof sel !== "undefined") ? (!sel.startPinned && !sel.endPinned)
-                                           : (!S.mobStartSet && !S.mobEndSet);
-}
-
 // ── DOM caching ────────────────────────────────────────────────────────
 
 function mobCacheDom() {
   mobEls.video = document.getElementById("preview-video");
-  mobEls.timeStart = document.getElementById("mob-time-start");
-  mobEls.timeEnd = document.getElementById("mob-time-end");
   mobEls.timeDur = document.getElementById("mob-time-dur");
   mobEls.inputStart = document.getElementById("mob-input-start");
   mobEls.inputEnd = document.getElementById("mob-input-end");
@@ -48,7 +39,6 @@ function mobCacheDom() {
   mobEls.progressText = document.getElementById("mob-clip-progress-text");
   mobEls.status = document.getElementById("mob-clip-status");
   mobEls.presetBtns = document.querySelectorAll(".mob-preset-btn");
-  mobEls.rangeSummary = document.getElementById("range-summary");
 }
 
 // ── Lifecycle ──────────────────────────────────────────────────────────
@@ -314,6 +304,17 @@ function mobRenderEdgeInputs(force) {
 /** Commit a typed edge time. Out-of-range or inverted input is rejected with a
  *  reason and the field reverts: never silently seeds the other edge (which is
  *  what applySelection does with end <= start). */
+function mobFlagBad(input) {
+  if (!input) return;
+  input.classList.add("is-bad");
+  input.setAttribute("aria-invalid", "true");
+  clearTimeout(input._badTimer);
+  input._badTimer = setTimeout(function () {
+    input.classList.remove("is-bad");
+    input.removeAttribute("aria-invalid");
+  }, 1200);
+}
+
 function mobApplyEdgeInput(which) {
   var input = which === "start" ? mobEls.inputStart : mobEls.inputEnd;
   if (!input) return;
@@ -328,6 +329,7 @@ function mobApplyEdgeInput(which) {
   else if (which === "end" && sel.startPinned && t < sel.start + 0.04) bad = "End must be after Start";
   if (bad) {
     if (mobEls.status) mobEls.status.textContent = bad;
+    mobFlagBad(input);
     mobRenderEdgeInputs(true);
     return;
   }
@@ -344,17 +346,47 @@ function mobApplyEdgeInput(which) {
   mobRenderEdgeInputs(true);
 }
 
-/** Enter commits, blur commits. Bound once per node. */
+/** Enter commits, blur commits. Bound once per node.
+ *
+ *  A tap on a touchscreen focuses the field and then drops a caret where the
+ *  finger landed, which collapsed the selection the focus handler made: typing
+ *  then appended beside the old time instead of replacing it. Select again on
+ *  the next task (after the tap's caret placement), and on pointerup for coarse
+ *  pointers, so a tap always means "replace the whole time". */
 function mobBindEdgeInputs() {
   var pairs = [["inputStart", "start"], ["inputEnd", "end"]];
+  var coarse = !!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
   for (var i = 0; i < pairs.length; i++) {
     var el = mobEls[pairs[i][0]];
     if (!el || el._mobBound) continue;
     el._mobBound = true;
     (function (node, which) {
-      node.addEventListener("focus", function () { try { node.select(); } catch (e) {} });
+      var selectAll = function () {
+        if (document.activeElement !== node) return;
+        try { node.select(); } catch (e) {}
+      };
+      // `pending` covers the first click after a focus: the click's default
+      // caret placement lands after focus's own task, so the selection has to
+      // be restored once more after that click. Later clicks are left alone so
+      // a desktop caret can still be placed inside the value.
+      var pending = false;
+      node.addEventListener("focus", function () {
+        pending = true;
+        setTimeout(selectAll, 0);
+      });
+      node.addEventListener("click", function () {
+        if (!pending) return;
+        pending = false;
+        setTimeout(selectAll, 0);
+      });
+      if (coarse) node.addEventListener("pointerup", function () { setTimeout(selectAll, 0); });
+      node.addEventListener("input", function () {
+        node.classList.remove("is-bad");
+        node.removeAttribute("aria-invalid");
+      });
       node.addEventListener("blur", function () { mobApplyEdgeInput(which); });
       node.addEventListener("keydown", function (ev) {
+        if (ev.key === "Tab" || ev.key === "Escape") pending = false;
         if (ev.key === "Enter") { ev.preventDefault(); node.blur(); }
       });
     })(el, pairs[i][1]);
@@ -371,6 +403,9 @@ function mobRefreshSnap(edge) {
   var wrap = edge === "start" ? mobEls.snapStart : mobEls.snapEnd;
   var img = edge === "start" ? mobEls.snapStartImg : mobEls.snapEndImg;
   if (!wrap || !img) return;
+  // Previews switched off: no thumbnail, and no cold /api/frame seek either —
+  // the fetch is the expensive half.
+  if (S.showEdgePreviews === false) { mobHideSnap(edge); return; }
   var item = state.currentItem;
   if (!item || !item.media_id) return;
   var t = edge === "start" ? sliderStart : sliderEnd;
@@ -392,6 +427,7 @@ function mobRefreshSnap(edge) {
  *  frame four times a second. */
 export function mobSyncSnaps() {
   if (!mobEls.snapStart) return;
+  if (S.showEdgePreviews === false) { mobHideSnap("start"); mobHideSnap("end"); return; }
   if (sel.startPinned) mobRefreshSnap("start"); else mobHideSnap("start");
   if (sel.endPinned) mobRefreshSnap("end"); else mobHideSnap("end");
 }
@@ -510,15 +546,52 @@ export function mobLoop() {
   mobRender();
 }
 
-/** Show or hide the 1s / 1f nudge rows (the button under the two readouts).
- *  Collapsed by default: a beat or a line already lands on the edges, and the
- *  nudges cost two rows of the pinned head while they are open. */
+/** Show or hide the 1s / 1f nudge rows (the chevron under Loop).
+ *  Collapsed by default, and contextual: only the pinned edge(s) get a row —
+ *  an unpinned edge has nothing to nudge — and the row closes itself when
+ *  neither edge is pinned any more. */
 export function toggleFineTune() {
   var row = document.getElementById("nudge-row");
   var btn = document.getElementById("btn-fine-toggle");
   if (!row) return;
+  if (row.hidden && !sel.startPinned && !sel.endPinned) return;
   row.hidden = !row.hidden;
   if (btn) btn.setAttribute("aria-expanded", row.hidden ? "false" : "true");
+  if (!row.hidden) mobRender();
+}
+
+// ── Edge frame previews: on by default, optional ───────────────────────
+// The two start/end thumbnails under Set Start / Set End are a cold frame
+// extraction each on this host (a real seek on a spinner). They help most
+// while picking edges and get in the way when a user just wants the rows
+// tighter, so showing them is a remembered preference. Off means no element
+// and no /api/frame request.
+
+var EDGE_PREVIEWS_KEY = "scenester.edgePreviews";
+
+export function restoreEdgePreviews() {
+  var stored = null;
+  try { stored = window.localStorage.getItem(EDGE_PREVIEWS_KEY); } catch (e) { /* private mode */ }
+  S.showEdgePreviews = stored !== "0";
+  mobPaintEdgePreviews();
+}
+
+export function setShowEdgePreviews(on) {
+  S.showEdgePreviews = !!on;
+  try { window.localStorage.setItem(EDGE_PREVIEWS_KEY, on ? "1" : "0"); } catch (e) { /* private mode */ }
+  mobPaintEdgePreviews();
+  if (S.showEdgePreviews) mobSyncSnaps();
+  else { mobHideSnap("start"); mobHideSnap("end"); }
+}
+
+function mobPaintEdgePreviews() {
+  var btns = document.querySelectorAll(".previews-btn");
+  for (var i = 0; i < btns.length; i++) {
+    var show = btns[i].getAttribute("data-previews") === "show";
+    var active = (S.showEdgePreviews !== false) === show;
+    btns[i].classList.toggle("active", active);
+    btns[i].setAttribute("aria-pressed", active ? "true" : "false");
+  }
 }
 
 export function mobDownload() {
@@ -545,61 +618,51 @@ export var mobLast = null;
 export function mobRender() {
   var unselected = !S.mobStartSet && !S.mobEndSet;
   var dur = unselected ? 0 : (sliderEnd - sliderStart);
-  var s = unselected ? "0:00" : fmtTime(sliderStart);
-  var e = unselected ? "0:00" : fmtTime(sliderEnd);
   var d = unselected ? "any length" : (dur.toFixed(1) + "s");
 
   if (!mobLast) {
-    mobLast = { start: "", end: "", dur: "", ovL: null, ovW: null,
+    mobLast = { dur: "", ovL: null, ovW: null,
                  dl: null, dlDisabled: null, preset: -1, loop: null,
-                 loopArmed: null, us: null, ue: null, rs: null,
-                 si: null, ei: null, ns: null, ne: null };
+                 loopArmed: null, us: null, ue: null,
+                 si: null, ei: null, ns: null, ne: null, fine: null };
   }
 
-  // Range summary: the resulting clip shown once both edges are set.
-  // It also carries the two facts you could not read off the screen before:
-  // whether the cut has taken over the export, and whether loop is armed.
-  // Without the first, this line describes a range the button will not render.
   var cutN = (typeof S.cutRanges !== "undefined" && S.cutRanges) ? S.cutRanges.length : 0;
-  if (mobEls.rangeSummary) {
-    var rs;
-    if (unselected) {
-      rs = "";
-    } else {
-      rs = fmtTime(sliderStart) + " → " + fmtTime(sliderEnd) + " · " + dur.toFixed(1) + "s";
-    }
-    var tags = [];
-    if (cutN > 0) tags.push("cut wins");
-    if (S.loopPlayback) tags.push("loop");
-    if (tags.length) rs = rs ? rs + " · " + tags.join(" · ") : tags.join(" · ");
-    if (rs !== mobLast.rs) {
-      mobEls.rangeSummary.textContent = rs;
-      mobLast.rs = rs;
-    }
-  }
 
-  if (mobEls.timeStart && s !== mobLast.start) {
-    mobEls.timeStart.textContent = s;
-    mobLast.start = s;
-  }
-  if (mobEls.timeEnd && e !== mobLast.end) {
-    mobEls.timeEnd.textContent = e;
-    mobLast.end = e;
-  }
   if (mobEls.timeDur && d !== mobLast.dur) {
     mobEls.timeDur.textContent = d;
     mobLast.dur = d;
   }
 
-  // A nudge group is dead while its edge is unset: there is nothing to move,
-  // and leaving it live reads as a button that did nothing.
+  // Context-aware fine tuning: only the edge(s) actually pinned get a nudge
+  // row. The unpinned edge has nothing to move, so an inert dimmed row is dead
+  // weight around the controls that do work.
   if (mobEls.nudgeStart && mobLast.ns !== sel.startPinned) {
-    mobEls.nudgeStart.classList.toggle("is-off", !sel.startPinned);
+    mobEls.nudgeStart.hidden = !sel.startPinned;
     mobLast.ns = sel.startPinned;
   }
   if (mobEls.nudgeEnd && mobLast.ne !== sel.endPinned) {
-    mobEls.nudgeEnd.classList.toggle("is-off", !sel.endPinned);
+    mobEls.nudgeEnd.hidden = !sel.endPinned;
     mobLast.ne = sel.endPinned;
+  }
+  var nudgeRow = document.getElementById("nudge-row");
+  var fineBtn = document.getElementById("btn-fine-toggle");
+  if (nudgeRow && !nudgeRow.hidden && unselected) {
+    nudgeRow.hidden = true;
+  }
+  if (fineBtn) {
+    var fineLabel = (sel.startPinned && sel.endPinned) ? "Fine tune start and end"
+                  : sel.startPinned ? "Fine tune start"
+                  : sel.endPinned ? "Fine tune end" : "Fine tune";
+    if (fineLabel !== mobLast.fine) {
+      fineBtn.setAttribute("aria-label", fineLabel + ": 1 second and 1 frame nudges");
+      fineBtn.title = fineLabel + " (1s / 1f)";
+      mobLast.fine = fineLabel;
+    }
+    var expanded = (nudgeRow && !nudgeRow.hidden) ? "true" : "false";
+    if (fineBtn.getAttribute("aria-expanded") !== expanded) {
+      fineBtn.setAttribute("aria-expanded", expanded);
+    }
   }
 
   // The control row's editable edge times. Same dirty check as the readouts:

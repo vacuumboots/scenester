@@ -9,7 +9,7 @@ import { renderCaptionPreview, startCaptionTicker, syncNativeSubtitleTrack } fro
 import { loadCaptionLines } from "./lines.js";
 import { mobRender } from "./mobile.js";
 import { updateStripPosition } from "./ribbon.js";
-import { S, applySelection, sel, selSetLoop, sliderEnd, sliderStart, state } from "./store.js";
+import { S, selSetLoop, sliderEnd, sliderStart, state } from "./store.js";
 import { cutPreview, cutPreviewStep } from "./tray.js";
 
 // Audio track for the export. The list is Plex's stream list for the open
@@ -243,22 +243,6 @@ export function seekVideoTo(t) {
   if (dom.previewVideo && dom.previewVideo.readyState >= 1) {
     dom.previewVideo.currentTime = t;
   }
-}
-
-/**
- * Disarm loop when the range changes.
- *
- * `_loopPlayback` used to survive every selection path, so a beat tapped two
- * minutes after you pressed Loop would loop the new range without being asked,
- * and the button could not tell you either way. Loop now belongs to the
- * selection: change the selection, lose the loop. Called from every writer of
- * the range (mark, nudge, preset, beat, line, unset, clear), never from the
- * browse recentring that fires on every timeupdate.
- */
-function disarmLoopOnSelectionChange() {
-  // Kept as a name because six writers called it before applySelection did the
-  // disarming itself; it now delegates so no caller can poke the mirror.
-  if (sel.loop) applySelection({});
 }
 
 export function playClip() {

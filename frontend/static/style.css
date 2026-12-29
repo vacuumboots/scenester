@@ -107,11 +107,8 @@
 .mob-line-time,
 .np-time,
 .quote-time,
-.mob-playhead-value,
 .progress-text,
 #frame-time-value,
-#mob-time-start,
-#mob-time-end,
 #mob-time-dur {
   font-variant-numeric: tabular-nums;
 }
@@ -565,37 +562,10 @@ main {
   gap: 12px;
 }
 
-/* ── Beat filter in the library header ────────────────────────────────
-   Reuses the segmented control from the search row: same shape, one more
-   state. It sits right of the count on desktop and takes its own full-width
-   row on a phone, because three 44px targets plus "Library (2106)" do not fit
-   on 360px and a squeezed control is the one thing this owner cannot hit. */
-.seg--beats {
-  margin-left: auto;
-  align-self: center;
-}
-
-.seg--beats .seg-btn {
-  min-height: 44px;
-  padding: 0 14px;
-}
-
 @media (max-width: 768px) {
   .results-header {
     flex-wrap: wrap;
     align-items: center;
-  }
-
-  .seg--beats {
-    order: 3;
-    width: 100%;
-    margin-left: 0;
-  }
-
-  .seg--beats .seg-btn {
-    flex: 1;
-    padding: 0 8px;
-    font-size: 13px;
   }
 }
 
@@ -982,17 +952,6 @@ main {
 
 /* ── Detail header (compact title area, no card) ───────────────────── */
 
-.btn-back {
-  background: transparent;
-  border: none;
-  color: var(--text-dim);
-  font-size: 13px;
-  padding: 4px 2px;
-  margin-bottom: 6px;
-  cursor: pointer;
-  transition: color 0.15s;
-}
-
 /* Header: a 44px chevron, then the title and its meta stacked. The title used to
    be gold; the accent does not touch type in this design. */
 .detail-header {
@@ -1285,9 +1244,6 @@ main {
   .detail-meta {
     font-size: 12px;
   }
-  .btn-back {
-    margin-bottom: 4px;
-  }
 
   /* Video preview */
   #preview-video {
@@ -1297,9 +1253,6 @@ main {
   .frame-thumb {
     width: 96px;
     height: 56px;
-  }
-  .timeline-hint {
-    display: none; /* tiny screens: the chip is self-explanatory */
   }
 
   /* Clip gallery */
@@ -1356,11 +1309,6 @@ main {
 .empty-state {
   text-align: center;
   padding: 60px 20px;
-}
-
-.empty-icon {
-  font-size: 48px;
-  margin-bottom: 16px;
 }
 
 .empty-text {
@@ -1590,14 +1538,6 @@ main {
   outline-offset: 2px;
 }
 
-/* ── Warning text ──────────────────────────────────────────────────── */
-
-.target-warning {
-  font-size: 13px;
-  color: var(--gold);
-  padding: 8px 0;
-}
-
 /* ── Shared video player (desktop + mobile) ──────────────────────────── */
 
 .preview-video-shared {
@@ -1696,11 +1636,6 @@ main {
   color: var(--text);
   box-shadow: inset 0 0 0 1px var(--line);
   font-weight: 600;
-}
-
-/* Search-mode toggle sits in the header row */
-.search-mode {
-  flex-shrink: 0;
 }
 
 /* ── Quote search results (Lines mode) ──────────────────────────────── */
@@ -1829,77 +1764,6 @@ main {
   margin: 0 auto 14px;
 }
 
-/* ── Edit groups: spacing over borders ──────────────────────────────── */
-
-.edit-group {
-  margin-bottom: 18px;
-}
-
-/* ── Playhead readout: current "Frame at" time ──────────────────────── */
-
-.mob-playhead {
-  display: flex;
-  align-items: baseline;
-  justify-content: flex-start;
-  gap: 8px;
-  font-size: 12px;
-  color: var(--text-dim);
-  padding-bottom: 0;
-}
-
-.mob-playhead-label {
-  font-size: 11px;
-}
-
-.mob-playhead-value {
-  font-family: var(--font-sans);
-  color: var(--text);
-  font-weight: 600;
-  font-size: 16px;
-  font-variant-numeric: tabular-nums;
-}
-
-/* ── Readout row: skip buttons flank start / dur / end ──────────────── */
-
-.mob-readout {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  flex-wrap: wrap;
-  font-family: var(--font-mono);
-  font-size: 14px;
-  color: var(--text);
-  padding: 2px 0 4px;
-}
-
-.mob-readout .mob-dur {
-  color: var(--text-dim);
-  font-size: 12px;
-}
-
-.mob-skip-btn {
-  min-width: 44px;
-  min-height: 44px;
-  background: var(--raised-2);
-  color: var(--text-dim);
-  border: 1px solid var(--line-soft);
-  border-radius: var(--radius-sm);
-  font-size: 15px;
-  line-height: 1;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.mob-skip-btn:active {
-  color: var(--text);
-  border-color: var(--line);
-}
-
-.mob-skip-btn:active {
-  background: #2c2c2c;
-}
-
 /* ── Overview bar (read-only range indicator — no aiming) ───────────── */
 
 .mob-overview {
@@ -1922,28 +1786,7 @@ main {
   border-radius: 3px;
 }
 
-/* ── Mark row: loop · set start · set end · download ────────────────── */
-/* Mobile: 2×2 (loop+start / end+download); desktop: all four in a row. */
-
-.mob-mark-buttons {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-  margin: 4px 0 6px;
-}
-
-.mob-mark-btn {
-  min-height: 56px;
-  padding: 0 6px;
-  font-size: 14px;
-  font-weight: 700;
-  background: #1e1e1e;
-  color: var(--gold);
-  border: 2px solid var(--gold);
-  border-radius: 12px;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-}
+/* ── Loop button (edge row) ─────────────────────────────────────────── */
 
 .mob-loop-btn {
   min-height: 56px;
@@ -1970,55 +1813,9 @@ main {
   border-color: var(--gold);
 }
 
-.mob-download-btn {
-  min-height: 56px;
-  padding: 0 6px;
-  font-size: 14px;
-  font-weight: 700;
-  background: var(--gold);
-  color: #111;
-  border: none;
-  border-radius: 12px;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.mob-download-btn:active {
-  filter: brightness(1.1);
-}
-
-.mob-download-btn:disabled {
-  background: #333;
-  color: var(--text-muted);
-  cursor: default;
-}
-
-.mob-mark-btn:active {
-  background: #2a2a2a;
-}
-
-.mob-mark-btn-end {
-  opacity: 0.75;
-}
-
-.mob-mark-btn.just-marked {
-  animation: mob-mark-flash 0.6s ease;
-}
-
 @keyframes mob-mark-flash {
   0%   { background: var(--raised-2); border-color: var(--accent); color: var(--text); }
   100% { background: var(--raised-2); border-color: var(--line-soft); }
-}
-
-/* ── Range summary: the resulting clip once both edges are set ──────── */
-
-.range-summary {
-  text-align: center;
-  font-family: var(--font-mono);
-  font-size: 14px;
-  color: var(--text-muted);
-  min-height: 22px;
-  padding: 4px 0 2px;
 }
 
 /* ── Frame snapshots (IN/OUT previews under the mark buttons) ────────── */
@@ -2166,15 +1963,8 @@ main {
   background: var(--panel);
 }
 
-/* Set pair: centred, equal, 56px. This is the control the owner actually
-   reaches for, so it gets real height rather than living in a chip row. */
-.mark-row {
-  display: flex;
-  gap: 8px;
-  justify-content: center;
-  margin: 0 0 4px;
-}
-
+/* Set pair: 56px. This is the control the owner actually reaches for, so it
+   gets real height rather than living in a chip row. */
 .mark-btn {
   flex: 1 1 0;
   min-width: 0;
@@ -2246,21 +2036,23 @@ main {
   border-radius: var(--radius-sm);
 }
 
-/* The edge time. 13px mono: a one-frame change has to be visible in the
-   number, so it cannot be smaller. */
+/* The edge time. 14px: a one-frame change has to be visible in the number,
+   and this is the field a tap rewrites, so it meets the 44px floor like any
+   other control. Selecting all on focus is what makes typing replace it. */
 .ctrl-time {
   width: 100%;
   min-width: 0;
-  min-height: 32px;
-  padding: 0 3px;
+  min-height: 44px;
+  padding: 0 2px;
   font-family: var(--font-mono);
-  font-size: 13px;
+  font-size: 14px;
   font-variant-numeric: tabular-nums;
   text-align: center;
   color: var(--text);
   background: var(--raised-2);
   border: 1px solid var(--line-soft);
   border-radius: var(--radius-sm);
+  cursor: text;
 }
 
 .ctrl-time::placeholder {
@@ -2270,6 +2062,11 @@ main {
 .ctrl-time:focus {
   outline: none;
   border-color: var(--accent);
+  background: var(--raised);
+}
+
+.ctrl-time.is-bad {
+  border-color: #F0656A;
 }
 
 .ctrl-mid {
@@ -2360,11 +2157,6 @@ main {
   display: flex;
   align-items: center;
   gap: 4px;
-}
-
-.nudge-group.is-off {
-  opacity: 0.35;
-  pointer-events: none;
 }
 
 .nudge-label {
@@ -2795,9 +2587,7 @@ main {
   .mob-sheet {
     padding: 12px 16px 16px;
   }
-  .mob-mark-btn,
-  .mob-loop-btn,
-  .mob-download-btn {
+  .mob-loop-btn {
     min-height: 44px;
     font-size: 13px;
   }
@@ -2809,10 +2599,6 @@ main {
     min-height: 34px;
     padding: 0 10px;
     font-size: 12px;
-  }
-  .mob-skip-btn {
-    min-width: 38px;
-    min-height: 38px;
   }
 }
 
@@ -2899,76 +2685,17 @@ main {
     height: 80px;
   }
 
-  /* Playhead readout: compact and centered */
-  .edit-position {
-    max-width: 760px;
-    margin-left: auto;
-    margin-right: auto;
-    margin-bottom: 8px;
-  }
-  .mob-playhead {
-    font-size: 13px;
-  }
-  .mob-playhead-label {
-    font-size: 12px;
-  }
-  .mob-playhead-value {
-    font-size: 20px;
-  }
-  .mob-readout {
-    font-size: 15px;
-  }
-  .mob-readout .mob-dur {
-    font-size: 13px;
-  }
-  .mob-skip-btn {
-    min-width: 46px;
-    min-height: 42px;
-  }
-
   /* Mark row: all four controls in one line at a comfortable width */
-  .mob-mark-buttons {
-    grid-template-columns: 1fr 1fr 1fr 1fr;
-    max-width: 1100px;
-    gap: 1px;
-    margin-left: auto;
-    margin-right: auto;
-    padding: 1px;
-    background: #353535;
-    border: 1px solid #3b3b3b;
-    border-radius: 9px;
-    overflow: hidden;
-  }
-  .mob-mark-btn,
-  .mob-loop-btn,
-  .mob-download-btn {
+  .mob-loop-btn {
     min-height: 50px;
     font-size: 14px;
     border: 0;
     border-radius: 7px;
     transition: background 0.15s, color 0.15s, filter 0.15s;
   }
-  .mob-mark-btn {
-    background: #171717;
-    color: #d6b46e;
-  }
-  .mob-mark-btn-end {
-    opacity: 1;
-  }
   .mob-loop-btn {
     background: #171717;
     color: #b5b5b5;
-  }
-  .mob-download-btn:disabled {
-    background: #1b1b1b;
-    color: #666;
-  }
-
-  .range-summary {
-    max-width: 960px;
-    margin: 0 auto;
-    font-size: 15px;
-    padding: 6px 0 2px;
   }
 
   .edge-row {
@@ -2977,46 +2704,8 @@ main {
     margin-right: auto;
   }
 
-  /* Collapse row: one line of chips; open bodies drop down as an
-     overlay panel so nothing below is pushed out of the viewport. */
-  .collapse-row {
-    flex-wrap: nowrap;
-    max-width: 1100px;
-    margin-left: auto;
-    margin-right: auto;
-    margin-top: 8px;
-    /* Anchors the open panel so it spans the FULL row, not just the
-       chip's own column. */
-    position: relative;
-  }
-  .collapse-row > details {
-    flex: 1;
-  }
-  .collapse-row > details[open] {
-    flex-basis: auto;
-  }
-  .collapse-row > details[open] .collapse-body {
-    position: absolute;
-    top: calc(100% + 6px);
-    left: 0;
-    right: 0;
-    z-index: 30;
-    box-shadow: var(--shadow);
-  }
-  .collapse-row summary {
-    min-height: 38px;
-    padding: 7px 12px;
-    border-color: #343434;
-    background: #141414;
-    border-radius: 7px;
-    letter-spacing: 0.015em;
-  }
-
   .mob-lines-list {
     max-height: min(45vh, 420px);
-  }
-  .mob-options .mob-option {
-    min-height: 38px;
   }
 }
 
@@ -3595,11 +3284,6 @@ main {
   color: var(--text-dim);
 }
 
-.set-group .mob-option {
-  min-height: 44px;
-  padding: 0;
-}
-
 .set-group .cap-opts {
   gap: 6px;
   padding: 2px 0 0;
@@ -3688,7 +3372,6 @@ main {
   padding: 0 12px;
 }
 
-.editor-bar .mob-download-btn,
 .bar-export {
   flex: 1 1 auto;
   min-width: 0;
@@ -3754,25 +3437,6 @@ main {
 
    The player also has to pin BELOW the app header rather than at 0, or the
    header covers the top of the picture. */
-.edit-position {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 10px;
-}
-
-.mob-skip {
-  display: flex;
-  gap: 6px;
-  margin-left: auto;
-}
-
-/* Redundant with the bar's IN/OUT/duration; kept in the DOM because the
-   selection writer targets it, hidden because two places saying the same
-   numbers is the redundancy this redesign exists to remove. */
-#range-summary {
-  display: none;
-}
 
 @media (max-width: 768px) {
   /* Sticky insets resolve against the scrollport, and main's 16px padding was

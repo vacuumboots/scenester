@@ -41,12 +41,6 @@ export function syncCutAddButton() {
   if (prevBtn) prevBtn.disabled = n === 0;
 }
 
-/** The cut chip in the bar: bring the tray into view without moving the range. */
-function focusCutTray() {
-  var tray = document.getElementById("cut-tray");
-  if (tray) tray.scrollIntoView({ block: "start", behavior: "smooth" });
-}
-
 export function renderCutTray() {
   // Any change to the edit invalidates a running preview (the queue is stale).
   if (typeof stopCutPreview === "function" && cutPreview) stopCutPreview();
@@ -61,12 +55,6 @@ export function renderCutTray() {
   var countWord = document.getElementById("cut-count-word");
   if (countWord) countWord.textContent = S.cutRanges.length === 1 ? "part" : "parts";
   if (totalEl) totalEl.textContent = cutTotalSeconds().toFixed(1) + "s";
-  // The bar carries the count, so the tray itself can stay scrolled out of
-  // sight; the chip is how you get back to it.
-  var _cutChip = document.getElementById("bar-cut");
-  if (_cutChip) _cutChip.hidden = S.cutRanges.length === 0;
-  var _cutChipN = document.getElementById("bar-cut-n");
-  if (_cutChipN) _cutChipN.textContent = String(S.cutRanges.length);
   if (list) {
     var html = "";
     for (var i = 0; i < S.cutRanges.length; i++) {

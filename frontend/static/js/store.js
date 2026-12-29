@@ -35,6 +35,8 @@ export const S = {
   videoReady: false,
   videoFailed: false,
   loopPlayback: false,
+  // Show the start/end frame thumbnails in the editor (mobile.js persists it).
+  showEdgePreviews: true,
   captionLines: [],
   filteredIdx: [],
   selectedLineStart: -1,
@@ -111,11 +113,6 @@ var SEL_UNSET = { start: null, end: null, startPinned: null, endPinned: null,
 
 export function selEmpty() { return !sel.startPinned && !sel.endPinned; }
 export function selDuration() { return Math.max(0, sel.end - sel.start); }
-
-/** "cut" whenever the tray will be what the export uses. Stated, not inferred. */
-function selMode() {
-  return (typeof S.cutRanges !== "undefined" && S.cutRanges && S.cutRanges.length) ? "cut" : "range";
-}
 
 /**
  * The one writer. Returns the new selection.
@@ -243,15 +240,3 @@ function deriveLineSelection() {
   if (typeof renderSelectedLines === "function") renderSelectedLines();
 }
 
-/** Kept for callers that only want the constraints re-applied (idempotent). */
-function updateTimeDisplay() {
-  applySelection({ keepLoop: true });
-}
-
-function setSliderStart(t, opts) {
-  return applySelection(Object.assign({ start: t }, opts || {}));
-}
-
-function setSliderEnd(t, opts) {
-  return applySelection(Object.assign({ end: t }, opts || {}));
-}

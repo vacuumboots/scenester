@@ -654,6 +654,20 @@ vertical exports from sub-1080p sources (3 of 136 clips), and re-encoding the
 existing 5.49 GB of clips (their names carry no token, so they stay untouched
 and downloadable).
 
+## P2.10 · Editor trims (2026-12-28, shipped v2.16.0)
+
+- [x] **Context-aware fine tuning.** The nudge row shows only the pinned
+      edge's group (hidden, not dimmed); unsetting the last edge closes it.
+- [x] **Easily editable Start/End timestamps.** Tap selects the whole time on
+      touch; invalid input flags the field (`aria-invalid`), reverts, and says
+      why. 14 px, 44 px tall.
+- [x] **Optional hiding of the preview shots.** Clip options → Frame previews →
+      Show/Hide (persisted); Hide also skips the `/api/frame` request.
+- [x] **Redundant controls and dead code.** Removed `#range-summary`, the dead
+      `#mob-time-*` refs and six unused JS functions, and ~330 lines of dead
+      editor CSS. Player, timeline, film strip, tabs and footer architecture
+      were left alone.
+
 ## P3 — Distribution
 
 - [x] **Write it up on returnspace.net.** Live at

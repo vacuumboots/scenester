@@ -13,7 +13,7 @@ import { goBack, goHome, selectItem, setEditorTab, showDetailView } from "./edit
 import { clipInFlight, closeOptionsSheet, cycleFormat, downloadClip, openOptionsSheet, restoreExportOpts, setCaptionColour, setCaptionHighlight, setCaptionMotion, setCaptionPosition, setCaptionSize, setCaptionStyle, setCaptionWords, toggleCaptions, toggleClipsView, toggleVertical, updateToggleButtons } from "./export.js";
 import { clearSearch, closeLibrarySheet, hideQuoteResults, loadLibrary, openLibrarySheet, openQuoteMatch, paintSortChips, renderLibrary, runQuoteSearch, searchMode, setSort, toggleSearchMode } from "./library.js";
 import { addSelectionToCut, clearBasket, mobFilterLines, openBasketAsCut, pickQuoteLine } from "./lines.js";
-import { mobDownload, mobJumpToSnap, mobLoop, mobMarkEnd, mobMarkStart, mobNudgeEnd, mobNudgeStart, mobPreset, mobSkip, mobSyncSnaps, mobUnsetEnd, mobUnsetStart, toggleFineTune } from "./mobile.js";
+import { mobDownload, mobJumpToSnap, mobLoop, mobMarkEnd, mobMarkStart, mobNudgeEnd, mobNudgeStart, mobPreset, mobSkip, mobSyncSnaps, mobUnsetEnd, mobUnsetStart, restoreEdgePreviews, setShowEdgePreviews, toggleFineTune } from "./mobile.js";
 import { seekVideoTo } from "./player.js";
 import { copyFilmLine, initStripDrag, toggleFilmStrip } from "./ribbon.js";
 import { dismissNowPlaying, startSessionPolling } from "./sessions.js";
@@ -202,6 +202,7 @@ export function init() {
   // position, size and format; re-picking them for every clip was the cost of
   // forgetting, and forgetting was the old behaviour.
   restoreExportOpts();
+  restoreEdgePreviews();
   updateToggleButtons();
   loadLibrary();
   startSessionPolling();
@@ -253,6 +254,7 @@ Object.assign(window, {
   setCaptionStyle,
   setCaptionWords,
   setEditorTab,
+  setShowEdgePreviews,
   setSort,
   toggleCaptions,
   toggleClipsView,

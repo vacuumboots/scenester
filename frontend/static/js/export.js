@@ -1064,7 +1064,7 @@ function bindClipPlaceholders() {
 }
 
 async function deleteClip(filename) {
-  var note = document.getElementById("clip-gallery-note") || (dom && dom.clipStatus);
+  var note = dom && dom.clipStatus;
   try {
     var resp = await fetch("api/clips/" + encodeURIComponent(filename), { method: "DELETE" });
     if (!resp.ok) {
