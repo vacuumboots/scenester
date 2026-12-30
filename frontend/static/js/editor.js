@@ -9,7 +9,7 @@ import { buildFrameStrip, filmStripEnabled } from "./ribbon.js";
 import { cancelClipPolling, updateSocialToggles } from "./export.js";
 import { destroyMobileDetail, initMobileDetail } from "./mobile.js";
 import { dom } from "./dom.js";
-import { hideQuoteResults, recordOpened, renderLibrary, setSearchMode } from "./library.js";
+import { hideQuoteResults, popTvShow, recordOpened, renderLibrary, setSearchMode } from "./library.js";
 import { loadVideoPreview, renderAudioUi } from "./player.js";
 import { refreshBeatJobs, stopBeatPolling } from "./beats.js";
 
@@ -27,7 +27,7 @@ var openedFromId = null;
 // popstate is still in flight used to pop twice: the second pop threw away the
 // entry the first had just restored, so "home" re-rendered the grid on a page
 // that was never left, which reads as a refresh.
-function inAppBack(ms) {
+export function inAppBack(ms) {
   if (S.histBackPending) return true;
   S.histBackPending = true;
   try {
@@ -96,6 +96,13 @@ export function goHome() {
   if (dom.libraryView) dom.libraryView.style.display = "block";
   var mainEl = document.getElementById("main");
   if (mainEl) mainEl.scrollTop = 0;
+  // The wordmark is the root of the current mode: in TV mode an open show
+  // closes back to all shows, and its pushed entry is replaced so Back stays
+  // on this level instead of reopening the show.
+  if (window.history && history.state && history.state.view === "tv-show") {
+    try { history.replaceState({ view: "home" }, ""); } catch (e) {}
+  }
+  popTvShow();
   if (dom.framePreview) dom.framePreview.style.display = "none";
   state.currentItem = null;
   document.body.classList.remove("editing");

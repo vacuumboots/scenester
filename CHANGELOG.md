@@ -1,5 +1,28 @@
 # Scenester Changelog
 
+## 2026-12-29 · v2.18.1: TV back navigation
+
+The show view was a place with no history entry of its own, so the phone's
+back button did nothing on a show's episode list, the Shows pill popped
+nothing, and the wordmark left the show open. Back now walks the hierarchy it
+looks like: editor -> the show -> all shows -> Movies.
+
+- **Opening a show pushes `{view: "tv-show", showId}`**; a pop lands back on
+  that show's view (restoring from history re-opens it without pushing a
+  second entry). The Shows pill takes the same route as the back button, so
+  no dead entry is left behind.
+- **Back from the editor of an episode** returns to the same show's episodes,
+  not all shows; a further back leaves the show; a further back leaves TV for
+  Movies; another back still stays in the app.
+- **The wordmark closes an open show** (replacing its history entry) instead
+  of leaving it open behind a reset grid.
+- `inAppBack` moves to the shared export list so the TV view can route a
+  back tap through one history pop, the same as `goHome`.
+
+468 backend tests, 60 Playwright runs (6 new in
+`tests/frontend/specs/library-tv.spec.js`).
+
+
 ## 2026-12-29 · v2.18.0: TV mode, kept separate from the movies
 
 The TV collection is in, and it never mingles with the films: Movies stays the

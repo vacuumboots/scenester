@@ -11,7 +11,7 @@ import { buildBeats, restoreBeatFilter, setBeatFilter } from "./beats.js";
 import { dom, getDom, qs, setDom } from "./dom.js";
 import { goBack, goHome, selectItem, setEditorTab, showDetailView } from "./editor.js";
 import { clipInFlight, closeOptionsSheet, cycleFormat, downloadClip, openOptionsSheet, restoreExportOpts, setCaptionColour, setCaptionHighlight, setCaptionMotion, setCaptionPosition, setCaptionSize, setCaptionStyle, setCaptionWords, toggleCaptions, toggleClipsView, toggleVertical, updateToggleButtons } from "./export.js";
-import { clearSearch, closeLibrarySheet, closeTvShow, hideQuoteResults, loadLibrary, openLibrarySheet, openQuoteMatch, openTvShow, paintSortChips, renderLibrary, runQuoteSearch, searchMode, setLibraryMode, setSort, toggleSearchMode } from "./library.js";
+import { clearSearch, closeLibrarySheet, closeTvShow, hideQuoteResults, loadLibrary, openLibrarySheet, openQuoteMatch, openTvShow, paintSortChips, popTvShow, renderLibrary, runQuoteSearch, searchMode, setLibraryMode, setSort, toggleSearchMode } from "./library.js";
 import { addSelectionToCut, clearBasket, mobFilterLines, openBasketAsCut, pickQuoteLine } from "./lines.js";
 import { mobDownload, mobJumpToSnap, mobLoop, mobMarkEnd, mobMarkStart, mobNudgeEnd, mobNudgeStart, mobPreset, mobSkip, mobSyncSnaps, mobUnsetEnd, mobUnsetStart, restoreEdgePreviews, setShowEdgePreviews, toggleFineTune } from "./mobile.js";
 import { seekVideoTo } from "./player.js";
@@ -54,9 +54,23 @@ export function init() {
     if (wasInDetail) {
       // Backing out of a film: swap views only. The gallery is untouched.
       goHome();
+    } else if (st && st.view === "tv-show") {
+      // Restored forward into a show, or landed on its entry from a child.
+      if (state.libraryMode === "tv") openTvShow(st.showId, true);
+    } else if (state.libraryMode === "tv" && state.tvShowId != null) {
+      // Backing out of a show's episodes: the shows grid.
+      popTvShow();
+    } else if (state.libraryMode === "tv") {
+      // Backing out of the TV library: Movies, the default mode.
+      setLibraryMode("movie");
     } else if (!(st && st.view === "home")) {
       // A foreign entry (whatever page came before the app): land on a clean home.
       goHome();
+    }
+    // A show's own entry is a place, not a pause: the user stays on it.
+    if (st && st.view === "tv-show" && state.libraryMode === "tv" &&
+        state.tvShowId === st.showId) {
+      return;
     }
     // Whatever we just popped, the user stays in the app: a further back press
     // must not walk out of the site. Stepping between two of our own home

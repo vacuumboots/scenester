@@ -13,7 +13,7 @@ import { beatFilter, beatIndexed, paintBeatBadges, refreshBeatJobs } from "./bea
 import { dom, escHtml, fmtTime } from "./dom.js";
 import { loadClipGallery } from "./export.js";
 import { refreshQuotePicks } from "./lines.js";
-import { selectItem } from "./editor.js";
+import { inAppBack, selectItem } from "./editor.js";
 
 var currentSort = "title";
 
@@ -323,10 +323,10 @@ export function setLibraryMode(mode) {
   }
 }
 
-export function openTvShow(showId) {
-  if (!tvMode()) return;
+export function openTvShow(showId, fromHistory) {
+  if (!tvMode()) return false;
   var show = tvShowById(showId);
-  if (!show) return;
+  if (!show) return false;
   state.tvShowId = showId;
   if (dom.search) dom.search.value = "";
   hideQuoteResults();
@@ -335,9 +335,28 @@ export function openTvShow(showId) {
   renderLibrary("");
   var mainEl = document.getElementById("main");
   if (mainEl) mainEl.scrollTop = 0;
+  // A show is a level of its own, so it gets a history entry: the phone's back
+  // button must leave the episodes for the shows grid. A restore from history
+  // (popstate) passes fromHistory so it does not push a second entry.
+  if (!fromHistory && window.history && history.pushState) {
+    try { history.pushState({ view: "tv-show", showId: showId }, ""); } catch (e) {}
+  }
+  return true;
 }
 
 export function closeTvShow() {
+  // The Shows pill walks back the way the phone's back button does: one
+  // history.popstate closes the show and re-seeds the home entry.
+  if (window.history && history.state && history.state.view === "tv-show") {
+    if (inAppBack()) return;
+  }
+  popTvShow();
+}
+
+// The way out of a show when the history entry has already been popped
+// (popstate), or when a caller is resetting the view itself (goHome).
+export function popTvShow() {
+  if (state.libraryMode !== "tv" || state.tvShowId == null) return;
   state.tvShowId = null;
   if (dom.search) dom.search.value = "";
   hideQuoteResults();

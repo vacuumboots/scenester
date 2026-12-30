@@ -101,3 +101,81 @@ test("TV views meet the 44px touch floor", async ({ page }) => {
   await page.waitForSelector("#library-grid .card-episode");
   expect(await page.evaluate(MEASURE)).toEqual([]);
 });
+
+// ── Back navigation ─────────────────────────────────────────────────────
+// The phone's back button is history.back(); the app intercepts popstate and
+// walks the hierarchy it shows: editor -> the show -> all shows -> Movies.
+
+async function back(page) {
+  await page.evaluate(() => history.back());
+  await page.waitForTimeout(250);
+}
+
+test("back leaves a show for all shows, then TV for Movies, and stays in the app", async ({ page }) => {
+  await page.goto("/index.html");
+  await page.waitForSelector("#library-grid .card");
+  await page.locator("#mode-tv").click();
+  await page.waitForSelector("#library-grid .card-show");
+  await page.locator("#library-grid .card-show").first().click();
+  await page.waitForSelector("#library-grid .card-episode");
+  await expect(page.locator("#tv-show-head")).toBeVisible();
+
+  await back(page);
+  await expect(page.locator("#tv-show-head")).toBeHidden();
+  await expect(page.locator("#library-grid .card-show")).toHaveCount(2);
+
+  await back(page);
+  await expect(page.locator("#mode-movies")).toHaveClass(/active/);
+  await expect(page.locator("#library-grid .card-show")).toHaveCount(0);
+  await expect(page.locator("#result-count")).toContainText("films");
+
+  // One more back stays in the app on Movies rather than leaving the page.
+  await back(page);
+  await expect(page.locator("#mode-movies")).toHaveClass(/active/);
+  await expect(page.locator("#library-grid .card").first()).toBeVisible();
+});
+
+test("back from an episode's editor returns to the same show, not all shows", async ({ page }) => {
+  await page.goto("/index.html");
+  await page.waitForSelector("#library-grid .card");
+  await page.locator("#mode-tv").click();
+  await page.waitForSelector("#library-grid .card-show");
+  await page.locator("#library-grid .card-show", { hasText: "A.D. Police Files" }).click();
+  await page.waitForSelector("#library-grid .card-episode");
+  await page.locator("#library-grid .card-episode").first().click();
+  await expect(page.locator("#detail-view")).toBeVisible();
+
+  await back(page);
+  await expect(page.locator("#detail-view")).toBeHidden();
+  await expect(page.locator("#tv-show-title")).toHaveText("A.D. Police Files");
+  await expect(page.locator("#library-grid .card-episode")).toHaveCount(4);
+
+  await back(page);
+  await expect(page.locator("#tv-show-head")).toBeHidden();
+  await expect(page.locator("#library-grid .card-show")).toHaveCount(2);
+});
+
+test("the Shows pill and the wordmark both leave a show, without a dead history entry", async ({ page }) => {
+  await page.goto("/index.html");
+  await page.waitForSelector("#library-grid .card");
+  await page.locator("#mode-tv").click();
+  await page.waitForSelector("#library-grid .card-show");
+  await page.locator("#library-grid .card-show").first().click();
+  await page.waitForSelector("#library-grid .card-episode");
+
+  await page.locator("#tv-show-back").click();
+  await expect(page.locator("#tv-show-head")).toBeHidden();
+  await expect(page.locator("#library-grid .card-show")).toHaveCount(2);
+  // The pill popped the show's entry, so back goes on to Movies, not into the show.
+  await back(page);
+  await expect(page.locator("#mode-movies")).toHaveClass(/active/);
+
+  // The wordmark closes an open show too.
+  await page.locator("#mode-tv").click();
+  await page.waitForSelector("#library-grid .card-show");
+  await page.locator("#library-grid .card-show").first().click();
+  await page.waitForSelector("#library-grid .card-episode");
+  await page.locator("header h1").click();
+  await expect(page.locator("#tv-show-head")).toBeHidden();
+  await expect(page.locator("#library-grid .card-show")).toHaveCount(2);
+});
