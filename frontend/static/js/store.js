@@ -53,7 +53,12 @@ export const S = {
 };
 
 export const state = {
-  items: [],            // all library items
+  items: [],            // all library items (movies)
+  libraryMode: "movie", // "movie" | "tv" — movies are the default mode
+  tvShows: [],          // the TV tree from /api/tv: shows -> seasons -> episodes
+  tvLoaded: false,      // true once /api/tv has answered
+  tvLoading: false,     // a /api/tv fetch is in flight
+  tvShowId: null,       // the show open in TV mode; null = the shows grid
   currentItem: null,    // selected item metadata
   mediaDuration: 0,     // seconds (full movie duration for sliders)
 };

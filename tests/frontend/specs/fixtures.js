@@ -8,6 +8,7 @@ const load = (name) => JSON.parse(fs.readFileSync(path.join(__dirname, "..", "fi
 
 async function stubApi(page) {
   const library = load("library.json");
+  const tv = load("tv.json");
   const jobs = load("beats-jobs.json");
   const lines = load("lines-8434.json");
   const beats = load("beats-19829.json");
@@ -21,6 +22,7 @@ async function stubApi(page) {
     const p = url.pathname.replace(/^\/api\//, "");
     const json = (body) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
     if (p === "library") return json(library);
+    if (p === "tv") return json(tv);
     if (/^library\/\d+$/.test(p)) return json(meta);
     if (p.startsWith("subtitle/lines/")) return json(lines);
     if (p === "beats/jobs") return json(jobs);

@@ -1096,14 +1096,16 @@ export function toggleClipsView() {
   clipsView = !clipsView;
   var gal = document.getElementById("clip-gallery");
   var cont = document.getElementById("continue-row");
+  var head = document.getElementById("tv-show-head");
   var link = document.getElementById("clip-shortcut-link");
   if (dom.libraryGrid) dom.libraryGrid.style.display = clipsView ? "none" : "";
   if (dom.emptyState) dom.emptyState.style.display = "none";
   if (cont) cont.hidden = clipsView;
+  if (head) head.style.display = clipsView ? "none" : "";
   if (dom.resultCount) dom.resultCount.style.display = clipsView ? "none" : "";
   if (gal) gal.style.display = clipsView ? "block" : "none";
   if (link) {
-    link.textContent = clipsView ? "Back to films" : "Clips";
+    link.textContent = clipsView ? (state.libraryMode === "tv" ? "Back to shows" : "Back to films") : "Clips";
     link.setAttribute("aria-pressed", clipsView ? "true" : "false");
   }
   if (clipsView) loadClipGallery();

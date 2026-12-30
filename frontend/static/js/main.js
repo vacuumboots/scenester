@@ -11,7 +11,7 @@ import { buildBeats, restoreBeatFilter, setBeatFilter } from "./beats.js";
 import { dom, getDom, qs, setDom } from "./dom.js";
 import { goBack, goHome, selectItem, setEditorTab, showDetailView } from "./editor.js";
 import { clipInFlight, closeOptionsSheet, cycleFormat, downloadClip, openOptionsSheet, restoreExportOpts, setCaptionColour, setCaptionHighlight, setCaptionMotion, setCaptionPosition, setCaptionSize, setCaptionStyle, setCaptionWords, toggleCaptions, toggleClipsView, toggleVertical, updateToggleButtons } from "./export.js";
-import { clearSearch, closeLibrarySheet, hideQuoteResults, loadLibrary, openLibrarySheet, openQuoteMatch, paintSortChips, renderLibrary, runQuoteSearch, searchMode, setSort, toggleSearchMode } from "./library.js";
+import { clearSearch, closeLibrarySheet, closeTvShow, hideQuoteResults, loadLibrary, openLibrarySheet, openQuoteMatch, openTvShow, paintSortChips, renderLibrary, runQuoteSearch, searchMode, setLibraryMode, setSort, toggleSearchMode } from "./library.js";
 import { addSelectionToCut, clearBasket, mobFilterLines, openBasketAsCut, pickQuoteLine } from "./lines.js";
 import { mobDownload, mobJumpToSnap, mobLoop, mobMarkEnd, mobMarkStart, mobNudgeEnd, mobNudgeStart, mobPreset, mobSkip, mobSyncSnaps, mobUnsetEnd, mobUnsetStart, restoreEdgePreviews, setShowEdgePreviews, toggleFineTune } from "./mobile.js";
 import { seekVideoTo } from "./player.js";
@@ -67,11 +67,13 @@ export function init() {
 
   // Cards are role=button tabindex=0; Enter and Space open the film, the way
   // a real button does. Delegated on the grid so 2,121 cards cost one listener.
+  // A show card (.card[data-show]) opens its show view instead of an item.
   if (dom.libraryGrid) dom.libraryGrid.addEventListener("keydown", function(ev) {
     if (ev.key !== "Enter" && ev.key !== " ") return;
     var card = ev.target && ev.target.closest ? ev.target.closest(".card") : null;
     if (!card) return;
     ev.preventDefault();
+    if (card.dataset.show) { openTvShow(Number(card.dataset.show)); return; }
     selectItem(Number(card.dataset.id));
   });
 
@@ -221,6 +223,7 @@ Object.assign(window, {
   clearSearch,
   closeLibrarySheet,
   closeOptionsSheet,
+  closeTvShow,
   copyFilmLine,
   copySummary,
   cycleFormat,
@@ -242,6 +245,7 @@ Object.assign(window, {
   openLibrarySheet,
   openOptionsSheet,
   openQuoteMatch,
+  openTvShow,
   pickQuoteLine,
   previewCut,
   removeCutRange,
@@ -255,6 +259,7 @@ Object.assign(window, {
   setCaptionStyle,
   setCaptionWords,
   setEditorTab,
+  setLibraryMode,
   setShowEdgePreviews,
   setSort,
   toggleCaptions,

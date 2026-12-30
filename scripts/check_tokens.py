@@ -13,7 +13,9 @@ import sys
 from pathlib import Path
 
 DEF = re.compile(r"^\s*(--[a-z0-9-]+)\s*:", re.MULTILINE)
-USE = re.compile(r"var\(\s*(--[a-z0-9-]+)")
+# A trailing comma is a fallback (`var(--cap-sweep, 0%)`): the token is set at
+# runtime by JS, and CSS itself accepts the declaration, so it is not missing.
+USE = re.compile(r"var\(\s*(--[a-z0-9-]+)\s*(,)?")
 DECL = re.compile(r"^\s*(--[a-z0-9-]+)\s*:", re.MULTILINE)
 
 
@@ -31,8 +33,10 @@ def main() -> int:
         return 1
 
     defined = set(DEF.findall(css))
-    used = set(USE.findall(css))
-    missing = sorted(used - defined)
+    uses = [(m.group(1), bool(m.group(2))) for m in USE.finditer(css)]
+    used = {name for name, _ in uses}
+    missing = sorted({name for name, has_fallback in uses
+                      if name not in defined and not has_fallback})
 
     # An alias that points at another alias must itself resolve.
     aliases = [m for m in DECL.finditer(css)]
@@ -40,7 +44,8 @@ def main() -> int:
     for m in aliases:
         name = m.group(1)
         rest = css[m.end():m.end() + 200]
-        target = USE.findall(rest.split(";")[0])
+        target = [u.group(1) for u in USE.finditer(rest.split(";")[0])
+                  if not u.group(2)]
         for t in target:
             if t not in defined:
                 dangling.append(f"{name} -> {t}")

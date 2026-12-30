@@ -100,6 +100,12 @@ timeline.
 - **Quote search across the whole library.** Flip the search box to **Dialogue**,
   type a phrase, and see which film says it and when. One click opens it ready
   to clip.
+- **TV, in its own mode.** A small Movies | TV switch on the library row opens
+  the TV collection; Movies stays the default. Shows are a poster grid of their
+  own, and a tap opens the show with its seasons as headings over episode
+  cards (`S01E02 · runtime`) instead of a flat list. The two libraries never
+  mingle: TV has its own search (shows, then episodes) and its own recents, and
+  the Dialogue quote search stays on the film library.
 - **Audition before committing.** Double-tap a line to loop exactly that span.
 - **Frame-precise nudging.** Ten buttons per edge, −30s through +30s, with
   single-frame steps as well (1 frame ≈ 0.04s). Buttons, because fat thumbs
@@ -224,7 +230,7 @@ colour so a green encode cannot hide behind a zero exit code:
 | Beat index build, same 11.5-min episode on an M1 Max | n/a | 37s (19× realtime) |
 | Beat index, cached film | n/a | instant; presets re-merge in memory |
 | Quote index, 1,521 films with subtitles | 53.4s (parsed every boot) | 2.5s from a 75 MB cache |
-| Tests | 0 | 463 |
+| Tests | 0 | 468 |
 | Image rebuild, frontend-only change | 10 to 15 min | ~2.5s |
 
 ## Limitations
@@ -247,6 +253,9 @@ In the order they're likely to bite:
   is unaffected, because clips always re-encode to AAC.
 - **One library, one user, one Plex server.** No accounts, no sharing, nothing
   multi-tenant.
+- **Dialogue search covers films, not TV.** The quote index is built from the
+  movie sections, so the Dialogue toggle is hidden in TV mode; there the search
+  field matches show and episode titles.
 - **Quote search parses subtitles once and caches the result.** ~2,100 films
   and ~1.2M lines cost tens of seconds of seeks on the first build, which is why
   the index is written to `/data/cache/quotes.json` and loaded back on restart

@@ -20,22 +20,36 @@ sessions_cache: dict = {"items": None, "ts": 0.0}
 # it inside the request cost 46.6 ms of CPU for the gzip alone (measured).
 library_cache: dict = {"items": None, "ts": 0.0, "raw": b"", "gzip": b""}
 library_refreshing = {"task": None}
+# The TV tree (shows -> seasons -> episodes) is cached the same way and apart
+# from the movie listing: the two libraries are separate modes on purpose.
+tv_cache: dict = {"items": None, "ts": 0.0, "raw": b"", "gzip": b""}
+tv_refreshing = {"task": None}
 LIBRARY_GZIP_LEVEL = 9   # what GZipMiddleware used before the body was cached
 
 
-def encode_library_body(items: list[dict]) -> tuple[bytes, bytes]:
-    """Serialise the library listing once: raw JSON bytes and their gzip form.
+def _encode_body(payload: dict) -> tuple[bytes, bytes]:
+    """Serialise one listing payload once: raw JSON bytes and their gzip form.
 
     Byte-for-byte what the route used to emit through FastAPI's JSONResponse and
     GZipMiddleware (same separators, same level, same gzip framing via zlib), so
     the change is invisible to every client and to any cached ETag-like compare.
     """
-    raw = json.dumps({"items": items}, ensure_ascii=False, allow_nan=False,
+    raw = json.dumps(payload, ensure_ascii=False, allow_nan=False,
                      separators=(",", ":")).encode("utf-8")
     compressor = zlib.compressobj(LIBRARY_GZIP_LEVEL, zlib.DEFLATED,
                                   16 + zlib.MAX_WBITS)
     gzipped = compressor.compress(raw) + compressor.flush()
     return raw, gzipped
+
+
+def encode_library_body(items: list[dict]) -> tuple[bytes, bytes]:
+    """The movie listing body: `{"items": [...]}`."""
+    return _encode_body({"items": items})
+
+
+def encode_tv_body(shows: list[dict]) -> tuple[bytes, bytes]:
+    """The TV listing body: `{"shows": [...]}`, same encoding as the movies."""
+    return _encode_body({"shows": shows})
 
 
 async def resize_image(raw: bytes, width: int) -> bytes:
@@ -82,37 +96,57 @@ async def sessions():
 
 @router.get("/api/library")
 async def library(request: Request):
-    """Browse full library (movies + TV episodes).
+    """Browse the movie library: every movie section, flat.
 
-    Cached: the list only changes when the *arr stack imports something, and
+    TV is a separate listing (/api/tv). Cached: the list only changes when the
+    *arr stack imports something, and
     rebuilding it means pulling every item out of Plex (~0.9s, ~490KB) on a
     request the client makes on every page load. Serve the cached copy
     immediately and refresh in the background once it goes stale. The response
     bytes are encoded and gzipped once per refresh, beside the cached list.
     """
+    return await _serve_listing(request, library_cache, library_refreshing,
+                                refresh_library, library_response)
+
+
+@router.get("/api/tv")
+async def tv(request: Request):
+    """Browse the TV library: shows with their seasons and episodes.
+
+    Kept apart from /api/library: movies are the default mode, and an episode
+    must never appear in the movie grid, its count or the subtitle-line index
+    (which is built from the movie listing). Cached and gzipped the same way.
+    """
+    return await _serve_listing(request, tv_cache, tv_refreshing,
+                                refresh_tv, tv_response)
+
+
+async def _serve_listing(request: Request, cache: dict, refreshing: dict,
+                         refresh, respond) -> Response:
+    """Serve a cached listing: fresh bytes, or stale bytes while refreshing."""
     now = time.time()
-    cached = library_cache.get("items")
-    fresh = cached is not None and (now - library_cache["ts"]) < config.LIBRARY_TTL
+    cached = cache.get("items")
+    fresh = cached is not None and (now - cache["ts"]) < config.LIBRARY_TTL
 
     if cached is not None and fresh:
-        return library_response(request)
+        return respond(request)
 
     if cached is not None:
         # Stale: serve it now, refresh behind the client's back.
-        task = library_refreshing.get("task")
+        task = refreshing.get("task")
         if task is None or task.done():
-            library_refreshing["task"] = asyncio.create_task(refresh_library())
-        return library_response(request)
+            refreshing["task"] = asyncio.create_task(refresh())
+        return respond(request)
 
     # Cold: must block once.
     try:
-        await refresh_library()
+        await refresh()
     except Exception as e:
         raise HTTPException(status_code=502, detail=f"Plex error: {e}")
-    return library_response(request)
+    return respond(request)
 
 
-def library_response(request: Request) -> Response:
+def _listing_response(request: Request, cache: dict) -> Response:
     """The cached body, gzipped only when the client accepts it.
 
     Vary is set either way so nothing between here and the browser serves the
@@ -122,13 +156,23 @@ def library_response(request: Request) -> Response:
     """
     accepts_gzip = "gzip" in (request.headers.get("accept-encoding") or "").lower()
     if accepts_gzip:
-        return Response(content=library_cache["gzip"],
+        return Response(content=cache["gzip"],
                         media_type="application/json",
                         headers={"Content-Encoding": "gzip",
                                  "Vary": "Accept-Encoding"})
-    return Response(content=library_cache["raw"],
+    return Response(content=cache["raw"],
                     media_type="application/json",
                     headers={"Vary": "Accept-Encoding"})
+
+
+def library_response(request: Request) -> Response:
+    """The movie listing: the cached body, gzipped when accepted."""
+    return _listing_response(request, library_cache)
+
+
+def tv_response(request: Request) -> Response:
+    """The TV listing: the cached body, gzipped when accepted."""
+    return _listing_response(request, tv_cache)
 
 
 async def refresh_library() -> list[dict]:
@@ -140,6 +184,17 @@ async def refresh_library() -> list[dict]:
     library_cache["gzip"] = gzipped
     library_cache["ts"] = time.time()
     return items
+
+
+async def refresh_tv() -> list[dict]:
+    """Fetch the TV tree from Plex, update the cache and re-encode the body."""
+    shows = await plex.get_tv_sections()
+    raw, gzipped = encode_tv_body(shows)
+    tv_cache["items"] = shows
+    tv_cache["raw"] = raw
+    tv_cache["gzip"] = gzipped
+    tv_cache["ts"] = time.time()
+    return shows
 
 
 @router.get("/api/library/{media_id}")

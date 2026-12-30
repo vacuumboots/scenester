@@ -1,6 +1,10 @@
 /**
  * The library view: grid, title and dialogue search, sort sheet,
  * recents row and the Moments filter chips.
+ *
+ * Two modes, never one mixed grid: Movies (the default) and TV. TV mode is
+ * a tree (shows -> seasons -> episodes) loaded from /api/tv on first use;
+ * movie mode is the flat /api/library listing and is unchanged.
  */
 
 import { S, state } from "./store.js";
@@ -84,10 +88,14 @@ export async function loadLibrary() {
 
 // The count is the only label the grid needs now: the "Library" heading went
 // away with the beat filter, which is a chip row and a sheet.
-function setCount(n) {
+function setCount(n, singular, plural) {
   if (!dom.resultCount) return;
-  dom.resultCount.textContent = n.toLocaleString() + (n === 1 ? " film" : " films");
+  singular = singular || "film";
+  plural = plural || "films";
+  dom.resultCount.textContent = n.toLocaleString() + " " + (n === 1 ? singular : plural);
 }
+
+function tvMode() { return state.libraryMode === "tv"; }
 
 /** One tap out of a search with no matches: empty the field and repaint. */
 export function clearSearch() {
@@ -102,6 +110,7 @@ export function renderLibrary(filterText) {
   // This call owns the grid from here: anything a previous call is still
   // filling (see _fillGrid) sees the new token and stops.
   gridRenderToken++;
+  if (tvMode()) { renderTvLibrary(filterText); return; }
   var query = filterText.toLowerCase().trim();
   var sorted = sortItems(state.items, currentSort);
   var filtered = query
@@ -183,12 +192,13 @@ var GRID_SLICE_MAX = 48;  // hard cap per slice: the layout that appending
                            // triggers is charged to the same task, so a small
                            // cap keeps a slice near one frame on a slow phone
 
-function fillGrid(items) {
+function fillGrid(items, renderFn) {
   var grid = dom.libraryGrid;
   if (!grid) return;
   var token = gridRenderToken;
   grid.innerHTML = "";
   var next = 0;
+  var draw = renderFn || renderCard;
   function slice() {
     if (token !== gridRenderToken) return;
     var t0 = performance.now();
@@ -197,7 +207,7 @@ function fillGrid(items) {
     // At least one card per slice, so a slow device still makes progress.
     while (next < items.length && n < GRID_SLICE_MAX &&
            (n === 0 || performance.now() - t0 < GRID_SLICE_MS)) {
-      html += renderCard(items[next++]);
+      html += draw(items[next++]);
       n++;
     }
     if (html) grid.insertAdjacentHTML("beforeend", html);
@@ -205,6 +215,15 @@ function fillGrid(items) {
     else paintBeatBadges();
   }
   slice();
+}
+
+function setEmptyText(titleText, subText, showClear) {
+  var title = dom.emptyState ? dom.emptyState.querySelector(".empty-text") : null;
+  var sub = dom.emptyState ? dom.emptyState.querySelector(".empty-sub") : null;
+  var clearBtn = document.getElementById("empty-clear");
+  if (title) title.textContent = titleText;
+  if (sub) sub.textContent = subText;
+  if (clearBtn) clearBtn.style.display = showClear ? "" : "none";
 }
 
 // A title can arrive as "(1987) The Sleeping Flower - https://archive.org/…".
@@ -281,6 +300,306 @@ function renderCard(item) {
   );
 }
 
+// ── Library mode: Movies (default) and TV, never mixed ──────────────────
+// TV is a tree (show -> seasons -> episodes), so TV mode has two levels: the
+// shows grid, and one show open with season headings over its episodes. The
+// tree is fetched on the first switch to TV, not at boot, so a movie session
+// pays nothing for it. The mode is not persisted: a cold start is Movies.
+
+export function setLibraryMode(mode) {
+  mode = mode === "tv" ? "tv" : "movie";
+  if (state.libraryMode === mode) return;
+  state.libraryMode = mode;
+  state.tvShowId = null;
+  if (dom.search) dom.search.value = "";
+  hideQuoteResults();
+  setSearchMode("title");
+  paintLibraryChrome();
+  if (mode === "tv") {
+    loadTvLibrary();
+  } else {
+    renderContinue();
+    renderLibrary("");
+  }
+}
+
+export function openTvShow(showId) {
+  if (!tvMode()) return;
+  var show = tvShowById(showId);
+  if (!show) return;
+  state.tvShowId = showId;
+  if (dom.search) dom.search.value = "";
+  hideQuoteResults();
+  paintLibraryChrome();
+  renderContinue();
+  renderLibrary("");
+  var mainEl = document.getElementById("main");
+  if (mainEl) mainEl.scrollTop = 0;
+}
+
+export function closeTvShow() {
+  state.tvShowId = null;
+  if (dom.search) dom.search.value = "";
+  hideQuoteResults();
+  paintLibraryChrome();
+  renderContinue();
+  renderLibrary("");
+  var mainEl = document.getElementById("main");
+  if (mainEl) mainEl.scrollTop = 0;
+}
+
+function tvShowById(id) {
+  var shows = state.tvShows || [];
+  for (var i = 0; i < shows.length; i++) {
+    if (shows[i].media_id === id) return shows[i];
+  }
+  return null;
+}
+
+async function loadTvLibrary() {
+  if (state.tvLoaded) { renderLibrary(getSearchText()); renderContinue(); return; }
+  if (state.tvLoading) return;
+  state.tvLoading = true;
+  if (dom.resultCount) dom.resultCount.textContent = "Loading shows...";
+  if (dom.libraryGrid) dom.libraryGrid.innerHTML = "";
+  if (dom.emptyState) dom.emptyState.style.display = "none";
+  try {
+    var data = await apiJson("api/tv");
+    state.tvShows = data.shows || [];
+    (state.tvShows || []).forEach(function (show) {
+      (show.seasons || []).forEach(function (season) {
+        (season.episodes || []).forEach(function (ep) {
+          // The card, the sort and the editor header all read these off the item.
+          ep.show_title = ep.show_title || show.title;
+          ep.season = season.season;
+        });
+      });
+    });
+    state.tvLoaded = true;
+    state.tvLoading = false;
+    if (tvMode()) { renderLibrary(getSearchText()); renderContinue(); }
+  } catch (err) {
+    console.error("Failed to load TV library:", err);
+    state.tvLoading = false;
+    if (dom.libraryGrid) dom.libraryGrid.innerHTML = "";
+    if (dom.emptyState) {
+      setEmptyText("Could not load TV shows", "Is Plex reachable?", false);
+      dom.emptyState.style.display = "block";
+    }
+  }
+}
+
+// The mode switch, the search field's placeholder and the open-show header
+// are one state: rebuilt from state on every change rather than toggled at
+// the call site.
+function paintLibraryChrome() {
+  var btns = document.querySelectorAll("#library-mode .seg-btn");
+  for (var i = 0; i < btns.length; i++) {
+    var on = btns[i].dataset.mode === state.libraryMode;
+    btns[i].classList.toggle("active", on);
+    btns[i].setAttribute("aria-pressed", on ? "true" : "false");
+  }
+  // Dialogue search reads the movie subtitle index, so TV mode has no toggle.
+  var quoteBtn = document.getElementById("search-mode-btn");
+  if (quoteBtn) quoteBtn.hidden = tvMode();
+  paintTvShowHead();
+  if (searchMode !== "quote" && dom.search) dom.search.placeholder = searchPlaceholder();
+}
+
+function searchPlaceholder() {
+  if (tvMode()) return state.tvShowId != null ? "Search episodes" : "Search shows";
+  return "Search titles";
+}
+
+function paintTvShowHead() {
+  var head = document.getElementById("tv-show-head");
+  var show = tvMode() && state.tvShowId != null ? tvShowById(state.tvShowId) : null;
+  if (head) head.hidden = !show;
+  if (!show) return;
+  var title = document.getElementById("tv-show-title");
+  var meta = document.getElementById("tv-show-meta");
+  if (title) title.textContent = show.title || "Untitled";
+  if (meta) {
+    var nSeasons = (show.seasons || []).length;
+    var nEps = showEpisodeTotal(show);
+    var parts = [];
+    if (show.year) parts.push(String(show.year));
+    if (nSeasons) parts.push(nSeasons + (nSeasons === 1 ? " season" : " seasons"));
+    parts.push(nEps + (nEps === 1 ? " episode" : " episodes"));
+    meta.textContent = parts.join(" · ");
+  }
+}
+
+function showEpisodeTotal(show) {
+  var n = 0;
+  (show.seasons || []).forEach(function (s) { n += (s.episodes || []).length; });
+  return n;
+}
+
+// "Scanned" / "Not scanned" for a show means at least one of its episodes (or
+// none of them) is in the beat index: a show has no index of its own.
+function showMatchesBeatFilter(show) {
+  var eps = [];
+  (show.seasons || []).forEach(function (s) { eps = eps.concat(s.episodes || []); });
+  var indexed = beatIndexed || {};
+  var any = eps.some(function (ep) { return !!indexed[ep.media_id]; });
+  return beatFilter === "ready" ? any : !any;
+}
+
+function episodeCode(ep) {
+  return "S" + String(ep.season || 0).padStart(2, "0") +
+         "E" + String(ep.episode || 0).padStart(2, "0");
+}
+
+function renderTvLibrary(filterText) {
+  if (!state.tvLoaded) {
+    // Never flash "No shows yet" while the tree is still on its way.
+    if (dom.libraryGrid) dom.libraryGrid.innerHTML = "";
+    if (dom.emptyState) dom.emptyState.style.display = "none";
+    renderChips();
+    return;
+  }
+  var query = filterText.toLowerCase().trim();
+  if (state.tvShowId != null) renderTvShow(query, filterText);
+  else renderTvShows(query, filterText);
+}
+
+function renderTvShows(query, filterText) {
+  var shows = sortItems(state.tvShows || [], currentSort);
+  if (query) {
+    shows = shows.filter(function (s) {
+      return (s.title || "").toLowerCase().indexOf(query) !== -1;
+    });
+  }
+  var filtered = (beatFilter === "ready" || beatFilter === "none") && beatIndexed !== null;
+  if (filtered) shows = shows.filter(showMatchesBeatFilter);
+  setCount(shows.length, "show", "shows");
+  if (!shows.length) {
+    if (dom.libraryGrid) dom.libraryGrid.innerHTML = "";
+    if (filtered && !query) {
+      setEmptyText(beatFilter === "ready" ? "No shows are scanned yet" : "Every show is scanned",
+                   beatFilter === "ready" ? "Scan an episode for moments, then it appears here."
+                                          : "Switch Moments back to All to see them.", false);
+    } else if (query) {
+      setEmptyText("No shows match \"" + filterText.trim() + "\"",
+                   "Check the spelling, or clear the search to see every show.", true);
+    } else {
+      setEmptyText("No shows yet", "Add TV shows to your Plex library and they will show up here.", false);
+    }
+    if (dom.emptyState) dom.emptyState.style.display = "block";
+    renderChips();
+    return;
+  }
+  if (dom.emptyState) dom.emptyState.style.display = "none";
+  renderChips();
+  fillGrid(shows, renderShowCard);
+}
+
+function renderTvShow(query, filterText) {
+  var show = tvShowById(state.tvShowId);
+  if (!show) {
+    state.tvShowId = null;
+    paintTvShowHead();
+    renderTvShows(query, filterText);
+    return;
+  }
+  var entries = [];
+  var total = 0;
+  (show.seasons || []).forEach(function (season) {
+    var eps = (season.episodes || []).slice();
+    if (query) {
+      eps = eps.filter(function (ep) {
+        return (ep.title || "").toLowerCase().indexOf(query) !== -1 ||
+               episodeCode(ep).toLowerCase().indexOf(query) !== -1;
+      });
+    }
+    if ((beatFilter === "ready" || beatFilter === "none") && beatIndexed !== null) {
+      var indexed = beatIndexed || {};
+      eps = eps.filter(function (ep) {
+        var has = !!indexed[ep.media_id];
+        return beatFilter === "ready" ? has : !has;
+      });
+    }
+    eps = sortItems(eps, currentSort);
+    if (!eps.length) return;
+    entries.push({ kind: "season", season: season.season, count: eps.length });
+    eps.forEach(function (ep) { entries.push({ kind: "episode", item: ep }); });
+    total += eps.length;
+  });
+
+  setCount(total, "episode", "episodes");
+  if (!total) {
+    if (dom.libraryGrid) dom.libraryGrid.innerHTML = "";
+    if (query) {
+      setEmptyText("No episodes match \"" + filterText.trim() + "\"",
+                   "Check the spelling, or clear the search to see every episode.", true);
+    } else if (beatFilter === "ready" || beatFilter === "none") {
+      setEmptyText(beatFilter === "ready" ? "No scanned episodes here" : "Every episode here is scanned",
+                   "Switch Moments back to All, or scan an episode for moments.", false);
+    } else {
+      setEmptyText("No episodes here", "This show has no playable episodes in Plex.", false);
+    }
+    if (dom.emptyState) dom.emptyState.style.display = "block";
+    renderChips();
+    return;
+  }
+  if (dom.emptyState) dom.emptyState.style.display = "none";
+  renderChips();
+  fillGrid(entries, renderTvEntry);
+}
+
+function renderTvEntry(entry) {
+  if (entry.kind === "season") {
+    var name = entry.season === 0 ? "Specials" : "Season " + entry.season;
+    return '<div class="tv-season-head"><span>' + escHtml(name) + '</span>' +
+      '<span class="tv-season-count">' + entry.count +
+      (entry.count === 1 ? " episode" : " episodes") + '</span></div>';
+  }
+  return renderEpisodeCard(entry.item);
+}
+
+function renderShowCard(show) {
+  var mid = show.media_id;
+  var nSeasons = (show.seasons || []).length;
+  var nEps = showEpisodeTotal(show);
+  var meta = [];
+  if (show.year) meta.push(String(show.year));
+  if (nSeasons) meta.push(nSeasons + (nSeasons === 1 ? " season" : " seasons"));
+  meta.push(nEps + (nEps === 1 ? " episode" : " episodes"));
+  var thumbHtml = show.thumb
+    ? '<img class="card-thumb" src="api/thumb/' + mid + '" alt="" loading="lazy"' +
+      ' decoding="async" onerror="this.style.display=\'none\'">'
+    : "";
+  return (
+    '<div class="card card-show" role="button" tabindex="0" data-show="' + mid +
+      '" onclick="openTvShow(' + mid + ')">' +
+      '<div class="card-poster">' + thumbHtml + '</div>' +
+      '<div class="card-name">' + escHtml(parseTitle(show.title).name || "Untitled") + '</div>' +
+      '<div class="card-meta">' + escHtml(meta.join(" · ")) + '</div>' +
+    '</div>'
+  );
+}
+
+// Episodes carry their own title (the show is already the page heading), so
+// the card names the episode and the meta line is SxxEyy and its runtime.
+function renderEpisodeCard(item) {
+  var mid = item.media_id;
+  var meta = episodeCode(item);
+  var dur = cardDuration(item.duration);
+  if (dur) meta += " · " + dur;
+  var thumbHtml = item.thumb
+    ? '<img class="card-thumb" src="api/thumb/' + mid + '" alt="" loading="lazy"' +
+      ' decoding="async" onerror="this.style.display=\'none\'">'
+    : "";
+  return (
+    '<div class="card card-episode" role="button" tabindex="0" onclick="selectItem(' + mid + ')" data-id="' + mid + '">' +
+      '<div class="card-poster">' + thumbHtml + '</div>' +
+      '<div class="card-name">' + escHtml(item.title || "Untitled") + '</div>' +
+      '<div class="card-meta">' + escHtml(meta) + '</div>' +
+    '</div>'
+  );
+}
+
 export var searchMode = "title";
 var quoteTimer = null;
 var lastQuoteQuery = "";
@@ -291,7 +610,8 @@ export function getSearchText() {
 }
 
 export function setSearchMode(mode) {
-  if (mode !== "quote") mode = "title";
+  // Dialogue search is movie-only: its index is built from /api/library.
+  if (mode !== "quote" || tvMode()) mode = "title";
   searchMode = mode;
   var btn = document.getElementById("search-mode-btn");
   var s = dom.search;
@@ -303,13 +623,14 @@ export function setSearchMode(mode) {
     if (s) s.placeholder = "Search dialogue";
     runQuoteSearch(s ? s.value : "");
   } else {
-    if (s) s.placeholder = "Search titles";
+    if (s) s.placeholder = searchPlaceholder();
     hideQuoteResults();
     renderLibrary(s ? s.value : "");
   }
 }
 
 export function toggleSearchMode() {
+  if (tvMode()) return;
   setSearchMode(searchMode === "quote" ? "title" : "quote");
 }
 
@@ -396,10 +717,17 @@ function renderChips() {
 }
 
 var RECENT_KEY = "scenester.recent";
+// TV keeps its own recents, so a TV clipping run cannot push the films out of
+// the movie row (and vice versa).
+var RECENT_TV_KEY = "scenester.recent.tv";
 
-function readRecent() {
+function recentKey() {
+  return tvMode() ? RECENT_TV_KEY : RECENT_KEY;
+}
+
+function readRecent(key) {
   try {
-    var raw = window.localStorage.getItem(RECENT_KEY);
+    var raw = window.localStorage.getItem(key);
     var arr = raw ? JSON.parse(raw) : [];
     return Array.isArray(arr) ? arr : [];
   } catch (e) {
@@ -409,10 +737,11 @@ function readRecent() {
 
 // Three is the row's width, not a preference: a fourth would scroll.
 export function recordOpened(mediaId) {
-  var list = readRecent().filter(function (x) { return x !== mediaId; });
+  var key = recentKey();
+  var list = readRecent(key).filter(function (x) { return x !== mediaId; });
   list.unshift(mediaId);
   list = list.slice(0, 3);
-  try { window.localStorage.setItem(RECENT_KEY, JSON.stringify(list)); } catch (e) {}
+  try { window.localStorage.setItem(key, JSON.stringify(list)); } catch (e) {}
   renderContinue();
 }
 
@@ -421,8 +750,22 @@ export function renderContinue() {
   var list = document.getElementById("continue-list");
   if (!row || !list) return;
   var byId = {};
-  (state.items || []).forEach(function (it) { byId[it.media_id] = it; });
-  var items = readRecent().map(function (id) { return byId[id]; }).filter(Boolean);
+  if (tvMode()) {
+    // Inside a show the row is noise: the episodes are the page.
+    if (state.tvShowId != null) {
+      row.hidden = true;
+      list.innerHTML = "";
+      return;
+    }
+    (state.tvShows || []).forEach(function (show) {
+      (show.seasons || []).forEach(function (s) {
+        (s.episodes || []).forEach(function (ep) { byId[ep.media_id] = ep; });
+      });
+    });
+  } else {
+    (state.items || []).forEach(function (it) { byId[it.media_id] = it; });
+  }
+  var items = readRecent(recentKey()).map(function (id) { return byId[id]; }).filter(Boolean);
   if (!items.length) {
     row.hidden = true;
     list.innerHTML = "";
@@ -430,12 +773,17 @@ export function renderContinue() {
   }
   row.hidden = false;
   list.innerHTML = items.map(function (it) {
-    var p = parseTitle(it.title);
+    var label;
+    if (it.type === "episode") {
+      label = (it.show_title ? it.show_title + " " : "") + episodeCode(it);
+    } else {
+      label = parseTitle(it.title).name || it.title || "";
+    }
     return '<button type="button" class="continue-item" onclick="selectItem(' + it.media_id + ')">' +
       '<span class="continue-poster">' +
         (it.thumb ? '<img src="api/thumb/' + it.media_id + '" alt="" loading="lazy">' : '') +
       '</span>' +
-      '<span class="continue-name">' + escHtml(p.name || it.title || "") + '</span>' +
+      '<span class="continue-name">' + escHtml(label) + '</span>' +
     '</button>';
   }).join("");
 }

@@ -330,33 +330,39 @@ async def get_sessions() -> list[dict]:
 # under the credit line (get_metadata carries it). Cutting it to 120 chars for
 # the card cost ~250 KB of /api/library payload to render text that read as
 # neither the film nor a blurb.
+def _parse_item(mc: dict) -> dict:
+    """One Plex Metadata dict -> a library listing item."""
+    item = {
+        "title": mc.get("title", "Unknown"),
+        "year": mc.get("year"),
+        "thumb": mc.get("thumb"),
+        "media_id": int(mc.get("ratingKey", 0)),
+        "type": mc.get("type", "movie"),
+        "duration": mc.get("duration", 0),  # ms
+        "file_path": _translate_path(mc),   # container path ('' if no playable part)
+    }
+    if item["type"] == "episode":
+        # Episodes usually carry `year`; the older rows carry only the show's
+        # `parentYear`, which is the year the editor header prints.
+        item["year"] = item["year"] or mc.get("parentYear")
+        item["show_title"] = mc.get("grandparentTitle", "")
+        item["season"] = mc.get("parentIndex", 0)
+        item["episode"] = mc.get("index", 0)
+    return item
+
+
 async def _get_section_items(section_id: int) -> list[dict]:
     """Fetch all items from a library section."""
     data = await _get(f"/library/sections/{section_id}/all")
-    items = []
-    for mc in data.get("MediaContainer", {}).get("Metadata", []):
-        item = {
-            "title": mc.get("title", "Unknown"),
-            "year": mc.get("year"),
-            "thumb": mc.get("thumb"),
-            "media_id": int(mc.get("ratingKey", 0)),
-            "type": mc.get("type", "movie"),
-            "duration": mc.get("duration", 0),  # ms
-            "file_path": _translate_path(mc),   # container path ('' if no playable part)
-        }
-        if item["type"] == "episode":
-            item["show_title"] = mc.get("grandparentTitle", "")
-            item["season"] = mc.get("parentIndex", 0)
-            item["episode"] = mc.get("index", 0)
-        items.append(item)
-    return items
+    return [_parse_item(mc) for mc in data.get("MediaContainer", {}).get("Metadata", [])]
 
 
 async def get_library_sections() -> list[dict]:
     """Auto-detect MOVIE sections only, return combined library items.
 
-    TV sections are intentionally excluded (user preference): shows have no
-    playable Media/Part at the show level, so they render as dead cards.
+    TV has its own listing (`get_tv_sections`): the movie grid and the
+    subtitle-line quote index are both built from this list, so episodes must
+    not appear in it.
 
     Returns a flat list of all items from all movie sections.
     Each item has a 'type' field: 'movie'.
@@ -370,6 +376,64 @@ async def get_library_sections() -> list[dict]:
             items = await _get_section_items(int(section["key"]))
             all_items.extend(items)
     return all_items
+
+
+async def _get_tv_section(section_id: int) -> list[dict]:
+    """One TV section as shows with nested seasons and episodes.
+
+    TV is a tree on disk (Show (Year)/Season N/episode.mkv), so it is a tree
+    here too: the movie listing is flat, but episodes only make sense grouped
+    by show and season. A show entry itself has no playable Media/Part, so the
+    episodes come from Plex's episode query (type=4); the show query (plain
+    /all) supplies title, year and poster.
+    """
+    shows_data = await _get(f"/library/sections/{section_id}/all")
+    episodes_data = await _get(f"/library/sections/{section_id}/all?type=4")
+
+    by_show: dict[int, list[dict]] = {}
+    for mc in episodes_data.get("MediaContainer", {}).get("Metadata", []):
+        if mc.get("type") != "episode":
+            continue
+        ep = _parse_item(mc)
+        by_show.setdefault(int(mc.get("grandparentRatingKey") or 0), []).append(ep)
+
+    shows: list[dict] = []
+    for mc in shows_data.get("MediaContainer", {}).get("Metadata", []):
+        if mc.get("type") != "show":
+            continue
+        media_id = int(mc.get("ratingKey", 0))
+        seasons: dict[int, list[dict]] = {}
+        for ep in by_show.get(media_id, []):
+            seasons.setdefault(int(ep.get("season") or 0), []).append(ep)
+        shows.append({
+            "media_id": media_id,
+            "title": mc.get("title", "Unknown"),
+            "year": mc.get("year"),
+            "thumb": mc.get("thumb"),
+            "seasons": [
+                {
+                    "season": num,
+                    "episodes": sorted(seasons[num],
+                                       key=lambda e: e.get("episode") or 0),
+                }
+                # Season 0 is Plex's specials: kept, ordered after the numbered
+                # seasons the way Plex's own list puts it.
+                for num in sorted(seasons, key=lambda n: (n == 0, n))
+            ],
+        })
+    return shows
+
+
+async def get_tv_sections() -> list[dict]:
+    """Every show in every TV ('show') section, nested show -> seasons -> episodes."""
+    data = await _get("/library/sections")
+    sections = data.get("MediaContainer", {}).get("Directory", [])
+    shows: list[dict] = []
+    for section in sections:
+        if section.get("type", "") == "show":
+            shows.extend(await _get_tv_section(int(section["key"])))
+    shows.sort(key=lambda s: (s["title"] or "").casefold())
+    return shows
 
 
 def _audio_tracks(mc: dict) -> list[dict]:

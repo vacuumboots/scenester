@@ -748,7 +748,7 @@
   },
   "/api/library": {
    "get": {
-    "description": "Browse full library (movies + TV episodes).\n\nCached: the list only changes when the *arr stack imports something, and\nrebuilding it means pulling every item out of Plex (~0.9s, ~490KB) on a\nrequest the client makes on every page load. Serve the cached copy\nimmediately and refresh in the background once it goes stale. The response\nbytes are encoded and gzipped once per refresh, beside the cached list.",
+    "description": "Browse the movie library: every movie section, flat.\n\nTV is a separate listing (/api/tv). Cached: the list only changes when the\n*arr stack imports something, and\nrebuilding it means pulling every item out of Plex (~0.9s, ~490KB) on a\nrequest the client makes on every page load. Serve the cached copy\nimmediately and refresh in the background once it goes stale. The response\nbytes are encoded and gzipped once per refresh, beside the cached list.",
     "operationId": "library_api_library_get",
     "responses": {
      "200": {
@@ -1007,6 +1007,23 @@
      }
     },
     "summary": "Thumb"
+   }
+  },
+  "/api/tv": {
+   "get": {
+    "description": "Browse the TV library: shows with their seasons and episodes.\n\nKept apart from /api/library: movies are the default mode, and an episode\nmust never appear in the movie grid, its count or the subtitle-line index\n(which is built from the movie listing). Cached and gzipped the same way.",
+    "operationId": "tv_api_tv_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Tv"
    }
   },
   "/healthz": {

@@ -663,6 +663,35 @@ main {
   text-overflow: ellipsis;
 }
 
+/* Episodes are stills (16:9), not 2:3 posters: the wide box keeps a still
+   from being cropped to a sliver. Shows keep the 2:3 poster. */
+.card-episode .card-poster {
+  aspect-ratio: 16 / 9;
+}
+
+/* Season sections inside the episode grid: a full-width row, never a cell. */
+.tv-season-head {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-top: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.tv-season-head:first-child {
+  margin-top: 0;
+}
+
+.tv-season-count {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+
 /* ── Recently opened ──────────────────────────────────────────────── */
 
 .continue {
@@ -732,6 +761,84 @@ main {
   font-size: 12px;
   color: var(--text-dim);
   font-variant-numeric: tabular-nums;
+}
+
+.grid-meta-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+/* Movies | TV, in the meta row rather than the header: TV is available, not
+   in front of the films. 44px tall: the .seg-btn class otherwise wins over the
+   global button floor with its 36px min-height. */
+.library-mode .seg-btn {
+  min-height: 44px;
+  padding: 0 12px;
+  font-size: 12px;
+}
+
+/* ── TV mode: the open show, seasons, episode cards ──────────────────── */
+
+/* The open show's head: a 44px way back to the shows grid, then name + facts. */
+.tv-show-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+  min-width: 0;
+}
+
+.tv-back {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 12px 0 4px;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.tv-back svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.tv-show-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.tv-show-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tv-show-meta {
+  font-size: 12px;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* ── Sort and filter sheet ────────────────────────────────────────── */

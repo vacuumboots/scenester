@@ -232,6 +232,62 @@ def test_get_section_items_adds_episode_fields(serve):
     assert items[0]["file_path"] == "/media/tv/S01E02.mkv"
 
 
+# ── the TV tree ───────────────────────────────────────────────────────────
+
+def _tv_handler(request):
+    path = request.url.path
+    if path == "/library/sections":
+        return httpx.Response(200, json={"MediaContainer": {"Directory": [
+            {"key": "1", "type": "movie"},
+            {"key": "3", "type": "show"},
+        ]}})
+    if path == "/library/sections/3/all" and request.url.params.get("type") != "4":
+        return httpx.Response(200, json={"MediaContainer": {"Metadata": [
+            {"ratingKey": "500", "type": "show", "title": "Zeta Show", "year": 2001,
+             "thumb": "/library/metadata/500/thumb"},
+            {"ratingKey": "400", "type": "show", "title": "alpha show", "year": 2002,
+             "thumb": "/library/metadata/400/thumb"},
+        ]}})
+    if path == "/library/sections/3/all" and request.url.params.get("type") == "4":
+        return httpx.Response(200, json={"MediaContainer": {"Metadata": [
+            {"ratingKey": "501", "type": "episode", "title": "Second", "index": 2,
+             "parentIndex": 1, "grandparentTitle": "Zeta Show",
+             "grandparentRatingKey": "500", "parentYear": 2001, "duration": 1_000,
+             "Media": [{"height": 1080, "Part": [{"file": "/data/media/TV_Shows/Zeta/Season 1/e2.mkv"}]}]},
+            {"ratingKey": "502", "type": "episode", "title": "Special", "index": 1,
+             "parentIndex": 0, "grandparentTitle": "Zeta Show",
+             "grandparentRatingKey": "500", "year": 1999, "duration": 2_000,
+             "Media": [{"height": 1080, "Part": [{"file": "/data/media/TV_Shows/Zeta/Specials/sp.mkv"}]}]},
+            {"ratingKey": "503", "type": "episode", "title": "First", "index": 1,
+             "parentIndex": 1, "grandparentTitle": "Zeta Show",
+             "grandparentRatingKey": "500", "duration": 3_000},
+        ]}})
+    raise AssertionError(f"unexpected request {request.url}")
+
+
+def test_get_tv_sections_groups_episodes_under_show_and_season(serve):
+    serve(_tv_handler)
+    shows = _run(plex.get_tv_sections())
+    # Shows are sorted by title, case-insensitively; the movie section is ignored.
+    assert [s["title"] for s in shows] == ["alpha show", "Zeta Show"]
+    alpha, zeta = shows
+    assert alpha["seasons"] == []
+    assert zeta["media_id"] == 500 and zeta["year"] == 2001
+    # Numbered seasons first, specials (season 0) after, episodes by index.
+    assert [s["season"] for s in zeta["seasons"]] == [1, 0]
+    s1, specials = zeta["seasons"]
+    assert [e["title"] for e in s1["episodes"]] == ["First", "Second"]
+    ep = s1["episodes"][1]
+    assert ep["media_id"] == 501 and ep["type"] == "episode"
+    assert ep["show_title"] == "Zeta Show" and ep["season"] == 1 and ep["episode"] == 2
+    assert ep["file_path"] == "/media/TV_Shows/Zeta/Season 1/e2.mkv"
+    assert ep["year"] == 2001        # falls back to the show's parentYear
+    assert specials["episodes"][0]["year"] == 1999
+    assert specials["episodes"][0]["file_path"] == "/media/TV_Shows/Zeta/Specials/sp.mkv"
+    # A listed episode with no Media/Part is still a row, with an empty path.
+    assert s1["episodes"][0]["file_path"] == ""
+
+
 def test_get_metadata_movie_includes_tracks_directors_and_paths(serve):
     mp = {"title": "A Girl Walks Home Alone at Night", "ratingKey": "310",
           "duration": 6_000_000, "year": 2014, "summary": "Vampire.",

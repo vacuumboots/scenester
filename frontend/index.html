@@ -13,7 +13,7 @@
   <link rel="apple-touch-icon" href="static/trans.png">
   <link rel="manifest" href="manifest.json">
   <title>Scenester</title>
-  <link rel="stylesheet" href="static/style.css?v=2.17.0">
+  <link rel="stylesheet" href="static/style.css?v=2.18.0">
 </head>
 <body>
 
@@ -110,9 +110,33 @@
       <div class="continue-list" id="continue-list"></div>
     </div>
     <div class="grid-meta">
-      <span id="result-count"></span>
+      <div class="grid-meta-left">
+        <!-- Movies is the default mode. TV sits behind this switch rather than
+             in the header: available, not in front of the films. The two modes
+             never share a grid, a search field or a filter. -->
+        <div class="seg library-mode" id="library-mode" role="group" aria-label="Library mode">
+          <button type="button" class="seg-btn active" id="mode-movies" data-mode="movie"
+                  aria-pressed="true" onclick="setLibraryMode('movie')">Movies</button>
+          <button type="button" class="seg-btn" id="mode-tv" data-mode="tv"
+                  aria-pressed="false" onclick="setLibraryMode('tv')">TV</button>
+        </div>
+        <span id="result-count"></span>
+      </div>
       <button type="button" class="clip-shortcut" id="clip-shortcut-link"
               style="display:none" aria-pressed="false" onclick="toggleClipsView()">Clips</button>
+    </div>
+    <!-- One show open in TV mode: a 44px way back to all shows, the show's
+         name, its facts. Seasons are headings inside the episode grid. -->
+    <div class="tv-show-head" id="tv-show-head" hidden>
+      <button type="button" class="tv-back" id="tv-show-back" onclick="closeTvShow()"
+              aria-label="Back to all shows">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+        <span>Shows</span>
+      </button>
+      <div class="tv-show-text">
+        <span class="tv-show-title" id="tv-show-title"></span>
+        <span class="tv-show-meta" id="tv-show-meta"></span>
+      </div>
     </div>
     <div class="grid" id="library-grid"></div>
     <div class="empty-state" id="empty-state" style="display:none">
@@ -598,7 +622,7 @@
   </div>
 </div>
 
-<script type="module" src="static/js/main.js?v=2.17.0"></script>
+<script type="module" src="static/js/main.js?v=2.18.0"></script>
 <script>
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("sw.js");

@@ -1,5 +1,44 @@
 # Scenester Changelog
 
+## 2026-12-29 · v2.18.0: TV mode, kept separate from the movies
+
+The TV collection is in, and it never mingles with the films: Movies stays the
+default view and a small **Movies | TV** switch on the library row is the only
+way into TV.
+
+- **A second listing, not a flag on the first.** `GET /api/tv` returns the TV
+  tree from Plex's show sections: shows with nested seasons and episodes
+  (`plex.get_tv_sections`). `/api/library` is still movies only, so the movie
+  grid, its count and the subtitle-line quote index are untouched by 3,246
+  episodes. The TV body is cached and gzipped the same way as the movie body,
+  and the shared serving path is now one `_serve_listing` helper.
+- **TV mode is two levels.** The grid shows posters of shows (name, year,
+  season and episode count). Tapping a show opens its own view: a 44px back
+  pill to all shows, the show's name and facts, then season headings
+  (Season N, Specials after the numbered seasons) over 16:9 episode cards
+  showing the episode title and `SxxEyy · runtime`. Episodes are pulled from
+  Plex's episode query (`type=4`) because a show entry has no playable file.
+- **Separate search, separate recents.** In TV mode the search field matches
+  show titles, or episode titles inside an open show; the Dialogue toggle is
+  hidden because the quote index is built from the movie listing. TV keeps its
+  own "Recently opened" list (`scenester.recent.tv`) so a TV clipping run
+  cannot push the films out of the movie row.
+- **The editor needed nothing new.** Episodes already carried the fields the
+  clip path and naming expect (`show_title`, `season`, `episode`, and the show
+  year via `parentYear` when the episode has none); the moment index, Lines tab
+  and export work per episode as they do per film.
+- **TV is fetched on demand**, the first time TV is selected, so a movie
+  session pays nothing for it. The mode is not persisted: a cold start is
+  Movies.
+- `scripts/check_tokens.py` now understands `var(--token, fallback)` (it was
+  failing on `--cap-sweep`, a runtime token with a fallback). The OpenAPI
+  snapshot was regenerated deliberately for the new route, and `/api/library`'s
+  docstring now says what it returns.
+
+468 backend tests, 54 Playwright runs (10 new in
+`tests/frontend/specs/library-tv.spec.js`).
+
+
 ## 2026-12-28 · v2.17.0: the synopsis moves to the editor
 
 The Plex synopsis was 120 characters of clamped text on every library card

@@ -1,0 +1,100 @@
+{
+  "shows": [
+    {
+      "media_id": 15109,
+      "title": "A.D. Police Files",
+      "year": 1990,
+      "thumb": "/library/metadata/15109/thumb/1797049807",
+      "seasons": [
+        {
+          "season": 1,
+          "episodes": [
+            {
+              "title": "The Phantom Woman",
+              "year": 1990,
+              "thumb": "/library/metadata/15111/thumb/1758516534",
+              "media_id": 15111,
+              "type": "episode",
+              "duration": 1574941,
+              "file_path": "/media/TV_Shows/AD Police Files (1990)/AD_Police_Files_-_01.mkv",
+              "show_title": "A.D. Police Files",
+              "season": 1,
+              "episode": 1
+            },
+            {
+              "title": "The Ripper",
+              "year": 1990,
+              "thumb": "/library/metadata/15112/thumb/1758516535",
+              "media_id": 15112,
+              "type": "episode",
+              "duration": 1641641,
+              "file_path": "/media/TV_Shows/AD Police Files (1990)/AD_Police_Files_-_02.mkv",
+              "show_title": "A.D. Police Files",
+              "season": 1,
+              "episode": 2
+            }
+          ]
+        },
+        {
+          "season": 2,
+          "episodes": [
+            {
+              "title": "Season Two Opener",
+              "year": 1990,
+              "thumb": "/library/metadata/15200/thumb/1758516540",
+              "media_id": 15200,
+              "type": "episode",
+              "duration": 1500000,
+              "file_path": "/media/TV_Shows/AD Police Files (1990)/Season 2/AD_Police_Files_-_S02E01.mkv",
+              "show_title": "A.D. Police Files",
+              "season": 2,
+              "episode": 1
+            }
+          ]
+        },
+        {
+          "season": 0,
+          "episodes": [
+            {
+              "title": "Special",
+              "year": 1990,
+              "thumb": "/library/metadata/15119/thumb/1758516539",
+              "media_id": 15119,
+              "type": "episode",
+              "duration": 900000,
+              "file_path": "/media/TV_Shows/AD Police Files (1990)/Specials/sp.mkv",
+              "show_title": "A.D. Police Files",
+              "season": 0,
+              "episode": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "media_id": 2862,
+      "title": "All Watched Over by Machines of Loving Grace",
+      "year": 2011,
+      "thumb": "/library/metadata/2862/thumb/1788000000",
+      "seasons": [
+        {
+          "season": 1,
+          "episodes": [
+            {
+              "title": "Love and Power",
+              "year": 2011,
+              "thumb": "/library/metadata/28630/thumb/1788000001",
+              "media_id": 28630,
+              "type": "episode",
+              "duration": 3000000,
+              "file_path": "/media/TV_Shows/All Watched Over (2011)/Season 1/e01.mkv",
+              "show_title": "All Watched Over by Machines of Loving Grace",
+              "season": 1,
+              "episode": 1
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
