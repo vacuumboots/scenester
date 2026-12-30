@@ -4,7 +4,8 @@ Scenester is a tool I actually use to clip films out of my Plex library, not a
 demo built to look like one. This roadmap is ordered by what a stranger hits
 first: the repo, the README, the code, then the details.
 
-Last updated 2026-12-26 (P2.9 export size shipped as v2.11.0: quantiser 30, no
+Last updated 2026-12-30 (TV mode shipped as v2.18.0, its back navigation as
+v2.18.1; P2.9 export size shipped as v2.11.0: quantiser 30, no
 upscaling, encoder token in the filename; P2.7 router split shipped as v2.7.0;
 P2 frontend ES modules shipped as v2.8.0, closing P2). Current state: P0 and P1
 are shipped (unprivileged
@@ -31,6 +32,13 @@ v1.3.0 added the beat index: one cached pass set per film turns its camera cuts
 into a grid of tappable beats, so an edit can start from a picture instead of a
 dragged playhead. See `docs/ARCHITECTURE.md` for the signals, the grouping and
 the memory failure that shaped the design.
+
+v2.18.0 added TV mode on the owner's request, kept deliberately quiet: a
+`Movies | TV` switch on the library row opens a second tree (shows -> seasons
+-> episodes) from `GET /api/tv`, never mixed into the movie listing, its count
+or the quote index; 127 shows and 3,246 episodes in this library. v2.18.1 gave
+the show view its own history entry so the phone's back button walks editor ->
+show -> all shows -> Movies. 468 backend tests, 60 Playwright runs.
 
 ## How this is prioritised
 
