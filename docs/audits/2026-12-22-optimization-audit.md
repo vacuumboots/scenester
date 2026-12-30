@@ -209,7 +209,8 @@ pull on:
   cuts become ~17 tap targets per ten minutes, deterministically, no weights,
   no GPU, 3.3x realtime on 4 cores. Reaching for PySceneDetect/OpenCV was
   tried and dropped: the reference episode went from 61 s to 19 s.
-- **A written boundary for a learned component.** `ROADMAP.md` P4: the model
+- **A written boundary for a learned component.** `ROADMAP.md` (Not doing:
+  semantic beats, parked): the model
   ranks candidate beat ids, it never looks at the film; beat ids back, never
   timestamps; every id validated against the index; retry once, then give up
   rather than ship a guess; off unless `SCENESTER_LLM_*` is configured;
@@ -222,7 +223,7 @@ pull on:
   the "cheap disproof first" habit: a weekend of scoring before five UI phases.
 - **Measured economics.** ~$0.002 per film at cheap-model pricing, ~4 KB cached
   per film, 5-20 s per film against 30 min+ of ffmpeg scan per film. The table
-  is in `ROADMAP.md`.
+  is in `docs/HISTORY.md`.
 
 Where an optimisation budget would buy AI capability, in order:
 

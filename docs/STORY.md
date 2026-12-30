@@ -2,7 +2,9 @@
 
 **Status: imagined.** Written 2026-12-24 at the owner's request. The beginning is
 the real git history; the ending assumes every roadmap item is done and every
-test passes, which is not true yet. What is still open lives in `ROADMAP.md`.
+test passes. That assumption held from v2.18.1 (2026-12-30), apart from optional
+outward-facing extras; what still stands open, and what is deliberately not
+done, lives in `ROADMAP.md`.
 
 ## The beginning
 
