@@ -6,7 +6,7 @@ frame-accurate 1080p clip.
 
 [![CI](https://github.com/vacuumboots/scenester/actions/workflows/ci.yml/badge.svg)](https://github.com/vacuumboots/scenester/actions/workflows/ci.yml)
 [![Publish image](https://github.com/vacuumboots/scenester/actions/workflows/docker-publish.yml/badge.svg)](https://github.com/vacuumboots/scenester/actions/workflows/docker-publish.yml)
-[![tests](https://img.shields.io/badge/tests-463%20passing-brightgreen)](#development)
+[![tests](https://img.shields.io/badge/tests-468%20passing-brightgreen)](#development)
 [![python](https://img.shields.io/badge/python-3.12-blue)](https://www.python.org)
 [![license](https://img.shields.io/badge/license-MIT-lightgrey)](LICENSE)
 [![release](https://img.shields.io/github/v/release/vacuumboots/scenester)](https://github.com/vacuumboots/scenester/releases)
@@ -15,9 +15,9 @@ Self-hosted, one container, no database. It runs unprivileged, exports through
 ffmpeg on the server, and uses an Intel iGPU if you have one.
 
 <p align="center">
-  <img src="screenshots/demo.gif" alt="Jumping to a beat, selecting six dialogue lines, and making a cut from The Passion of Joan of Arc" width="88%">
+  <img src="screenshots/demo.webp" alt="Jumping to a moment, selecting six dialogue lines, and making a cut from The Passion of Joan of Arc" width="88%">
   <br>
-  <sub>Jump to a beat, pick a run of dialogue, make the cut. Recorded from a live instance on
+  <sub>Jump to a moment, pick a run of dialogue, make the cut. Recorded from a live instance on
   a public-domain film by <code>scripts/record_demo.py</code>.</sub>
 </p>
 
@@ -25,7 +25,7 @@ ffmpeg on the server, and uses an Intel iGPU if you have one.
   <img src="screenshots/library-desktop.jpg" alt="Scenester movie library grid on desktop" width="62%">
   <br>
   <sub>The library grid, searchable and sortable. Shown with a demo library of fourteen
-  public-domain films: the real one is 2,106 titles, and their artwork is not mine to
+  public-domain films: the real one is 2,124 titles, and their artwork is not mine to
   republish.</sub>
 </p>
 
@@ -42,7 +42,14 @@ ffmpeg on the server, and uses an Intel iGPU if you have one.
 </p>
 
 <details>
-<summary>More screenshots: quote search, the film strip, transcript search, mobile</summary>
+<summary>More screenshots: TV mode, quote search, the film strip, transcript search, mobile</summary>
+
+<p align="center">
+  <img src="screenshots/library-desktop-tv.jpg" alt="TV mode: the library switch set to TV, shows as a poster grid" width="62%">
+  <br>
+  <sub>TV is a mode of its own on the same switch, never mixed with the films: shows are a
+  poster grid with their seasons inside. Shown with the same demo library listed as shows.</sub>
+</p>
 
 <p align="center">
   <img src="screenshots/library-desktop-quote-search.jpg" alt="Searching every movie's dialogue by quote" width="62%">
@@ -478,8 +485,9 @@ one shape of request line rather than two. The event list and field names are in
 
 The demo loop is generated, not hand-recorded. `scripts/record_demo.py` drives
 a real instance in headless Chrome over the DevTools Protocol, clicks the app's
-own buttons, and captures frames for ffmpeg to assemble. Point it at your own
-instance to re-shoot the loop.
+own buttons, and captures frames; `scripts/assemble_demo.py` turns them into the
+animated WebP. (A GIF of the same frames is 4 MB; the WebP is 0.5 MB.) Point it
+at your own instance to re-shoot the loop.
 
 ### Keyboard shortcuts
 

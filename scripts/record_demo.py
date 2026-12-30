@@ -9,9 +9,12 @@ with a 1,920-film Plex library, which is why the numbers in it are real.
     export SCENESTER_URL=https://your-host/scenester/
     export SCENESTER_ACCESS_TOKEN=...        # omit if the access gate is off
     python3 scripts/record_demo.py            # frames land in ./demo/frames
-    ffmpeg -y -framerate 9 -i demo/frames/f%05d.png \
-      -vf "scale=880:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=128:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle" \
-      -loop 0 screenshots/demo.gif
+    python3 scripts/assemble_demo.py          # -> screenshots/demo.webp
+
+Animated WebP, not GIF: the same loop is ~0.5 MB against a GIF's ~4 MB, and
+GitHub serves README images from the repo raw proxy byte for byte, so it plays
+inline like a GIF. `assemble_demo.py --gif` writes the ffmpeg-optimised GIF
+instead if a viewer needs one.
 
 Requires: pip install websocket-client, and Chrome at the CHROME path below.
 Use an interpreter that actually has it: on a Homebrew Python (externally
@@ -164,12 +167,19 @@ def main():
             if (c.js("document.querySelectorAll('#library-grid .card').length") or 0) > 20:
                 break
             time.sleep(0.25)
+        # Hide the now-playing banner (it names whatever the owner has open in
+        # Plex, and the session poll can raise it mid-recording) and the clips
+        # gallery with !important, so neither can slip into the loop.
         c.js(
             "(() => {"
-            " const g = document.querySelector('#clip-gallery');"
-            " if (g) g.style.display = 'none';"
-            " const l = document.querySelector('#clip-shortcut-link');"
-            " if (l) l.style.display = 'none';"
+            " if (document.getElementById('shot-hide')) return;"
+            " const st = document.createElement('style'); st.id = 'shot-hide';"
+            " st.textContent = '#now-playing, #clip-gallery, #clip-shortcut-link"
+            " { display: none !important; }';"
+            " document.head.appendChild(st); })()"
+        )
+        c.js(
+            "(() => {"
             " const s = document.querySelector('#search');"
             f" s.value = {FILM_QUERY!r};"
             " s.dispatchEvent(new Event('input', {bubbles:true})); })()"

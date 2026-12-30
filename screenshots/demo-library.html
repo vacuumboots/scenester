@@ -9,13 +9,16 @@
 <body>
 <!--
   Screenshot scaffold, not shipped code. The README needs a wall of posters and
-  the real library is 2,106 commercial films, so this renders the app's own
-  header, card markup and stylesheet over a public-domain demo library (all
-  pre-1930, hence free to show). Posters came from scripts/fetch_demo_posters.py.
+  the real library is 2,124 commercial films, so this renders the app's own
+  header, grid-meta row, card markup and stylesheet over a public-domain demo
+  library (all pre-1930, hence free to show). Posters came from
+  scripts/fetch_demo_posters.py.
 
-  Keep the markup in step with frontend/index.html (header) and renderCard() in
-  frontend/static/app.js (cards). It renders against the live stylesheet, so a
-  class renamed in the app shows up here immediately as an unstyled block.
+  Keep the markup in step with frontend/index.html (header, grid-meta, cards)
+  and renderCard() in frontend/static/js/library.js. It renders against the
+  live stylesheet, so a class renamed in the app shows up here immediately as
+  an unstyled block. ?mode=tv swaps the grid for TV mode's show cards, the
+  same markup renderShowCard() produces.
 -->
 <div class="app">
   <header id="app-header">
@@ -40,41 +43,79 @@
   </header>
 
   <main id="main">
-    <div class="grid" id="library-grid"></div>
+    <div id="library-view">
+      <div class="grid-meta">
+        <div class="grid-meta-left">
+          <div class="seg library-mode" id="library-mode" role="group" aria-label="Library mode">
+            <button type="button" class="seg-btn" id="mode-movies" data-mode="movie"
+                    aria-pressed="true">Movies</button>
+            <button type="button" class="seg-btn" id="mode-tv" data-mode="tv"
+                    aria-pressed="false">TV</button>
+          </div>
+          <span id="result-count"></span>
+        </div>
+        <button type="button" class="clip-shortcut" id="clip-shortcut-link"
+                style="display:none" aria-pressed="false">Clips</button>
+      </div>
+      <div class="grid" id="library-grid"></div>
+    </div>
   </main>
 </div>
 <script>
 var FILMS = [
-  ["The Cabinet of Dr. Caligari", 1920, "1h 7m", "the-cabinet-of-dr-caligari"],
-  ["Nosferatu", 1922, "1h 34m", "nosferatu"],
-  ["Haxan", 1922, "1h 45m", "haxan"],
-  ["The Phantom Carriage", 1921, "1h 47m", "the-phantom-carriage"],
-  ["Sherlock Jr.", 1924, "46m", "sherlock-jr"],
-  ["He Who Gets Slapped", 1924, "1h 15m", "he-who-gets-slapped"],
-  ["Battleship Potemkin", 1925, "1h 12m", "battleship-potemkin"],
-  ["The Gold Rush", 1925, "1h 35m", "the-gold-rush"],
-  ["The General", 1926, "1h 19m", "the-general"],
-  ["3 Bad Men", 1926, "1h 32m", "3-bad-men"],
-  ["Four Sons", 1928, "1h 40m", "four-sons"],
-  ["The Passion of Joan of Arc", 1928, "1h 21m", "the-passion-of-joan-of-arc"],
-  ["Un Chien Andalou", 1929, "16m", "un-chien-andalou"],
-  ["Man with a Movie Camera", 1929, "1h 8m", "man-with-a-movie-camera"]
+  ["The Cabinet of Dr. Caligari", 1920, "1h 7m", "the-cabinet-of-dr-caligari", 3],
+  ["Nosferatu", 1922, "1h 34m", "nosferatu", 4],
+  ["Haxan", 1922, "1h 45m", "haxan", 3],
+  ["The Phantom Carriage", 1921, "1h 47m", "the-phantom-carriage", 4],
+  ["Sherlock Jr.", 1924, "46m", "sherlock-jr", 1],
+  ["He Who Gets Slapped", 1924, "1h 15m", "he-who-gets-slapped", 3],
+  ["Battleship Potemkin", 1925, "1h 12m", "battleship-potemkin", 4],
+  ["The Gold Rush", 1925, "1h 35m", "the-gold-rush", 4],
+  ["The General", 1926, "1h 19m", "the-general", 4],
+  ["3 Bad Men", 1926, "1h 32m", "3-bad-men", 3],
+  ["Four Sons", 1928, "1h 40m", "four-sons", 4],
+  ["The Passion of Joan of Arc", 1928, "1h 21m", "the-passion-of-joan-of-arc", 5],
+  ["Un Chien Andalou", 1929, "16m", "un-chien-andalou", 1],
+  ["Man with a Movie Camera", 1929, "1h 8m", "man-with-a-movie-camera", 4]
 ];
 
-// The same shape renderCard() produces in the app: poster, name, meta. No tail
-// here because every demo title is clean, which is the point of the demo.
+var tv = new URLSearchParams(location.search).get("mode") === "tv";
 var grid = document.getElementById("library-grid");
 var html = "";
 for (var i = 0; i < FILMS.length; i++) {
   var f = FILMS[i];
-  html += '<div class="card">'
-    + '<div class="card-poster"><img class="card-thumb" loading="lazy" decoding="async"'
-    + ' src="demo-posters/' + f[3] + '.jpg" alt=""></div>'
-    + '<div class="card-name">' + f[0] + '</div>'
-    + '<div class="card-meta">' + f[1] + ', ' + f[2] + '</div>'
-    + '</div>';
+  if (tv) {
+    // The same shape renderShowCard() produces in the app: poster, show name,
+    // "year · N seasons · M episodes". The episode counts are demo data.
+    html += '<div class="card card-show" data-show="' + (i + 1) + '">'
+      + '<div class="card-poster"><img class="card-thumb" loading="lazy" decoding="async"'
+      + ' src="demo-posters/' + f[3] + '.jpg" alt=""></div>'
+      + '<div class="card-name">' + f[0] + '</div>'
+      + '<div class="card-meta">' + f[1] + ' · 1 season · ' + f[4]
+      + (f[4] === 1 ? ' episode' : ' episodes') + '</div>'
+      + '</div>';
+  } else {
+    // The same shape renderCard() produces in the app: poster, name, meta. No
+    // tail here because every demo title is clean, which is the point.
+    html += '<div class="card">'
+      + '<div class="card-poster"><img class="card-thumb" loading="lazy" decoding="async"'
+      + ' src="demo-posters/' + f[3] + '.jpg" alt=""></div>'
+      + '<div class="card-name">' + f[0] + '</div>'
+      + '<div class="card-meta">' + f[1] + ', ' + f[2] + '</div>'
+      + '</div>';
+  }
 }
 grid.innerHTML = html;
+
+document.getElementById("result-count").textContent =
+  FILMS.length + (tv ? " shows" : " films");
+var on = document.getElementById(tv ? "mode-tv" : "mode-movies");
+var off = document.getElementById(tv ? "mode-movies" : "mode-tv");
+on.classList.add("active");
+on.setAttribute("aria-pressed", "true");
+off.setAttribute("aria-pressed", "false");
+document.getElementById("search").placeholder = tv ? "Search shows" : "Search titles";
+if (tv) document.getElementById("search-mode-btn").hidden = true;
 </script>
 </body>
 </html>

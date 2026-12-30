@@ -68,6 +68,22 @@ def shoot(c, name, width, height, scale, steps):
           "(clipped above the bar)" if clip else "")
 
 
+def hide_owner_chrome(c):
+    """Hide the parts of the live instance that belong to its owner, not to
+    the screenshot: the now-playing banner (it names whatever the owner has
+    open in Plex, and the session poll can raise it mid-shoot), and the clips
+    gallery with the owner's own export filenames. A <style> with !important
+    rather than inline display, so the poll cannot bring the banner back; each
+    navigation needs it again."""
+    c.js("""(() => {
+      if (document.getElementById('shot-hide')) return;
+      const st = document.createElement('style');
+      st.id = 'shot-hide';
+      st.textContent = '#now-playing, #clip-gallery, #clip-shortcut-link { display: none !important; }';
+      document.head.appendChild(st);
+    })()""")
+
+
 def home(c):
     """The grid, sorted oldest-first: every visible poster is pre-1930, which is
     public domain in the US, and the cards continue past the fold so the shot
@@ -75,12 +91,9 @@ def home(c):
     exports and their filenames are not part of this picture."""
     c.send("Page.navigate", url=URL)
     _wait(c, "document.querySelectorAll('#library-grid .card').length > 3", 30)
+    hide_owner_chrome(c)
     time.sleep(0.6)
     c.js("""(() => {
-      const gallery = document.querySelector('#clip-gallery');
-      if (gallery) gallery.style.display = 'none';
-      const link = document.querySelector('#clip-shortcut-link');
-      if (link) link.style.display = 'none';
       const s = document.querySelector('#search');
       s.value = '192';
       s.dispatchEvent(new Event('input', {bubbles:true}));
@@ -215,8 +228,12 @@ def shot_line_search(c):
 def shot_quote_search(c):
     c.send("Page.navigate", url=URL)
     _wait(c, "document.querySelectorAll('#library-grid .card').length > 3", 30)
-    c.js("(() => { if (typeof _searchMode !== 'undefined'"
-         " && _searchMode !== 'quote') toggleSearchMode(); })()")
+    hide_owner_chrome(c)
+    # Quote search is one toggle on the search field (#search-mode-btn); the old
+    # module globals stopped existing in the ES-module split (v2.8.0), so ask
+    # the button's own state instead of reading a variable.
+    c.js("(() => { const b=document.querySelector('#search-mode-btn');"
+         " if (b && !b.classList.contains('on')) b.click(); })()")
     time.sleep(0.4)
     c.js("""(() => { const s=document.querySelector('#search');
       s.value='astounding drama'; s.dispatchEvent(new Event('input', {bubbles:true})); })()""")

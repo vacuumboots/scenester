@@ -24,11 +24,15 @@ try:
     c = rd.CDP(ws)
     c.send("Page.enable")
     c.send("Runtime.enable")
-    for name, (w, h, scale) in {"library-desktop": (1440, 780, 2),
-                                "library-mobile-manual": (430, 932, 2)}.items():
+    for name, (w, h, scale, query) in {
+            "library-desktop": (1440, 780, 2, ""),
+            "library-mobile-manual": (430, 932, 2, ""),
+            # TV mode's shows grid, the same demo library as show cards.
+            "library-desktop-tv": (1440, 780, 2, "?mode=tv"),
+    }.items():
         c.send("Emulation.setDeviceMetricsOverride", width=w, height=h,
                deviceScaleFactor=scale, mobile=(w < 700))
-        c.send("Page.navigate", url=PAGE)
+        c.send("Page.navigate", url=PAGE + query)
         time.sleep(1.6)
         ready = c.js("Array.from(document.images).every(i => i.complete && i.naturalWidth > 0)")
         print(name, "images ready:", ready)
