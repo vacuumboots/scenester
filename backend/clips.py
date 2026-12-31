@@ -376,8 +376,8 @@ def build_clip_cmd(
 def scale_filter(vertical: bool) -> str:
     """The geometry filter: a 9:16 centre crop for social, else up to 1920 wide.
 
-    The width is a *ceiling*, not a target: 31 of 60 sampled sources are
-    narrower than 1920 (9 below 720p), and `scale=1920:-2` upscaled all of
+    The width is a *ceiling*, not a target: many sampled sources are
+    narrower than 1920 (some below 720p), and `scale=1920:-2` upscaled all of
     them. A 1280x720 source exported at 5.37 Mbps instead of 2.56 for the same
     picture. `trunc(min(1920,iw)/2)*2` keeps the result even (h264 needs even
     dimensions) and leaves anything at or above 1920 untouched.

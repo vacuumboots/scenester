@@ -14,7 +14,7 @@ damage after the platform re-encoded it again.
 | Tim and Eric's Billion Dollar Movie, 157 s | 1280x720, 2610 kbps | 1236 kbps | 0.47x |
 | A Serious Man, 119 s | 1920x1040, 2150 kbps | 1740 kbps | 0.81x |
 
-Every source in his library is 1080p (or 720p) H.264 at 2.0-2.6 Mbps. An export
+Sources in his library are typically 1080p (or 720p) H.264 at around 2.0-2.6 Mbps. An export
 below the source's own bitrate cannot be transparent, and a platform re-encode
 of it compounds the loss.
 

@@ -42,7 +42,7 @@ export function stopBeatPolling() {
 export var beatIndexed = null;   // {media_id: true}; null until the first fetch lands
 var beatActive = {};      // {media_id: {progress, queued}}
 var beatJobsTimer = null;
-// "all" | "ready" | "none". A library of 2,106 films is mostly unindexed, so
+// "all" | "ready" | "none". A large library is mostly unindexed, so
 // finding the ones you can edit by beat is the practical question, and finding
 // the ones you cannot is how you pick what to scan next.
 export var beatFilter = "all";
@@ -61,14 +61,14 @@ export function refreshBeatJobs() {
       paintBeatBadges();
       // A scan finishing changes which films belong in a filtered grid, so the
       // grid has to be rebuilt. Only when membership actually changed: the poll
-      // runs every 5s during a scan and re-rendering 2,000 cards on each tick
+      // runs every 5s during a scan and re-rendering a large grid on each tick
       // would be absurd.
       var count = (d.indexed || []).length;
       if (count !== beatIndexedCount) {
         beatIndexedCount = count;
         if (beatFilter === "ready" || beatFilter === "none") renderLibrary(getSearchText());
       }
-      // Poll only while a scan is in flight: a grid of 2,000 cards must not
+      // Poll only while a scan is in flight: a large card grid must not
       // poll for nothing, and a finished scan changes one badge once.
       stopBeatJobsPolling();
       if (jobs.length) beatJobsTimer = setTimeout(refreshBeatJobs, 5000);
@@ -513,7 +513,7 @@ function paintBeatFilterButtons() {
 }
 
 // Called once, before the first loadLibrary: a refresh should not drop you back
-// on all 2,106 films when you were looking at the fifteen you can edit by beat.
+// on the whole library when you were looking at the films you can edit by beat.
 export function restoreBeatFilter() {
   beatFilter = readStoredBeatFilter();
   paintBeatFilterButtons();

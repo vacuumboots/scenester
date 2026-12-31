@@ -4,7 +4,7 @@ The Prometheus scrape: counters, histograms and the text they render to.
 GET /metrics with no exporter and no dependency: Prometheus text format is
 string formatting, and every number below is already counted somewhere in the
 process. No label is derived from a media id, a filename or a query string:
-the library is 2,107 films and a label per title is a cardinality bomb. Labels
+a large library and a label per title is a cardinality bomb. Labels
 are bounded enums only (tier, cache, route, status).
 """
 

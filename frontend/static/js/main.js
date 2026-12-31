@@ -80,7 +80,7 @@ export function init() {
   });
 
   // Cards are role=button tabindex=0; Enter and Space open the film, the way
-  // a real button does. Delegated on the grid so 2,121 cards cost one listener.
+  // a real button does. Delegated on the grid so a large card grid costs one listener.
   // A show card (.card[data-show]) opens its show view instead of an item.
   if (dom.libraryGrid) dom.libraryGrid.addEventListener("keydown", function(ev) {
     if (ev.key !== "Enter" && ev.key !== " ") return;

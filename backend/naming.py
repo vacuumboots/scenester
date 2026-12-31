@@ -120,8 +120,8 @@ def clip_basename(
     Episodes:  Show_Title_S01E03_12345_5307.2-5337.4
     """
     title = slugify(meta.get("title", "Unknown"))
-    # The library holds same-titled films (three "Mother", two "Bottle Rocket")
-    # and duplicate copies. Year separates most of them; the media id is the
+    # The library holds films with the same title and duplicate copies.
+    # Year separates most of them; the media id is the
     # only true unique key, because duplicates share a title AND a year.
     year = meta.get("year")
     if year:

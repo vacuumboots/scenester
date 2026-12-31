@@ -32,7 +32,7 @@ way into TV.
 - **A second listing, not a flag on the first.** `GET /api/tv` returns the TV
   tree from Plex's show sections: shows with nested seasons and episodes
   (`plex.get_tv_sections`). `/api/library` is still movies only, so the movie
-  grid, its count and the subtitle-line quote index are untouched by 3,246
+  grid, its count and the subtitle-line quote index are untouched by the TV
   episodes. The TV body is cached and gzipped the same way as the movie body,
   and the shared serving path is now one `_serve_listing` helper.
 - **TV mode is two levels.** The grid shows posters of shows (name, year,
@@ -66,7 +66,7 @@ way into TV.
 
 The Plex synopsis was 120 characters of clamped text on every library card
 (v2.6.11): two lines of a paragraph nobody finishes on a poster grid, on top of
-a payload that carried a cut of it for all 2,100 films.
+a payload that carried a cut of it for every film in a large library.
 
 - **Cards are poster, title, runtime and year again.** `.card-syn` is gone, and
   `_get_section_items` no longer returns `summary` - `/api/library` drops the
@@ -269,8 +269,8 @@ A 58 s clip of *100 Yen Love* came out at 29.4 MB. It was not the captions
 (that film's captionless clip the day before was 6.2 Mbps against the captioned
 one's 3.9); the encoder was a constant-quality target with no size bound, the
 exports cost 2-6x the bitrate of the sources they were cut from (13 of 15
-recent clips above source, median 2.2x), and `scale=1920:-2` upscaled the 52%
-of the library narrower than 1920. Full measurements:
+recent clips above source, median 2.2x), and `scale=1920:-2` upscaled many
+titles in the library that were narrower than 1920. Full measurements:
 `docs/audits/2026-12-26-clip-size.md`.
 
 - **ICQ 23 -> 30** (`clips.VAAPI_ENCODE_QUALITY`), and the libx264 fallback
@@ -284,7 +284,7 @@ of the library narrower than 1920. Full measurements:
 - **The width is a ceiling, not a target.** `scale_filter(False)` is
   `scale=w='trunc(min(1920,iw)/2)*2':h=-2` and the full-GPU tier's
   `scale_vaapi` matches: a 1280x720 source exported at 5.37 Mbps instead of
-  2.56 for the same picture, and 1.27 Mbps at q30. 31 of 60 sampled sources are
+  2.56 for the same picture, and 1.27 Mbps at q30. Many sampled sources are
   below 1920 wide. Vertical still fills 1080x1920 (the crop out of a 1080p
   source is ~607x1080; capping it would ship 607-wide verticals).
 - **The encoder is in the filename: `-q30`.** The clip cache is the filename, so
@@ -614,7 +614,7 @@ plus the first Playwright suite in CI. Cache busters: style.css 138, app.js 126.
 - **Cards open from the keyboard.** Library cards were `div.card[onclick]` with
   no role and no tabindex, so a keyboard or screen reader could not open a film.
   They are `role="button" tabindex="0"` now, and one delegated keydown on the
-  grid handles Enter and Space (2,121 cards, one listener).
+  grid handles Enter and Space (the whole grid, one listener).
 - **tests/frontend: Playwright, chromium, no app dependency.** `npm test` in
   `tests/frontend` serves `frontend/` with `python3 -m http.server` and answers
   every `/api/` call from recorded fixtures (copies of live responses captured
@@ -687,9 +687,9 @@ are unchanged.
 - `quotes.sqlite_built` logs `parsed` and `films`; `SCENESTER_QUOTE_STORE` is in
   the README config table.
 
-Measured on plexy-1 with the real library (1,538 films with sidecars, 1.48M
-lines), the JSON store on the live v2.6.11 container against a side-by-side
-container of this image with `SCENESTER_QUOTE_STORE=sqlite`:
+Measured on plexy-1 with the real library (films with sidecars), the JSON
+store on the live v2.6.11 container against a side-by-side container of this
+image with `SCENESTER_QUOTE_STORE=sqlite`:
 
 - 29 recorded queries (whole words, phrases, `don't`, `let's go`, `3.14`,
   `café`, `aaa`, `zzqqxx`, the 1-character refusal) returned byte-identical
@@ -700,7 +700,7 @@ container of this image with `SCENESTER_QUOTE_STORE=sqlite`:
 - RSS: 823.7 MiB for the JSON container, 55.5 to 74.3 MiB for the SQLite one.
 - Cold load: `quotes.json` loads in 4.12 s; the SQLite store verifies every
   fingerprint and reuses every row in 0.21 s (container ready ~4 s after
-  restart, zero re-parses). One-off build from no cache: 1,536 subtitles parsed
+  restart, zero re-parses). One-off build from no cache: the library's subtitles parsed
   in about 2.5 minutes, `quotes.sqlite` 168 MB.
 
 ## 2026-12-24 · v2.6.11: the last three P2.8 items (synopsis, plain words, panel in view)
@@ -709,12 +709,10 @@ P2.8 batch 3. Cache busters: style.css 137, app.js 124, mobile.js 100.
 
 - **A synopsis line on library cards.** `_get_section_items` now carries
   `summary` (one line of Plex synopsis, whitespace collapsed, cut on a word
-  boundary at 120 chars with an ellipsis; 2,091 of 2,121 films have one) and
-  every card renders it under the runtime in a fixed two-line box, so the
-  three "Little Forest" cards read differently on the grid: "A young woman
-  grows tired of life in the city and returns to her hometown..." against
-  "Ichiko (Ai Hashimoto) lived in a big city..." and "Ichiko lived in a big
-  city...". A card with no summary keeps the same height.
+  boundary at 120 chars with an ellipsis; most films have one) and
+  every card renders it under the runtime in a fixed two-line box, so
+  films with the same title read differently on the grid. A card with no
+  summary keeps the same height.
 - **Plain words on the editor.** A vocabulary table in `docs/UI-VOCABULARY.md`
   maps every developer term to what the phone now says: Beats becomes Moments,
   "Build beat index" becomes "Scan for moments", "With beats"/"No beats"
@@ -739,12 +737,12 @@ app.js 123, mobile.js 99.
   149x52, tap it and the video starts and the pill goes (measured at 390x844:
   hidden false, paused true, t 0 before; hidden true, paused false, t 2.08
   after). It does not come back when you pause mid-film.
-- **Clips one tap from the library.** The gallery sat after a 345,348px grid
-  (main scrollHeight 345,393) behind a 50x27 anchor that scrolled the whole
+- **Clips one tap from the library.** The gallery sat after a very tall grid
+  behind a 50x27 anchor that scrolled the whole
   library. The control is now a 44px button in the grid's meta row that
   switches to a Clips view: grid hidden, gallery at the top of main (height
   787), label "Back to films", the same button returns to the grid
-  (2,121 cards). The gallery no longer renders inline under the grid; it shows
+  (the full card grid). The gallery no longer renders inline under the grid; it shows
   in that view, and the Clips button still only appears once there are clips.
 
 ## 2026-12-24 · v2.6.9: the phone pass's six cheapest fixes, in one go
@@ -783,7 +781,7 @@ busters bumped (style.css 135, app.js 121, mobile.js 98).
   which is why the first live look read the plain label.
 - Still open in P2.8: the black first frame, a synopsis line on the cards, the
   plain-language copy pass, layout below the fold, and the clip gallery's
-  345,692px distance from the grid.
+  long distance from the top of the grid.
 
 ## 2026-12-24 · v2.6.8: one ffmpeg per cover frame, and beat covers prewarmed
 
@@ -941,7 +939,7 @@ and a tap on a poster always was. It was not the handler (1ms), not layout
 (3ms), not paint (a full grid repaint measures ~100ms), not a frame at all:
 Chrome's long-animation-frame record has no entry for the five seconds even
 though the frame around it finishes in 12ms. The culprit was
-`content-visibility: auto` on the 2,119 cards. With it, the first focus
+`content-visibility: auto` on every card. With it, the first focus
 anywhere on the page costs a synchronous style/layout pass that manages the
 display-lock state of every card; with it forced to `visible` on the same
 page, same cards, same elements, the first focus measures 57ms.
@@ -953,7 +951,7 @@ page, same cards, same elements, the first focus measures 57ms.
 - **The cost it was there to avoid is small.** Without it the grid still fills
   in slices (the largest slice at 20x CPU throttle is ~190ms, ~10ms real), a
   full repaint of the grid costs ~250ms on the phone instead of ~100ms, and
-  Chrome keeps layout objects for the 2,119 cards (a little more memory).
+  Chrome keeps layout objects for every card (a little more memory).
 - **The phone-side diagnostic overlay is deleted** (`static/diag.js` and the
   `?diag=1` loader), along with the probe and bisect code it carried. It was
   the measuring tool for this bug only and never ran without the query param.
@@ -962,7 +960,7 @@ page, same cards, same elements, the first focus measures 57ms.
 
 Tapping Search or the filter button in the header could take three to five
 seconds to do anything the first time on a phone. The cause was not the header:
-the grid was built with one `innerHTML` call for all 2,119 cards — about 12,000
+the grid was built with one `innerHTML` call for every card — a large number of
 elements — which kept the main thread busy long enough that a tap arriving
 during the build simply queued behind it. A throttled-CPU run reproduced it
 (20x: tap at 900ms answered 1.5s later, long tasks of 620ms and 1.27s at load).
@@ -1166,7 +1164,7 @@ The app already measured everything worth knowing and showed none of it.
   visible, and every finished encode is attributed to the tier that actually
   produced it (a VAAPI run that falls back to libx264 counts as libx264).
 - **Bounded labels only.** `tier`, `cache`, `route` and `status` are enums; no
-  media id, filename or query value ever becomes a label, because 2,107 films is
+  media id, filename or query value ever becomes a label, because a large library is
   a cardinality bomb.
 - **Outside the access gate**, like `/healthz`: a scraper that needs a secret is
   a scraper nobody configures. It carries counts and durations, never a title.
@@ -1177,7 +1175,7 @@ The app already measured everything worth knowing and showed none of it.
 Two things found by using it on a phone.
 
 - **Home no longer looks like a refresh.** Leaving a film for the gallery swapped
-  views and then re-rendered all 2,107 cards, cleared the search and forced the
+  views and then re-rendered every card, cleared the search and forced the
   scroll back to the top, so coming out of a film looked like a page reload and lost
   your place in the library. Returning from a film now only swaps views: the grid
   you left, at the offset you left it in, with your search and filter intact. The
@@ -1352,8 +1350,8 @@ show each chunk in sequence, none overlapping, and the four placements land at
 A filter that resets on every reload is a filter you stop using, and this app is
 reloaded constantly (a deploy, a phone waking up, a back-swipe that lands late).
 The choice is now kept in `localStorage` under `scenester.beatFilter` and restored
-before the first grid renders, so a refresh puts you back on the fifteen indexed
-films rather than on all 2,106.
+before the first grid renders, so a refresh puts you back on the indexed
+films rather than on the whole library.
 
 - Storage is read and written inside `try`/`catch`: private mode or a browser with
   storage disabled falls back to All rather than throwing on boot.
@@ -1365,31 +1363,31 @@ films rather than on all 2,106.
 
 ## 2026-12-10 · v1.5.0: the library grid filters on the beat index
 
-A 2,106-film library with 15 films indexed means "which of these can I edit by
+A large library with only some films indexed means "which of these can I edit by
 beat" was a question you answered by scrolling and looking for badges. The
 library header now carries three states: **All**, **With beats**, **No beats**.
 
 - The set comes from `/api/beats/jobs`, which already returns every indexed id
   in one response for the card badges, so the filter costs no extra request and
   cannot disagree with the badges.
-- The filter runs after the text search and re-sets the count, so "(15)" and the
-  fifteen cards always describe the same set.
+- The filter runs after the text search and re-sets the count, so the badge count and the
+  matching cards always describe the same set.
 - A scan finishing regroups the grid live, but only when the membership changed:
-  the job poll runs every 5s and re-rendering 2,000 cards on each tick would be
+  the job poll runs every 5s and re-rendering a large grid on each tick would be
   absurd.
 - The empty state explains the filter instead of saying "add media to your Plex
   library" while the library is full.
 - 44px targets; under 768px the control takes its own full-width row.
 
-Verified in headless Chrome against the live app: All 2,106 (15 badged), With
-beats 15 with every card badged, No beats 2,091 with no badges, All restored, and
+Verified in headless Chrome against the live app: All showed the full library (indexed films badged), With
+beats showed every indexed card badged, No beats showed the unindexed cards with no badges, All restored, and
 three 107x44 targets on one 334px row at 390px wide.
 
 ## 2026-12-10 · v1.4.0: clips use the audio track Plex says, not whichever is first
 
-A film with a dub lists the dub first. `A Girl Walks Home Alone at Night` here
-carries Russian AC-3 at stream 0 and the Persian original (DTS 5.1) at stream 1,
-so `-map 0:a:0` exported a Persian film with Russian audio, silently. The first
+A film with a dub lists the dub first. One dual-language film here
+carries a dub at stream 0 and the original-language track at stream 1,
+so `-map 0:a:0` exported that film with the dub, silently. The first
 stream is an accident of muxing; Plex's `selected` marker is the intent.
 
 - Metadata now carries `audio_tracks` (codec, channels, language, default,
@@ -1403,7 +1401,7 @@ stream is an accident of muxing; Plex's `selected` marker is the intent.
   above the player when the chosen track is a codec no browser decodes (AC-3,
   E-AC-3, DTS, TrueHD). That is the actual answer to "why is the volume greyed
   out and why is there no sound": the preview streams the original bytes, and
-  42 of a 300-film sample here are in that state.
+  some films here are in that state.
 - A source with no audio stream now maps `-an`. It used to map `0:a:0`, which
   makes ffmpeg exit with "matches no streams", so silent films never produced a
   clip at all.
@@ -1412,7 +1410,7 @@ stream is an accident of muxing; Plex's `selected` marker is the intent.
 
 ## 2026-12-09 · v1.3.3: the quote index survives a restart
 
-Line search parsed every subtitle in the library at boot: 2,100 files scattered
+Line search parsed every subtitle in the library at boot: a large set of files scattered
 across spinning disks, thousands of seeks, tens of seconds before the first
 Lines search could answer. It now writes `/data/cache/quotes.json` and loads it
 back, so a restart costs a file read instead of a library scan.
@@ -1424,8 +1422,8 @@ back, so a restart costs a file read instead of a library scan.
   so a killed boot cannot truncate it.
 - Titles still come from the library listing, never the cache, so a renamed film
   does not answer to its old name.
-- The build logs what it did, which is how the numbers were taken: 1,521 films
-  with subtitles cost 53.4s cold and 2.5s from a 2,100-film library's 75 MB
+- The build logs what it did, which is how the numbers were taken: films
+  with subtitles cost 53.4s cold and 2.5s from a large library's 75 MB
   cache on the next boot. Seven tests cover reuse, invalidation, a corrupt
   cache, an old index version and a film leaving the library.
 
@@ -1452,7 +1450,7 @@ looking stuck. This release makes the background work visible.
 
 - **`GET /api/beats/jobs`** returns the ids that have a cached index plus the
   scans in flight with their progress. One call feeds the whole grid, so
-  badging 2,000 cards costs one request rather than 2,000 probes.
+  badging a large grid costs one request rather than one probe per title.
 - **Badges on library cards.** An indexed film carries a mark, a scanning one
   shows its percentage and pulses, and a film waiting on the scan slot says
   `queued`. The grid polls every 5s only while something is running.
@@ -1660,7 +1658,7 @@ reverse proxy to change its shape.
   correctly reported unhealthy and CI failed a good build.
 
 Verified through Caddy in a real browser: locked state shown, wrong token
-refused with a message, right token loads all 1920 library items.
+refused with a message, right token loads the library.
 
 ## 2026-11-08 — Renamed to Scenester, everywhere
 
@@ -2135,7 +2133,7 @@ User feedback: video buffered more, adjusting start/end seemed to change the who
 - Container running on hms_media_net, port 8096
 
 ### Plex Integration
-- `/api/library` — browses all movies + TV episodes (1,833 items confirmed)
+- `/api/library` — browses all movies + TV episodes
 - `/api/library/:id` — single item detail with file path, duration, metadata
 - `/api/thumb/:id` — proxies Plex poster thumbnails through backend
 - `/api/sessions` — current Plex playback state for now-playing banner
@@ -2159,7 +2157,7 @@ User feedback: video buffered more, adjusting start/end seemed to change the who
 
 ### Frontend
 - immich-similar dark design system (#0d0d0d bg, #c4963b gold accent, serif titles)
-- Library grid with 1,833 poster cards, lazy-loaded thumbnails
+- Library grid with poster cards, lazy-loaded thumbnails
 - Search filters locally as you type
 - Sort dropdown: title, year (new/old), duration (longest/shortest), recently added
 - Click card → detail view with title, metadata, Generate Preview button
@@ -2193,7 +2191,7 @@ The full history is preserved in the repo. Commit SHAs were rewritten in
 SHAs referenced in older notes are not stable.
 
 ### Tested End-to-End
-1. Browse library → 1,833 items with thumbnails ✓
+1. Browse library → items with thumbnails ✓
 2. Sort by duration, year, title ✓
 3. Click Puparia (3min, 4K VP9) → detail view ✓
 4. Generate Preview → progress bar 0%→100% with ETA ✓

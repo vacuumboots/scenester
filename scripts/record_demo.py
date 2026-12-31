@@ -4,7 +4,7 @@
 No screen-recording permission and no window: navigate over the Chrome DevTools
 Protocol, click the app's own buttons, capture frames, and let ffmpeg assemble
 them. The loop in the README was produced by this script against a live instance
-with a 1,920-film Plex library, which is why the numbers in it are real.
+with a large Plex library, which is why the numbers in it are real.
 
     export SCENESTER_URL=https://your-host/scenester/
     export SCENESTER_ACCESS_TOKEN=...        # omit if the access gate is off
@@ -160,7 +160,7 @@ def main():
                  " + (%d); })()" % offset)
             time.sleep(0.45)
 
-        # 1. the film, not the library. Typing a query would flash the 2,000
+        # 1. the film, not the library. Typing a query would flash the real
         # commercial posters on the way to the match, so the filter is applied
         # in one step and the loop only ever shows the public-domain title.
         for _ in range(80):

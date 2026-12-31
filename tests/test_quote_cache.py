@@ -1,6 +1,6 @@
 """The persisted quote index.
 
-The whole point is that a restart does not re-read 2,100 subtitle files, so the
+The whole point is that a restart does not re-read every subtitle file, so the
 tests are about the two halves of that promise: the cache is written and reused,
 and anything that changed (or looks wrong) is re-parsed rather than trusted.
 """

@@ -139,7 +139,7 @@ timeline.
   `queued` when a film is waiting behind it.
 - **Filter the grid by beat index.** All, With beats, or No beats, in the
   library header, so finding the films you can edit by beat (or the ones you
-  have not scanned yet) is a tap rather than a scroll through 2,000 posters.
+  have not scanned yet) is a tap rather than a scroll through a large poster grid.
 - **Quote search across the whole library.** Flip the search box to **Dialogue**,
   type a phrase, and see which film says it and when. One click opens it ready
   to clip.
@@ -176,16 +176,16 @@ In the order they're likely to bite:
 
 - **Multi-part films only clip in part 1.** The timeline uses Plex's whole-item
   duration, but path translation returns one part, so a range past the first
-  part seeks past EOF. Eight items in this library are affected.
-- **`.srt` only.** One directory has `.ass`/`.ssa` files with no `.srt`, and
-  about a quarter of titles have no subtitle file at all. Those get no line
+  part seeks past EOF. A few multi-part films are affected.
+- **`.srt` only.** Some titles have `.ass`/`.ssa` files with no `.srt`, and
+  some titles have no subtitle file at all. Those get no line
   selection and no captions.
 - **Previews stream the original file.** There's no 480p proxy, so scrubbing a
   4K remux is limited by the disk, not the CPU. This is a deliberate trade (no
   transcode chain to tune) and the reason the film strip is opt-in.
 - **A preview is silent when the audio is AC-3, E-AC-3, DTS or TrueHD.** The
   same no-transcode rule: browsers can't decode those, so the picture plays and
-  the volume control greys out. 42 of a 300-film sample of this library are
+  the volume control greys out. Some films in a large library are
   affected. The editor says so above the player and names the codec; the export
   is unaffected, because clips always re-encode to AAC.
 - **One library, one user, one Plex server.** No accounts, no sharing, nothing
@@ -193,8 +193,8 @@ In the order they're likely to bite:
 - **Dialogue search covers films, not TV.** The quote index is built from the
   movie sections, so the Dialogue toggle is hidden in TV mode; there the search
   field matches show and episode titles.
-- **Quote search parses subtitles once and caches the result.** ~2,100 films
-  and ~1.2M lines cost tens of seconds of seeks on the first build, which is why
+- **Quote search parses subtitles once and caches the result.** A large library
+  of subtitle files costs tens of seconds of seeks on the first build, which is why
   the index is written to `/data/cache/quotes.json` and loaded back on restart
   (2.5s, versus 53.4s to rebuild). Each film carries the size and mtime of the
   subtitle it came from, so a new or edited `.srt` re-parses that film alone.
@@ -324,7 +324,7 @@ to each one explaining the failure behind it.
 - **The filename is the cache key.** It carries title, year, media id, range,
   and every render option. Any option that changes pixels has to change the
   name, or an export silently re-serves the previous render. Title-only names
-  collided across same-titled films (this library has three called *Mother*)
+  collided across films with the same title
   and across non-Latin titles, which all slugged to `unknown`.
 - **Write to `.part`, then verify.** Encodes write `<name>.part`, get checked
   with `ffprobe` for a positive duration, and only then get `os.replace`d into
@@ -370,7 +370,7 @@ colour so a green encode cannot hide behind a zero exit code:
 | Beat index build, 1080p film on this host | n/a | 196s for 10.7 min (3.3× realtime) |
 | Beat index build, same 11.5-min episode on an M1 Max | n/a | 37s (19× realtime) |
 | Beat index, cached film | n/a | instant; presets re-merge in memory |
-| Quote index, 1,521 films with subtitles | 53.4s (parsed every boot) | 2.5s from a 75 MB cache |
+| Quote index, films with subtitles | 53.4s (parsed every boot) | 2.5s from a 75 MB cache |
 | Tests | 0 | 468 |
 | Image rebuild, frontend-only change | 10 to 15 min | ~2.5s |
 

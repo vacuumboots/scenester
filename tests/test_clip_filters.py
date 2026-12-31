@@ -19,7 +19,7 @@ import naming
 # ── geometry ───────────────────────────────────────────────────────────────
 
 def test_horizontal_caps_at_1920_and_never_upscales():
-    """The width is a ceiling: 31 of 60 sampled sources are narrower than 1920
+    """The width is a ceiling: many sampled sources are narrower than 1920
     and `scale=1920:-2` upscaled every one of them (a 1280x720 source exported
     at 5.37 Mbps instead of 2.56 for the same picture)."""
     vf = clips.scale_filter(False)

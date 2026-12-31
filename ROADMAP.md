@@ -24,8 +24,8 @@ little that is optional, what is deliberately not done, and the resume bullets.
 
 468 backend tests, 60 Playwright runs (390x844 and 360x800), coverage 85%
 measured against a 79% gate, CI green, ruff clean. One household's tool, in
-daily use on desktop and phone. The library it runs against: 2,124 films, 127
-shows (3,246 episodes), 19 films with a beat index.
+daily use on desktop and phone. The library it runs against is a large
+personal collection of films and TV shows, with some films carrying a beat index.
 
 ## Optional, not started
 
@@ -75,7 +75,7 @@ Written to be pasted, with numbers that are measured rather than estimated:
 
 - Built and shipped a self-hosted Plex clipping tool (FastAPI, vanilla JS,
   Docker) that streams, scrubs, and exports frame-accurate 1080p clips from a
-  library of 2,124 films plus 127 TV shows, used daily on desktop and phone.
+  large personal library of films and TV shows, used daily on desktop and phone.
 - Cut 60-second clip export from about 130s on the CPU to 9s on an integrated
   GPU by routing decode, scale and encode through VAAPI on a Haswell iGPU, with
   automatic tiered fallback to CPU when the source codec or hardware cannot

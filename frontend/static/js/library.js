@@ -178,7 +178,7 @@ export function renderLibrary(filterText) {
 }
 
 // ── Library grid: filled in slices ──────────────────────────────────────
-// 2,119 cards is ~12,000 elements. One innerHTML call for the lot blocked the
+// A large card grid is many thousands of elements. One innerHTML call for the lot blocked the
 // main thread for ~0.5s on a laptop and seconds on a phone, and a tap on
 // Search or the filter button that arrived during the fill had to wait for it,
 // which read as the header taking 3-5s to respond. The grid is appended in
@@ -245,7 +245,7 @@ function parseTitle(raw) {
     tail = name.slice(cut + 3).trim();
     name = name.slice(0, cut).trim();
   }
-  // A tail that is a URL is provenance, not a subtitle: 80 cards here carry
+  // A tail that is a URL is provenance, not a subtitle: some cards here carry
   // " - https://archive.org/details/…" and printing it is noise in the grid.
   if (/^(https?:\/\/|www\.)/i.test(tail)) tail = "";
   return { name: name, year: year, tail: tail };
