@@ -1,6 +1,6 @@
 # Blood SRT parser experiment
 
-This folder is an experiment. It is not wired into Scenester, the Dockerfile, or CI. The Python backend is unchanged.
+This folder holds the Blood SRT parser. `captions.parse_srt` now calls the `blood_srt` binary. The original Python regex parser remains as `captions.parse_srt_python` for comparison.
 
 ## What was ported
 
@@ -125,4 +125,4 @@ Blood is early pre-alpha. There is no backward compatibility before 1.0. Syntax,
 
 Blood's cryptography and TLS are unaudited. This experiment does not use them.
 
-This parser is not a drop-in for the app. It is a side-by-side check that the same `.srt` rules can be written in Blood.
+The app now calls this binary from `captions.parse_srt`. The Python regex parser remains available as `captions.parse_srt_python`.

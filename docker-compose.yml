@@ -13,7 +13,8 @@
 services:
   scenester:
     image: ghcr.io/vacuumboots/scenester:latest
-    # Building from a checkout instead:
+    # Building from a checkout instead (needed to try this branch before it is
+    # published):
     # build: .
     container_name: scenester
     restart: unless-stopped

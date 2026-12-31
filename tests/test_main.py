@@ -346,6 +346,16 @@ def test_parse_srt_missing_file_returns_empty():
     assert captions.parse_srt("/nonexistent/definitely-not-here.srt") == []
 
 
+def test_parse_srt_matches_python_parser(tmp_path):
+    p = tmp_path / "parity.srt"
+    p.write_text(
+        "1\n00:00:01,000 --> 00:00:02,500\nHello world\n\n"
+        "2\n00:00:03,000 --> 00:00:04,000\n<i>Second</i> line\n\n",
+        encoding="utf-8",
+    )
+    assert captions.parse_srt(str(p)) == captions.parse_srt_python(str(p))
+
+
 # ── chunk_srt_for_social ───────────────────────────────────────────────────
 
 

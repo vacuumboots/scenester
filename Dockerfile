@@ -16,7 +16,22 @@ FROM alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34
 WORKDIR /app
 COPY frontend/ ./static/
 
-# Stage 2: runtime
+# Stage 2: Blood SRT parser. Clang is a Blood build requirement; the runtime
+# image only needs the finished binary.
+FROM python:3.12-slim@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b AS blood
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        clang \
+        curl \
+        ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+ENV HOME=/root
+RUN curl -fsSL https://blood-lang.org/install.sh | sh -s -- --version 0.0.28
+ENV PATH="/root/.blood/bin:${PATH}"
+COPY experiments/blood-srt /src/blood-srt
+WORKDIR /src/blood-srt
+RUN blood build --release -o /blood_srt
+
+# Stage 3: runtime
 FROM python:3.12-slim@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b
 
 # i965-va-driver + libva = VAAPI hardware-accelerated clipping on the Haswell
@@ -43,6 +58,7 @@ COPY backend/requirements.lock.txt ./
 RUN pip install --no-cache-dir --require-hashes -r requirements.lock.txt
 
 COPY backend/ ./
+COPY --from=blood /blood_srt /app/blood_srt
 
 # Frontend LAST — it changes on nearly every UI deploy, so nothing expensive
 # may sit below it.

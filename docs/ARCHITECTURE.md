@@ -29,7 +29,7 @@ backend/
   frames.py            frame extraction cache, single-flight, beat-cover prewarm
   quotes.py            subtitle-line index (JSON) and SQLite+FTS5 store
   naming.py            clip filenames, variant suffixes, cut digests
-  captions.py          SRT parsing, caption chunking and timing, the caption look
+  captions.py          SRT parsing (Blood binary), caption chunking and timing, the caption look
   beats.py             the beat index: scan passes, grouping, the cached artifact
   plex.py              Plex metadata, subtitles, audio tracks, the PIN flow
 ```

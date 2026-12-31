@@ -42,7 +42,7 @@ def write_srt(path: Path, cues: int) -> None:
 def time_python(path: Path, repeats: int) -> float:
     t0 = time.perf_counter()
     for _ in range(repeats):
-        captions.parse_srt(str(path))
+        captions.parse_srt_python(str(path))
     return time.perf_counter() - t0
 
 
@@ -77,11 +77,11 @@ def main() -> int:
         write_srt(path, cues)
         size = path.stat().st_size
         # Warm caches and the Blood parse path once before timed runs.
-        captions.parse_srt(str(path))
+        captions.parse_srt_python(str(path))
         time_blood(path, 1)
         py_samples = [time_python(path, repeats) / repeats for _ in range(runs)]
         blood_samples = [time_blood(path, repeats) / repeats for _ in range(runs)]
-        py_cues = captions.parse_srt(str(path))
+        py_cues = captions.parse_srt_python(str(path))
         print(
             f"{cues} cues, {size} bytes, {repeats} parses per timed sample, "
             f"python cues {len(py_cues)}"

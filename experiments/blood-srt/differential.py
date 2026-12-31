@@ -56,7 +56,7 @@ def main() -> int:
     mismatches = 0
     checked = 0
 
-    py_missing = captions.parse_srt(str(missing))
+    py_missing = captions.parse_srt_python(str(missing))
     blood_missing = blood_parse(missing)
     checked += 1
     if not same(py_missing, blood_missing):
@@ -68,7 +68,7 @@ def main() -> int:
         print("ok missing-file")
 
     for path in paths:
-        py = captions.parse_srt(str(path))
+        py = captions.parse_srt_python(str(path))
         blood = blood_parse(path)
         checked += 1
         if same(py, blood):
