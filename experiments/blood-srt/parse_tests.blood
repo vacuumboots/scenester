@@ -1,0 +1,104 @@
+namespace blood_srt
+
+priv fn cue(start: f64, end: f64, text: str) -> Cue {
+    Cue { start, end, text: text.clone() }
+}
+
+test "timestamp converts to seconds" {
+    assert timestamp_seconds("1", "2", "3", "456") == 3723.456
+}
+
+test "comma milliseconds" {
+    let entries = parse_text("1\n00:00:01,000 --> 00:00:02,500\nHello world\n\n2\n00:00:03,000 --> 00:00:04,000\n<i>Second</i> line\n\n")
+    assert entries.len() == 2
+    assert entries[0] == cue(1.0, 2.5, "Hello world")
+    assert entries[1] == cue(3.0, 4.0, "Second line")
+}
+
+test "period milliseconds" {
+    let entries = parse_text("1\n00:00:01.000 --> 00:00:02.500\nHello\n\n")
+    assert entries.len() == 1
+    assert entries[0] == cue(1.0, 2.5, "Hello")
+}
+
+test "multiline text collapsed" {
+    let entries = parse_text("1\n00:00:01,000 --> 00:00:02,000\nLine one\nLine two\n\n")
+    assert entries.len() == 1
+    assert entries[0].text == "Line one Line two"
+}
+
+test "latin-1 fallback" {
+    provide { std.sys.MemFs } {
+        let bytes: Vec<u8> = []
+        for b in std.bytes.of_str("1\n00:00:01,000 --> 00:00:02,000\ncaf") {
+            bytes.push(b)
+        }
+        bytes.push(0xE9)
+        for b in std.bytes.of_str("\n\n") {
+            bytes.push(b)
+        }
+        std.sys.Fs.write("/latin1.srt", bytes)?
+        let entries = parse_srt("/latin1.srt")
+        assert entries.len() == 1
+        assert entries[0] == cue(1.0, 2.0, "café")
+    }
+}
+
+test "missing file returns empty" {
+    provide { std.sys.MemFs } {
+        assert parse_srt("/nonexistent/definitely-not-here.srt").len() == 0
+    }
+}
+
+test "utf-8 bom is ignored by the scan" {
+    let bom = std.text.from_scalar(0xFEFF)
+    let src = bom
+    src.push("1\n00:00:01,000 --> 00:00:02,000\nHello\n\n")
+    let entries = parse_text(src)
+    assert entries.len() == 1
+    assert entries[0].text == "Hello"
+}
+
+test "crlf bytes become newlines" {
+    let raw = std.bytes.of_str("1\r\n00:00:01,000 --> 00:00:02,000\r\nHello\r\n\r\n2\r\n00:00:03,000 --> 00:00:04,000\r\nWorld\r\n")
+    let entries = parse_bytes(raw)
+    assert entries.len() == 2
+    assert entries[0].text == "Hello"
+    assert entries[1].text == "World"
+}
+
+test "malformed blocks are skipped" {
+    let src = "not a cue\n\n1\n00:00:01,000 --> 00:00:02,000\nHello\n\nbad\n00:00:03,000 --> 00:00:04,000\nNope\n\n2\n00:00:05,000 --> 00:00:06,000\nOk\n"
+    let entries = parse_text(src)
+    assert entries.len() == 2
+    assert entries[0].text == "Hello"
+    assert entries[1].text == "Ok"
+}
+
+test "blank line inside text ends the cue" {
+    let entries = parse_text("1\n00:00:01,000 --> 00:00:04,000\nLine one\n\nLine two\n\n")
+    assert entries.len() == 1
+    assert entries[0].text == "Line one"
+}
+
+test "missing blank line swallows the next cue" {
+    let entries = parse_text("1\n00:00:01,000 --> 00:00:02,000\nA\n2\n00:00:03,000 --> 00:00:04,000\nB\n\n")
+    assert entries.len() == 1
+    assert entries[0].text == "A 2 00:00:03,000 --> 00:00:04,000 B"
+}
+
+test "html only cue is dropped" {
+    let entries = parse_text("1\n00:00:01,000 --> 00:00:02,000\n<i></i>\n\n")
+    assert entries.len() == 0
+}
+
+test "one digit hours are rejected" {
+    let entries = parse_text("1\n0:00:01,000 --> 00:00:02,000\nHello\n\n")
+    assert entries.len() == 0
+}
+
+test "arabic digits parse as numbers" {
+    let entries = parse_text("1\n٠٠:٠٠:٠١,٠٠٠ --> 00:00:02,000\nHello\n\n")
+    assert entries.len() == 1
+    assert entries[0] == cue(1.0, 2.0, "Hello")
+}

@@ -19,6 +19,13 @@ jobs:
           python-version: "3.12"
       - name: Install dependencies
         run: pip install -r backend/requirements.txt -r backend/requirements-dev.txt
+      - name: Install Blood and build the SRT parser
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang
+          curl -fsSL https://blood-lang.org/install.sh | sh -s -- --version 0.0.28
+          export PATH="$HOME/.blood/bin:$PATH"
+          experiments/blood-srt/build.sh
       - name: Lint (ruff)
         run: python -m ruff check .
       - name: Run tests

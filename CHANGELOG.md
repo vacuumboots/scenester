@@ -1,5 +1,16 @@
 # Scenester Changelog
 
+## 2026-12-31 · Blood SRT parser
+
+`captions.parse_srt` now shells out to a Blood 0.0.28 binary. Line selection,
+quote search, beats, and caption burn all go through that path. The previous
+Python regex parser is still in `captions.parse_srt_python` for comparison.
+
+- The image builds the parser in a Clang stage and copies `/app/blood_srt`.
+- CI installs Blood 0.0.28 and builds the binary before pytest.
+- A source checkout needs `experiments/blood-srt/build.sh` before uvicorn or
+  pytest.
+
 ## 2026-12-29 · v2.18.1: TV back navigation
 
 The show view was a place with no history entry of its own, so the phone's

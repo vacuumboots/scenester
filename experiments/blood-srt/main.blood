@@ -1,0 +1,44 @@
+namespace blood_srt
+
+pub fn main() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Clock } {
+    let args = std.os.args()
+    if args.len() == 0 {
+        std.sys.Stdio.eprintln("usage: blood_srt FILE.srt")
+        std.sys.Stdio.eprintln("       blood_srt --bench FILE.srt REPEATS")
+        return 2
+    }
+    if args[0] == "--bench" {
+        if args.len() < 3 {
+            std.sys.Stdio.eprintln("usage: blood_srt --bench FILE.srt REPEATS")
+            return 2
+        }
+        let path = args[1].clone()
+        let repeats = std.num.parse_u64(args[2]) ?? 1
+        let n = if repeats == 0 { 1 } else { repeats }
+        let timer = std.time.Timer.start()
+        let cues = parse_srt(path)
+        let i: u64 = 1
+        while i < n {
+            cues = parse_srt(path)
+            i += 1
+        }
+        let ns = timer.elapsed_ns()
+        let line = "repeats=$n cues=${cues.len()} elapsed_ns=$ns\n"
+        try {
+            std.sys.Stdio.write_out(line)?
+            0
+        } catch {
+            std.sys.IoError { .. } => 1,
+        }
+    } else {
+        let cues = parse_srt(args[0])
+        let json = std.json.encode(cues)
+        try {
+            std.sys.Stdio.write_out(json)?
+            std.sys.Stdio.write_out("\n")?
+            0
+        } catch {
+            std.sys.IoError { .. } => 1,
+        }
+    }
+}

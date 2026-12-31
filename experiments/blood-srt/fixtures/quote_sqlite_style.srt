@@ -1,0 +1,31 @@
+1
+00:00:01,000 --> 00:00:02,000
+the cat sat on the mat
+
+2
+00:00:03,000 --> 00:00:04,000
+the cat left early
+
+3
+00:00:05,000 --> 00:00:06,000
+a cat came back
+
+4
+00:00:07,000 --> 00:00:08,000
+nobody trusts a cat after that
+
+5
+00:00:09,000 --> 00:00:10,000
+indications of cats
+
+6
+00:00:11,000 --> 00:00:12,000
+don't stop, 3.14 approx, foo_bar
+
+7
+00:00:13,000 --> 00:00:14,000
+café noir at midnight
+
+8
+00:00:15,000 --> 00:00:16,000
+and then... nothing

@@ -384,10 +384,19 @@ module under `frontend/static/js/` is imported by name.
 
 ```bash
 pip install -r backend/requirements.txt -r backend/requirements-dev.txt
+# Blood 0.0.28 and Clang 16+ are needed to build the SRT parser.
+curl -fsSL https://blood-lang.org/install.sh | sh -s -- --version 0.0.28
+export PATH="$HOME/.blood/bin:$PATH"
+experiments/blood-srt/build.sh
 uvicorn main:app --reload --app-dir backend
 python -m pytest -q
 python -m ruff check .                               # lint gate (ruff.toml)
 ```
+
+Subtitle files are parsed by the Blood binary (`captions.parse_srt`). A source
+checkout looks for `experiments/blood-srt/blood_srt`. The Docker image builds
+that binary and installs it at `/app/blood_srt`. Override the path with
+`SCENESTER_BLOOD_SRT`.
 
 `ruff.toml` at the repo root selects the pycodestyle error codes, pyflakes,
 isort and bugbear; the reasoning for what is in and what is left out is in the

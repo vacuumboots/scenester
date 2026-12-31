@@ -15,11 +15,16 @@ reasons:
   face (the container has only DejaVu, and `FontName=Arial Bold` resolved to
   its Book weight), and the TikTok look in one place.
 
-Every function here is pure over text and numbers so the rules can be read, and
-tested, without an encode.
+Caption look and timing stay pure over text and numbers so the rules can be
+read, and tested, without an encode. ``parse_srt`` shells out to the Blood
+parser binary.
 """
 
+import json
+import os
 import re
+import shutil
+import subprocess
 from pathlib import Path
 
 # ── Reading .srt files ────────────────────────────────────────────────────
@@ -68,10 +73,10 @@ def _fmt_ass_timestamp(total_sec: float) -> str:
     return f"{h}:{m:02d}:{s:02d}.{cs:02d}"
 
 
-def parse_srt(srt_path: str) -> list[dict]:
-    """Parse an .srt file into a list of {start, end, text} dicts.
+def parse_srt_python(srt_path: str) -> list[dict]:
+    """Parse an .srt file with the original Python regex implementation.
 
-    start/end are in seconds. Blank lines and HTML tags are stripped.
+    Kept so the Blood port can be compared against the previous behaviour.
     """
     try:
         content = Path(srt_path).read_text(encoding="utf-8")
@@ -91,6 +96,61 @@ def parse_srt(srt_path: str) -> list[dict]:
         text = re.sub(r"\s+", " ", text).strip()
         if text:
             entries.append({"start": start, "end": end, "text": text})
+    return entries
+
+
+def blood_srt_bin() -> str:
+    """Locate the Blood SRT parser binary.
+
+    Search order: SCENESTER_BLOOD_SRT, the image path, the checkout build, then
+    PATH. A missing binary is an error: subtitle reads should not silently fall
+    back to the Python parser.
+    """
+    configured = os.environ.get("SCENESTER_BLOOD_SRT") or os.environ.get("CLIPARR_BLOOD_SRT")
+    if configured:
+        return configured
+    candidates = [
+        Path("/app/blood_srt"),
+        Path(__file__).resolve().parent.parent / "experiments" / "blood-srt" / "blood_srt",
+    ]
+    for path in candidates:
+        if path.is_file() and os.access(path, os.X_OK):
+            return str(path)
+    found = shutil.which("blood_srt")
+    if found:
+        return found
+    raise RuntimeError(
+        "blood_srt binary not found. Build it with experiments/blood-srt/build.sh "
+        "or set SCENESTER_BLOOD_SRT."
+    )
+
+
+def parse_srt(srt_path: str) -> list[dict]:
+    """Parse an .srt file into a list of {start, end, text} dicts.
+
+    start/end are in seconds. Blank lines and HTML tags are stripped.
+    The Blood binary does the parse; a missing file still returns [].
+    """
+    binary = blood_srt_bin()
+    proc = subprocess.run(
+        [binary, srt_path],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    if proc.returncode != 0:
+        raise RuntimeError(
+            f"blood_srt failed on {srt_path}: exit {proc.returncode}: {proc.stderr.strip()}"
+        )
+    raw = json.loads(proc.stdout)
+    entries: list[dict] = []
+    for item in raw:
+        entries.append({
+            "start": float(item["start"]),
+            "end": float(item["end"]),
+            "text": str(item["text"]),
+        })
     return entries
 
 
