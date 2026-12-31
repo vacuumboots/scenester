@@ -168,9 +168,9 @@ posters 174×261 at 2:3.
 | +--------+ +--------+                      |
 | |        | |        |                      |  174x261, no card fill, no
 | +--------+ +--------+                      |  border, no shadow, 2 px radius
-|  Mother     La Flor                        |
+|  Film A     Film B                         |
 |                                            |
-| 2,106 films                                |
+| many films                                 |
 +--------------------------------------------+
 | +--------+ +--------+                      |
 | | (o)    | |  37%   |                      |  (o)  beat index ready
@@ -306,7 +306,7 @@ Four things the pass exposed, all fixed in the same phase:
 Verification, actually run rather than inferred: `scripts/check_tokens.py`
 reports 27 of 29 defined properties used and every `var()` resolving; the five
 widths were captured with `scripts/shoot_widths.py` on the live beta lane and
-each shows 2,106 cards, `ground` computed as `rgb(27, 28, 30)` and both faces
+each shows the full card grid, `ground` computed as `rgb(27, 28, 30)` and both faces
 loaded; the container suite is 173 passing.
 
 Still carrying literals, for later phases: 72 hex values outside `:root` and the
@@ -339,7 +339,7 @@ field, one button), a sort and filter sheet holding the seven orders and the
 three beat states, a chip row that shows only active filters, a two-column grid
 of posters with no card chrome, `parseTitle` moving the year into the meta line
 and a real ` - tail` onto its own dim line, a recently-opened row of three, and
-`content-visibility` plus a fixed intrinsic size on 2,106 cards.
+`content-visibility` plus a fixed intrinsic size on every card.
 
 Three things this phase exposed, all fixed:
 
@@ -356,9 +356,9 @@ Three things this phase exposed, all fixed:
   the first poster's left edge.
 
 Verification, run rather than inferred: the container suite is 173 passing;
-`scripts/probe-phase2.py` over CDP reports 2,106 cards in 2 equal columns, a
+`scripts/probe-phase2.py` over CDP reports the full card grid in 2 equal columns, a
 57 px header, wordmark and grid both at x=16, no `<select>` and no mode bar left
-in the header, "With beats" returning the 19 films the beta lane has indexed with
+in the header, "With beats" returning the films the beta lane has indexed with
 `localStorage["scenester.beatFilter"]` still the key, the sheet opening and
 closing, and **zero exceptions**.
 
@@ -422,7 +422,7 @@ appearing, both frame snaps refetched (`api/frame/7147?t=0.00` and `?t=147.98`),
 tab switch leaving the beats list node-identical with all 125 rows intact, the bar
 flush at the viewport bottom (844 of 844), tabs at 44px, IN at 44px, export at 56px,
 ribbon at 20px, and **zero exceptions with zero console errors**. The library was
-re-probed after the layout changes (2,107 cards, 2 columns, both edges at 16).
+re-probed after the layout changes (full card grid, 2 columns, both edges at 16).
 
 The ribbon shows selection and playhead only; beat ticks are phase 5 (`#mob-beats`
 rows and the ribbon's marks are one piece of work).

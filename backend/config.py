@@ -148,7 +148,7 @@ BEAT_CONCURRENCY = max(1, int(env("BEAT_CONCURRENCY", "1")))
 _threads = env("BEAT_FFMPEG_THREADS")
 BEAT_FFMPEG_THREADS = max(1, int(_threads)) if _threads else None
 # Six hours (was one): a rebuild parses every subtitle file in the library
-# (~2100 films → ~1.2M lines, tens of seconds of seeks on a spinning disk).
+# (a large library of subtitle files, tens of seconds of seeks on a spinning disk).
 # The library fingerprint below skips the rebuild entirely when nothing changed;
 # override with SCENESTER_QUOTE_INDEX_TTL when adding SRTs mid-session.
 QUOTE_INDEX_TTL = float(env("QUOTE_INDEX_TTL", str(6 * 3600)))

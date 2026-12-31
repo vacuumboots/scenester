@@ -43,7 +43,7 @@ plain files on your own server.
   <img src="screenshots/library-desktop.jpg" alt="Scenester movie library grid on desktop" width="62%">
   <br>
   <sub>The library grid, searchable and sortable. Shown with a demo library of fourteen
-  public-domain films: the real one is 2,124 titles, and their artwork is not mine to
+  public-domain films: the real collection is larger, and its artwork is not mine to
   republish.</sub>
 </p>
 

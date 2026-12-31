@@ -65,7 +65,7 @@ export function goHome() {
        user left, at the offset they left it in, and its search and filter are
        still theirs: this path only swaps views. Rebuilding the grid, clearing
        the search and forcing the scroll back to the top is what made "home"
-       look like a page reload, and it lost the place in a 2,107-poster library
+       look like a page reload, and it lost the place in a large poster library
        every time. */
     if (dom.detailView) dom.detailView.style.display = "none";
     if (dom.libraryView) dom.libraryView.style.display = "block";
@@ -181,7 +181,7 @@ export function showDetailView() {
 
   // Remember where the gallery was. Swapping views clamps #main's scrollTop to
   // the shorter detail view, so without this the way back always lands at the
-  // top of a 2,107-poster grid: indistinguishable from a page reload.
+  // top of a large poster grid: indistinguishable from a page reload.
   var _mainForScroll = document.getElementById("main");
   if (_mainForScroll) galleryScroll = _mainForScroll.scrollTop;
 
@@ -372,7 +372,8 @@ function mobRevealPanel() {
 
 // Availability is a different fact from visibility. A film with no subtitles
 // keeps its Lines tab on the row, disabled and relabelled with the reason: a
-// phone pass opened Tampopo, found two tabs where Little Forest had three, and
+// phone pass opened a film with no sidecar, found two tabs where a
+// subtitled film had three, and
 // nothing on screen said why. A film with no beat index keeps its tab live,
 // because that panel offers the build.
 var TAB_OFF_LABEL = { lines: "No subtitles" };

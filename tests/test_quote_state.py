@@ -1,6 +1,6 @@
 """Quote-index state, and the pure clip helpers beside it.
 
-_refresh_quote_index and _get_quote_index decide when a 1.2M-line index is
+_refresh_quote_index and _get_quote_index decide when a large subtitle-line index is
 rebuilt. Their branches (fresh, stale, unchanged signature, failed build) were
 unescaped until now, along with the quote cache files, the pattern builder's
 error path, _vaapi_available, _clip_is_playable and the three VAAPI tiers of

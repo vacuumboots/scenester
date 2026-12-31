@@ -135,7 +135,7 @@ def test_words_per_chunk_is_bounded():
 # ── quote search ─────────────────────────────────────────────────────────
 
 def test_short_quote_query_does_not_scan(monkeypatch):
-    """One-character queries matched everything and cost a full 1.2M-line scan."""
+    """One-character queries matched everything and cost a full library scan."""
     called = {"n": 0}
 
     def boom(*a, **kw):
@@ -169,7 +169,7 @@ def test_non_latin_titles_no_longer_collide():
 
 
 def test_same_title_and_year_are_separated_by_media_id():
-    """The library really holds three "Mother" (2009) entries and duplicate copies."""
+    """Same title and year still need the media id; duplicate copies exist."""
     a = naming.clip_basename({"title": "Mother", "year": 2009, "media_id": 111}, 10.0, 20.0)
     b = naming.clip_basename({"title": "Mother", "year": 2009, "media_id": 222}, 10.0, 20.0)
     assert a != b

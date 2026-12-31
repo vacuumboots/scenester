@@ -77,14 +77,14 @@ reproduces the reviewed count exactly on the prototype's descriptors.
 
 Two negative results are part of the evidence. The film above has 31 cuts at
 threshold 0.30 and 59 at 0.10, measured inside the container, so its 11 beats are
-the content and not a broken scan. And the whole slice of the Plex library this
-app lists is movies with no sidecar `.srt`, so beat captions have never been
+the content and not a broken scan. And the films used for this check had no
+sidecar `.srt`, so beat captions have never been
 exercised against real subtitle files (the unit tests cover `attach_lines`, the
 UI covers an empty line, the combination is untested).
 
 ## What was not verified
 
-- **Subtitle captions on a real film.** No title in this library has a sidecar
+- **Subtitle captions on a real film.** The titles used for this check had no sidecar
   `.srt`. Untested end to end, not just rare.
 - **A two-hour film.** The largest sample is 11.5 minutes. Peak memory should be
   unchanged (the consumer holds one frame, descriptors are 192 bytes per sampled
@@ -105,8 +105,8 @@ UI covers an empty line, the combination is untested).
 - **Nothing cancels a build.** A mis-tap on a two-hour film commits the host for
   half an hour. The task is tracked and the semaphore is bounded, so it cannot
   stack, but there is no way to stop one.
-- **Cache growth is bounded by the prune, not by policy.** 2,100 films at
-  21-115 KB is 50-250 MB, expired after 14 days untouched. Fine on a 10 TB host,
+- **Cache growth is bounded by the prune, not by policy.** A large library at
+  21-115 KB per film is on the order of tens to a few hundred MB, expired after 14 days untouched. Fine on a 10 TB host,
   worth a number here rather than a shrug.
 - **Staleness is size + mtime.** A file replaced with identical size and mtime
   would serve stale beats. The realistic path (re-import, re-encode) changes
@@ -123,7 +123,7 @@ UI covers an empty line, the combination is untested).
    same film with detection and sampling at 360p and compare shot counts and beat
    boundaries to the 1080p run. If boundaries hold, the cost of the feature drops
    with the resolution.
-3. **Subtitle coverage.** Most of this library has no sidecar `.srt`. Reading
+3. **Subtitle coverage.** Many titles in this library have no sidecar `.srt`. Reading
    embedded subtitle streams through ffmpeg (one pass, or a cached sidecar) makes
    beat captions real and closes the same gap as the `.ass` item in P2. Two
    roadmap items, one piece of work.

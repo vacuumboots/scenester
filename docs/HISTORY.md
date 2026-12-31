@@ -26,9 +26,9 @@ the memory failure that shaped the design.
 v2.18.0 added TV mode on the owner's request, kept deliberately quiet: a
 `Movies | TV` switch on the library row opens a second tree (shows -> seasons
 -> episodes) from `GET /api/tv`, never mixed into the movie listing, its count
-or the quote index; 127 shows and 3,246 episodes in this library. v2.18.1 gave
-the show view its own history entry so the phone's back button walks editor ->
-show -> all shows -> Movies. 468 backend tests, 60 Playwright runs.
+or the quote index. v2.18.1 gave the show view its own history entry so the
+phone's back button walks editor -> show -> all shows -> Movies. 468 backend
+tests, 60 Playwright runs.
 
 ## How this is prioritised
 
@@ -65,7 +65,7 @@ attempt at the same idea:
 | Thing | Time | Storage |
 |---|---|---|
 | Suggesting moments for one film (subtitle text only, ~9,200 tokens) | 5-20s | ~4 KB cached |
-| The same for all 2,124 films | 3-5 hours batched | ~8 MB |
+| The same for a large library of films | 3-5 hours batched | ~8 MB |
 | Cost per film at $0.15/$0.60 per million | - | $0.002 (mid $0.045, frontier $0.23) |
 | Batch exporting 20 clips of 45s (measured 38 MB/min) | ~4 min encode, 6-8 with seeks | 0.57 GB |
 | Beat-scanning the whole library (17s per film-minute on 4 cores) | ~125 nights | 0.5-1 GB |
@@ -204,7 +204,7 @@ the interesting part.
       the work was always server-side, but nothing on screen said so.
 - [x] **Grid filter by beat index** (v1.5.0). All / With beats / No beats in the
       library header, so the films you can edit by beat are a tap away
-      instead of a scroll through 2,100 posters. The set is the same
+      instead of a scroll through a large poster grid. The set is the same
       `/api/beats/jobs` payload that paints the card badges, so it costs no extra
       request and cannot disagree with them; a scan finishing regroups the grid
       live, but only when membership changed.
@@ -212,7 +212,7 @@ the interesting part.
       story worth telling is "deterministic signal processing, no model, measured
       on two content types", which is a stronger claim than "I called an API".
 
-Resume framing once shipped: *Built a beat index over a 2,000-title library using
+Resume framing once shipped: *Built a beat index over a large library using
 adaptive shot detection plus silence and fade markers at 16.7x realtime on 1080p
 with no GPU, grouping ~240 raw cuts into 13-22 tappable beats per ten minutes
 through a single monotonic threshold, and exposing them as tap targets that
@@ -226,14 +226,14 @@ The honest engineering. These are the items an interviewer will pull on,
 because each one is a defect class rather than a feature.
 
 - [x] **Audio track selection (v1.4.0).** Found by asking a question about one
-      film, not by reading the code: *A Girl Walks Home Alone at Night* has the
-      Russian dub at stream 0 and the Persian original at stream 1, and a fixed
+      film, not by reading the code: one dual-language film has the
+      Russian dub at stream 0 and the original-language track at stream 1, and a fixed
       `-map 0:a:0` exported it in Russian with no complaint. The default now
       follows Plex's `selected` marker, the editor offers a picker when there is
       more than one track, and the track joins the clip filename. Same pass:
       sources with no audio stream map `-an` instead of failing on a stream that
       does not exist, and the editor explains a silent preview (AC-3/DTS/TrueHD
-      cannot be decoded by a browser, and 42 of a 300-film sample here are in
+      cannot be decoded by a browser, and some films here are in
       that state).
 - [x] **Selection coherence (v1.7.0 + v1.8.0).** Part 1 made loop visible and
       owned, stopped `Set Start` manufacturing a pinned 1-second clip, and made
@@ -259,8 +259,8 @@ because each one is a defect class rather than a feature.
       by tier, the wait between accepting a request and a free slot, clip queue
       depth and running count, frame and thumbnail cache hits, frame extraction
       time, beat scan seconds, per-route request timing, clips-directory bytes.
-      Bounded labels only (`tier`, `cache`, `route`, `status`), because 2,107
-      films is a cardinality bomb. Structured logs are one JSON object per line
+      Bounded labels only (`tier`, `cache`, `route`, `status`), because a large
+      library is a cardinality bomb. Structured logs are one JSON object per line
       with a `request_id` that survives into the encode a request started
       (`ContextVar`, copied by `create_task`), which is what makes "why did that
       clip fail" a grep instead of a timestamp guess. Measured on the first day:
@@ -416,7 +416,7 @@ cache-busters move.
       side-by-side SQLite container, 0 diffs. Summed query time 31,661 ms ->
       3,763 ms (`aaa`: 2,845 ms -> 7.9 ms). RSS 823.7 MiB -> 55.5 MiB. Cold
       load 4.12 s -> 0.21 s (verify + reuse, zero re-parses; one-off build from
-      no cache parsed 1,536 subtitles in ~2.5 min, quotes.sqlite 168 MB).
+      no cache parsed the library's subtitles in ~2.5 min, quotes.sqlite 168 MB).
       `tests/test_quote_sqlite.py` (10 tests): 21 recorded queries row for row,
       caps, per-film limit, route body, rename/drop/new film, FTS5 fallback.
       Live runs it: `SCENESTER_QUOTE_STORE=sqlite` is set in
@@ -527,10 +527,10 @@ impression; screenshots are in the session scratch, not committed.
       reports the file it downloaded; the label still reads "Set clip" and the
       name is still the machine one.* Done v2.6.9: the bar reads "Export clip", and armed it reads "Export clip · 15.0s" (measured from a 30s to 45s mark).
 - [x] **A synopsis line on library cards (v2.6.11) - reversed 2026-12-28 (v2.17.0).**
-      Three "Little Forest" poster cards differed only by year and runtime, so
+      Films with the same title differed only by year and runtime, so
       `_get_section_items` carried a 120-char cut of the Plex synopsis and every
       card rendered it in a fixed two-line box. On a two-across phone grid it
-      read as neither the film nor a blurb, and at 120 chars x 2,100 items it
+      read as neither the film nor a blurb, and at 120 chars across a large library it
       was ~250 KB of `/api/library`. Withdrawn: the card is poster, title,
       runtime and year again, the listing carries no `summary`, and the full
       synopsis now lives in the editor as its own element under the
@@ -577,16 +577,16 @@ landed as `/opt/hms-docker/apps/scenester/clips/Tampopo_1985_19829_1041.3-1088.1
       the footer", and BEAT INDEX in the Clip options sheet offers "Build beat
       index" with no time estimate. Server-side `beats.built` events on 2.6.6
       measure 1819.6s (BURN, 291 shots) and 4277.0s (Heaven's Story, 1284
-      shots), and only 23 of 2,121 films carry an index. Fix: put the estimate
+      shots), and only a few films carry an index. Fix: put the estimate
       on the button and queue the build from the sheet, or make the film strip
       the documented answer for a cold film. Done when a first visit to a film
       says how long the build takes before it starts. Done v2.6.9: "Build beat index (about 35 min)" for a 114-minute film, from the measured 3.3x realtime, rounded to five minutes with a floor of five.
-- [x] **Clips is a view, one 44px tap from the library (v2.6.10).** At 2,121
-      films the library grid is 345,348px tall and starts at 344, so
-      `#clip-gallery` began at 345,692 behind a 50x27 anchor. The control is
+- [x] **Clips is a view, one 44px tap from the library (v2.6.10).** In a large
+      library the grid is very tall and starts at 344, so
+      `#clip-gallery` began far below the fold behind a 50x27 anchor. The control is
       now a 44px button in the grid's meta row that switches to a Clips view:
       grid hidden, gallery at the top of main (height 787), label "Back to
-      films", and back to 2,121 cards on the second tap. The gallery no longer
+      films", and back to the full card grid on the second tap. The gallery no longer
       renders inline under the grid.
 - [x] **The downloaded clip has a readable name (v2.6.9).**
       `Tampopo_1985_19829_1041.3-1088.1.mp4` is what lands on a phone that has
@@ -615,7 +615,7 @@ film's captionless clip the day before was 6.2 Mbps against the captioned one's
 3.9). The causes were a constant-quality quantiser with no size bound, exports
 costing 2-6x the bitrate of the source they were cut from (13 of 15 recent
 clips above source, median 2.19x, max 6.03x), and `scale=1920:-2` upscaling the
-52% of the library narrower than 1920.
+many titles in the library narrower than 1920.
 
 - [x] **Quantiser 23 -> 30.** Shipped v2.11.0. `clips.VAAPI_ENCODE_QUALITY`
       "30" (and `FALLBACK_X264_CRF` "26" for the libx264 fallback and the
@@ -631,8 +631,8 @@ clips above source, median 2.19x, max 6.03x), and `scale=1920:-2` upscaling the
       q28's 0.9867 at 2.28 Mbps); worst case after the change is ~2.9 Mbps.
 - [x] **Stop upscaling.** Shipped v2.11.0. `scale_filter(False)` is
       `scale=w='trunc(min(1920,iw)/2)*2':h=-2` and the full-GPU tier's
-      `scale_vaapi` matches. 31 of 60 sampled sources are narrower than 1920
-      (9 below 720p). *Blue Moon* (1280x720, 1.77 Mbps source): 5.37 Mbps
+      `scale_vaapi` matches. Many sampled sources are narrower than 1920
+      (some below 720p). *Blue Moon* (1280x720, 1.77 Mbps source): 5.37 Mbps
       before, 2.56 at the same quantiser, 1.27 at q30. Done when: a 720p source
       exports at its own 1280x720 and no longer at 1920x1080 (measured).
       The vertical branch still fills 1080x1920 on purpose: its crop out of a

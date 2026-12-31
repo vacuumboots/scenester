@@ -70,7 +70,7 @@ async def beat_jobs():
     """What the library grid needs to badge cards: cached ids and live scans.
 
     `indexed` is every media id with a cached index file, so a card can carry a
-    mark without the client probing 2,000 titles one at a time. Freshness is NOT
+    mark without the client probing every title one at a time. Freshness is NOT
     re-checked here (that costs an ffprobe-free stat per film) — the editor's
     own `/api/beats/{id}` remains the authority on whether an index is stale.
 

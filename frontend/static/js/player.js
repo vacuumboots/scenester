@@ -16,7 +16,7 @@ import { cutPreview, cutPreviewStep } from "./tray.js";
 // film; _audioTrack is an ordinal into it (0 is `-map 0:a:0`), or null when
 // the source has no audio stream at all. The default follows Plex's
 // `selected` marker, because the first stream is the dub on dual-language
-// files: this library has a Persian film whose stream 0 is Russian AC-3.
+// files: a dual-language film can carry a dub as stream 0.
 var audioTracks = [];
 export var audioTrack = null;
 

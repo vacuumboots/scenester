@@ -31,7 +31,7 @@ quote_index_lock = asyncio.Lock()
 QUOTE_MAX_MATCHES = 1000
 QUOTE_LINES_PER_MOVIE = 3
 # Persisted form of the index. A restart used to mean re-parsing every subtitle
-# in the library (2,100 files scattered across spinners: thousands of seeks, tens
+# in the library (many files scattered across spinners: thousands of seeks, tens
 # of seconds) before the first Lines search could answer. One JSON file loads in
 # a second or two, and each film's entry carries the fingerprint (path, size,
 # mtime) of the subtitle it was parsed from, so only new or edited subtitles are
@@ -103,7 +103,7 @@ def parse_subtitles(items: list[dict], cached: dict[int, dict] | None = None):
     how many subtitles had to be read from disk.
 
     Each entry: {media_id, title, year, lines} where lines is a list of
-    (start, end, text) tuples (cheaper than dicts at ~1.2M lines).
+    (start, end, text) tuples (cheaper than dicts at a large line count).
     """
     cached = cached or {}
     index: list[dict] = []
@@ -272,7 +272,7 @@ def search_quote_index(
 
 
 # ── F5: the same quote index on SQLite + FTS5 (SCENESTER_QUOTE_STORE) ────
-# The JSON index lives in the process: 1.48M lines as lists of tuples is about
+# The JSON index lives in the process: a large library of lines as lists of tuples is about
 # 300 MB of RSS out of 681 MB, and a cold load reads 76 MB of JSON in 4.4 s.
 # The SQLite store keeps the same rows on disk with an FTS5 phrase index over
 # the text, so the process holds a file path instead of the corpus. JSON stays

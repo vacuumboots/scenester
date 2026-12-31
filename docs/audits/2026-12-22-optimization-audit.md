@@ -13,7 +13,7 @@ below was taken from the running system or the repo at `cd415bb`.
 | F2 | Beat scan does three full decodes per film | 3.3x realtime measured; ~30 min projected for a 135 min film | hardware decode / downscale-before-scene-detect / pass merge, each measured against saved beats | 1 evening | 1.5-2x if decode-bound |
 | F3 | Cold frame extraction tail | `/api/frame` p50 11 ms, p90 2.05 s, p99 4.26 s, max 4.97 s; 111 misses avg 1.36 s | single-flight dedupe; prewarm beat-start frames after a build | 1 evening | removes duplicate spawns, warms the beat panel |
 | F4 | `/api/library` re-encodes and re-gzips 532 KB per load | p50 80 ms, max 1.14 s; gzip alone 46.6 ms CPU | cache the encoded, gzipped body beside the cached list | 1 h | load p50 to ~5 ms, ~60-120 ms CPU back per load |
-| F5 | Quote index is a 76 MB JSON, fully materialised in RAM | 4.38 s cold load, 1.48 M lines as Python tuples (~300 MB of a 681 MB RSS) | SQLite + FTS5 (stdlib), or a compact blob; the same store is where embeddings belong | 1-2 evenings | boot time, ~300 MB RAM, AI-ready substrate |
+| F5 | Quote index is a 76 MB JSON, fully materialised in RAM | 4.38 s cold load, a large library of lines as Python tuples (~300 MB of a 681 MB RSS) | SQLite + FTS5 (stdlib), or a compact blob; the same store is where embeddings belong | 1-2 evenings | boot time, ~300 MB RAM, AI-ready substrate |
 | F6 | Polls and retries | `/api/sessions` 495 calls/22.9 h, no cache; 2 x 502 on `/api/thumb` from Plex | 10-15 s TTL; one retry on `fetch_image` | 1 h total | fewer Plex calls, fewer visible 502s |
 
 ## Method
@@ -58,7 +58,7 @@ Caches and counters (22.9 h):
 - disk: `beats/` 16 MB, `frames/` 30 MB, `thumbs/` 67 MB, `quotes.json` 76 MB,
   `clips/` 4.6 GB in 136 files (clip expiry is off by default: those are the
   user's exports)
-- quote cache: 1,534 films, 1,476,465 lines; cold `json.load` 4.38 s; the
+- quote cache: a large library of films and subtitle lines; cold `json.load` 4.38 s; the
   serialised entries would be 84.7 MB (4.78 s to dump)
 
 ## Findings
@@ -150,7 +150,7 @@ Verify: replay a cold open through `scripts/cdp_probe.py`, count `/api/frame`
 lines in `docker logs` before and after, and assert the cache-hit counter in
 `/metrics` moves for the second open.
 
-### F4. `/api/library` re-encodes 2,107 items and re-gzips 532 KB on every load
+### F4. `/api/library` re-encodes the whole listing and re-gzips 532 KB on every load
 
 Measured in-container: raw response 532 KB, gzip 98 KB, and the gzip alone cost
 46.6 ms of CPU per response with `GZipMiddleware` at default level. Plus JSON
@@ -170,10 +170,10 @@ and the existing library tests green on the route.
 
 ### F5. The quote index is a 76 MB JSON that is fully materialised in RAM
 
-Load 4.38 s and 1,476,465 lines as Python tuples. It is roughly 300 MB of the
-681 MiB RSS, and the 6 h TTL rebuild `stat`s 1,534 subtitle files on spinners
+Load 4.38 s and a large library of subtitle lines as Python tuples. It is roughly 300 MB of the
+681 MiB RSS, and the 6 h TTL rebuild `stat`s the library's subtitle files on spinners
 to decide they are unchanged. In exchange the warm search is fast (30 ms for a
-regex scan over 1.47 M lines, run in a thread).
+regex scan over the in-memory index, run in a thread).
 
 Two directions, pick after a quick prototype:
 
@@ -234,7 +234,7 @@ Where an optimisation budget would buy AI capability, in order:
    light going out") return nothing today because the search is a literal
    regex. Small encoder (bge-small class) on the Mac, offline, int8 384-d
    vectors beside the FTS5 table from F5; query embeds, FTS gives the exact
-   matches, embeddings fill the rest. Honest budget: 1.48 M lines at ~1k
+   matches, embeddings fill the rest. Honest budget: a large subtitle corpus at ~1k
    lines/s is ~25 min of offline encode; 384 bytes a vector is ~570 MB on disk;
    query latency on 4 CPU cores needs measuring. Start with 5 films and 50
    queries, hand-label relevance, report recall@20 against the regex baseline

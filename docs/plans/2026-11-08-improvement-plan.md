@@ -56,7 +56,7 @@ faststarted as well.
 
 ### 4. Quote search froze the entire app for ~56 seconds (P1)
 
-`parse_srt` ran synchronously over ~2100 subtitle files *on the event loop*,
+`parse_srt` ran synchronously over a large library of subtitle files *on the event loop*,
 inside a request. Measured: 56s to first result, +291MB RSS, every other
 request stalled for the duration. Parsing now runs in a worker thread, the
 index is warmed at boot, and an unchanged library renews the TTL instead of

@@ -20,7 +20,7 @@ mobile-first and already says seek-on-release, auto-download, stay on the movie.
 
 ## The middle
 
-The library grows to 2,121 titles. The 10.9T spinners say no to everything: a
+The library grows into a large collection. The 10.9T spinners say no to everything: a
 cold frame is 1.3 seconds of physical head move, and that one fact explains
 most of the next five months.
 
@@ -29,7 +29,7 @@ list of features. Frame extraction in the strip is the load bomb, not the
 encoder. `-map 0:a:0` is the dub. The green frames are an i965 quirk and the fix
 is one `format=yuv420p`. The beat index is three ffmpeg passes because a single
 ffmpeg with three outputs dies at 3 GB. The five-second first tap is one CSS
-property, `content-visibility: auto`, on two thousand cards.
+property, `content-visibility: auto`, on a large grid of cards.
 
 On 2026-11-08 Cliparr is renamed Scenester, everywhere at once, and the git
 history stays.

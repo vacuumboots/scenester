@@ -12,7 +12,7 @@ router = APIRouter()
 async def search_quotes(q: str = ""):
     """Search subtitle lines across every movie in the library.
 
-    The scan walks ~1.2M subtitle lines in pure Python, so it runs in a worker
+    The scan walks a large library of subtitle lines in pure Python, so it runs in a worker
     thread: doing it inline blocked the whole event loop (every other request,
     including an in-flight video stream) for the length of the search. Queries
     shorter than two characters are refused outright — "e" or "a" matches

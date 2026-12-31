@@ -140,9 +140,8 @@ def test_set_token_writes_0600_permissions(tmp_path, monkeypatch):
 
 # ── _audio_tracks / _default_audio_track ──────────────────────────────────
 #
-# Real shape from this library: "A Girl Walks Home Alone at Night" carries the
-# Russian dub as stream 0 and the Persian original (DTS 5.1) as stream 1.
-# Mapping a:0 therefore exported a Persian film with Russian audio.
+# Real dual-language shape: a dub as stream 0 and the original-language track as stream 1.
+# Mapping a:0 therefore exported the film with the dub.
 
 
 def _streams(*specs):
